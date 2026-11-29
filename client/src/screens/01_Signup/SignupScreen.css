@@ -31,3 +31,7 @@
   color: var(--text-2);
   text-decoration: underline;
 }
+/* 약관·서버 오류 안내 */
+.signup__error {
+  margin-top: 12px;
+}

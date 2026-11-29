@@ -1,6 +1,24 @@
 .login .screen__body {
   padding-bottom: calc(24px + env(safe-area-inset-bottom));
 }
+/* 입력칸·버튼을 form 으로 묶어도 배치가 그대로이게 (엔터로 로그인되게 하려고 form 사용) */
+.login__form {
+  display: flex;
+  flex-direction: column;
+}
+/* 자동 로그인 체크 */
+.login__remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.login__remember span {
+  cursor: pointer;
+  user-select: none;
+}
 .login__wordmark {
   height: 60px;
   margin: 20px 0 70px;

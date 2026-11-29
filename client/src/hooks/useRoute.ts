@@ -2,8 +2,7 @@
 // 서버가 카카오 길찾기를 대신 부르고, 경로 위 코칭 지점(단속카메라 등)까지 붙여서 돌려줘요.
 import { useEffect, useState } from 'react'
 import type { LngLat, MapMarker, RouteRoad } from '../components/map/MapView'
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000'
+import { apiFetch } from '../lib/auth'
 
 export type CoachingPoint = MapMarker & {
   id: string
@@ -46,7 +45,8 @@ export function useRoute(origin?: LngLat, destination?: LngLat) {
     setLoading(true)
     setError(null)
     const qs = new URLSearchParams({ origin: origin.join(','), destination: destination.join(',') })
-    fetch(`${API_BASE}/api/directions?${qs}`, { signal: ctrl.signal })
+    // 로그인 토큰을 붙여서 불러요 (서버가 로그인한 사람만 길찾기를 허용해요)
+    apiFetch(`/api/directions?${qs}`, { signal: ctrl.signal })
       .then(async (res) => {
         const body = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(body.message || `서버 오류 (HTTP ${res.status})`)

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Card, Header, ListRow, Screen, Segmented, Slider, Toggle } from '../../components/ui'
 import './SettingsScreen.css'
+import { logout } from '../../lib/auth'
 
 type Theme = 'system' | 'dark' | 'light'
 
@@ -35,10 +36,14 @@ export function SettingsScreen() {
 
   // TODO(기능): 약관·정책 웹페이지 열기
   const handleOpenPolicy = (_id: string) => {}
-  // TODO(기능): 로그아웃 확인 팝업 → 토큰 삭제 → 로그인 화면
-  const handleLogout = () => navigate('/login')
+  // 토큰 삭제 → 로그인 화면. TODO(디자인): 로그아웃 확인 팝업
+  const handleLogout = () => {
+    logout()
+    navigate('/login', { replace: true })
+  }
   // TODO(기능): 탈퇴 확인 팝업(비밀번호 재입력) → 탈퇴 API
-  const handleWithdraw = () => {}
+  // 회원 탈퇴: 안내 확인 + 비밀번호 확인 화면으로
+  const handleWithdraw = () => navigate('/settings/withdraw')
 
   return (
     <Screen padded>

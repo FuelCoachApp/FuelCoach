@@ -35,7 +35,45 @@ src/
 | 주소 | 설명 |
 |---|---|
 | `GET /api/health` | 서버·DB 상태 |
-| `GET /api/directions` | 길찾기 + 경로 위 코칭 지점 |
+| `GET /api/auth/check-nickname?nickname=` | 닉네임 중복 확인 → `{ available }` |
+| `GET /api/auth/check-login-id?loginId=` | 아이디 중복 확인 → `{ available }` |
+| `POST /api/auth/email/send` | 이메일 인증번호 보내기 `{ email }` (3분 유효, 30초 뒤 재요청 가능) |
+| `POST /api/auth/email/verify` | 인증번호 확인 `{ email, code }` → 맞으면 30분 안에 가입 가능 (5번 틀리면 다시 받기) |
+| `POST /api/auth/signup` | 회원가입 `{ nickname, loginId, password, email, agreements }` → `{ token, user }` (이메일 인증 확인을 마쳐야 해요, 가입하면 바로 로그인) |
+| `POST /api/auth/login` | 로그인 `{ loginId, password, remember }` → `{ token, user }` (아이디 대신 이메일도 가능, `remember: true` 면 30일 토큰) |
+| `GET /api/auth/me` | 내 정보 `{ id, loginId, nickname, email }` (토큰 필요) |
+| `DELETE /api/auth/me` | 회원 탈퇴 `{ password }` (토큰 필요) → 계정 + 내 차량·즐겨찾기·경로·주행 기록 삭제 |
+| `GET /api/directions` | 길찾기 + 경로 위 코칭 지점 (토큰 필요) |
+
+토큰이 필요한 주소는 요청 헤더에 `Authorization: Bearer 토큰` 을 붙여요. 없거나 만료되면 401이 와요.
+
+## 회원가입 · 이메일 인증
+
+- 앱의 회원가입 화면에서 가입하면 `users` 컬렉션에 저장되고, **가입한 계정만 로그인**할 수 있어요.
+- 입력 규칙: 닉네임 2~20자(중복 불가) · 아이디 영문·숫자·`_` 8~20자(중복 불가) · 비밀번호 영문+숫자 8자 이상 · 이메일 인증(인증번호 받기 → 확인) · 필수 약관 3개 동의
+- 회원 탈퇴는 비밀번호를 한 번 더 확인하고, 계정과 그 사람의 데이터를 바로 지워요. (되돌릴 수 없음)
+- **이메일 인증번호**: `server/.env` 에 SMTP 설정이 없으면 메일 대신 **서버 터미널**에 이렇게 나와요.
+  ```
+  [메일·개발용] beom@example.com 의 인증번호: 123456
+  ```
+  진짜 메일로 보내려면 `.env.example` 의 SMTP 항목을 채우면 돼요. (Gmail은 2단계 인증 → 앱 비밀번호)
+- 인증번호는 DB에 해시로만 잠깐 저장되고(`email_verifications`), 3분 뒤 자동으로 지워져요. 5번 틀리면 다시 받아야 해요.
+
+## 계정 관리 (관리자용 스크립트)
+
+가입은 앱에서 하고, 이 스크립트는 계정 목록 보기·비밀번호 초기화·테스트 계정 만들 때 써요. (`server` 폴더에서)
+
+```bash
+node scripts/users.js add beomjun01 범준    # 계정 만들기 → 비밀번호를 물어봐요 (엔터만 치면 자동 생성)
+node scripts/users.js list                  # 계정 목록
+node scripts/users.js reset beomjun01       # 비밀번호 다시 정하기
+```
+
+- 아이디: 영문·숫자·`_` 로 8~20자
+- 비밀번호: 8자 이상. DB에는 bcrypt 해시로만 저장돼서 원래 비밀번호는 남지 않아요.
+- 자동 생성한 비밀번호는 그때 한 번만 보여 줘요. 팀원에게 **개인 메시지로** 전달하기.
+- 같은 아이디로 5번 틀리면 1분 동안 로그인이 막혀요.
+- `server/.env` 에 `JWT_SECRET`(32자 이상)이 있어야 서버가 켜져요. 만드는 방법은 `.env.example` 에 있어요.
 
 `/api/directions` 파라미터
 

@@ -1,0 +1,44 @@
+.withdraw__lead {
+  margin: 8px 0 14px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.withdraw__lead b {
+  color: var(--text);
+}
+.withdraw__lead .withdraw__red {
+  color: var(--danger);
+}
+.withdraw__card {
+  padding: 14px 16px;
+}
+.withdraw__card ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text);
+}
+.withdraw__sub {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--text-3, var(--text-2));
+}
+.withdraw__agree {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.withdraw__agree span {
+  cursor: pointer;
+  user-select: none;
+}
+.btn.withdraw__btn {
+  border-color: var(--danger);
+  color: var(--danger);
+}

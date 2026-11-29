@@ -87,12 +87,19 @@ npm run dev
 
 `.env` 를 바꿨으면 `Ctrl + C` 로 끄고 `npm run dev` 를 다시 켜야 반영돼요.
 
+앱에서 **회원가입한 계정으로만 로그인**할 수 있어요. 회원가입·로그인 모두 **서버가 켜져 있어야** 해요.
+이메일 인증번호는 메일 설정(SMTP)이 없으면 **서버 터미널**에 나와요. 자세한 건 `server/README.md` 의 "회원가입 · 이메일 인증".
+
 ## 환경 변수
 
 | 파일 | 변수 | 설명 |
 |---|---|---|
 | `server/.env` | `MONGODB_URI` | MongoDB Atlas 연결 문자열 |
 | `server/.env` | `KAKAO_REST_API_KEY` | 카카오 REST API 키 (길찾기용, **서버에서만 사용**) |
+| `server/.env` | `JWT_SECRET` | 로그인 토큰용 비밀 문자열 (32자 이상, **각자 만들기** — 방법은 `server/.env.example`) |
+| `server/.env` | `JWT_EXPIRES_IN` | 로그인 유지 기간 — 자동 로그인 안 했을 때 (기본 `1d`) |
+| `server/.env` | `JWT_REMEMBER_EXPIRES_IN` | 로그인 유지 기간 — '자동 로그인' 체크했을 때 (기본 `30d`) |
+| `server/.env` | `SMTP_HOST` 등 | 인증번호 메일 보내기 (선택. 비우면 서버 터미널에 표시) |
 | `client/.env` | `VITE_KAKAO_JS_KEY` | 카카오 JavaScript 키 (지도 표시용). Vite는 `VITE_` 로 시작하는 이름만 읽어요 |
 | `client/.env` | `VITE_API_BASE_URL` | 서버 주소 (`http://localhost:4000`) |
 | `data/.env` | `MONGODB_URI` | 전처리 결과를 DB에 저장할 때 사용 |

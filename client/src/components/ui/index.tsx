@@ -1,6 +1,6 @@
 // 여러 화면에서 반복해서 쓰는 기본 UI 요소 모음
 // 사용 예: import { Button, TextField } from '../components/ui'
-import { useId, type CSSProperties, type ReactNode } from 'react'
+import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from './Icon'
 import './ui.css'
@@ -110,6 +110,9 @@ export function TextField({
   label, placeholder, value, onChange, type = 'text', help, status = 'default', trailing, addon, autoComplete,
 }: TextFieldProps) {
   const id = useId()
+  // 비밀번호 칸은 눈 버튼으로 글자를 보였다 가렸다 할 수 있어요.
+  const isPassword = type === 'password'
+  const [reveal, setReveal] = useState(false)
   return (
     <div className="field">
       {label && <label className="field-label" htmlFor={id}>{label}</label>}
@@ -118,13 +121,25 @@ export function TextField({
           <input
             id={id}
             className="field__input"
-            type={type}
+            type={isPassword && reveal ? 'text' : type}
             placeholder={placeholder}
             value={value}
             onChange={(e) => onChange?.(e.target.value)}
             autoComplete={autoComplete}
           />
           {trailing && <span className="field__trailing">{trailing}</span>}
+          {isPassword && (
+            <button
+              type="button"
+              className="field__eye"
+              aria-label={reveal ? '비밀번호 숨기기' : '비밀번호 보기'}
+              aria-pressed={reveal}
+              onMouseDown={(e) => e.preventDefault()} // 눌러도 입력칸 포커스(키보드)가 유지되게
+              onClick={() => setReveal((v) => !v)}
+            >
+              <Icon name={reveal ? 'eyeOff' : 'eye'} size={20} />
+            </button>
+          )}
         </div>
         {addon && (
           <button type="button" className={cx('field__addon', addon.tone === 'neutral' && 'field__addon--neutral')} onClick={addon.onClick}>
@@ -320,7 +335,7 @@ export function Slider({ label, value, onChange }: { label: string; value: numbe
 
 export function Checkbox({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (
-    <button role="checkbox" aria-checked={checked} aria-label={label} className={cx('checkbox', checked && 'checkbox--on')} onClick={() => onChange(!checked)}>
+    <button type="button" role="checkbox" aria-checked={checked} aria-label={label} className={cx('checkbox', checked && 'checkbox--on')} onClick={() => onChange(!checked)}>
       {checked && <Icon name="check" size={15} strokeWidth={3} />}
     </button>
   )

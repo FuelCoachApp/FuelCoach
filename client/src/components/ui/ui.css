@@ -164,10 +164,37 @@
 .field__input::placeholder {
   color: var(--text-3);
 }
+/* Edge 브라우저가 따로 띄우는 비밀번호 눈 아이콘은 숨겨요 (우리 버튼과 겹치지 않게) */
+.field__input::-ms-reveal,
+.field__input::-ms-clear {
+  display: none;
+}
 .field__trailing {
   font-size: 14px;
   color: var(--text-2);
   margin-left: 8px;
+}
+/* 비밀번호 보기/숨기기 버튼 */
+.field__eye {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-right: -8px;
+  margin-left: 4px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  flex: none;
+}
+.field__eye[aria-pressed='true'] {
+  color: var(--mint);
+}
+.field__eye:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 1px;
 }
 .field__help {
   margin-top: 6px;

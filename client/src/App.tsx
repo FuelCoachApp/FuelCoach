@@ -1,5 +1,7 @@
 // 주소(경로) ↔ 화면 연결표 — 와이어프레임 1개 = 폴더 1개 = 주소 1개
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { RequireAuth } from './components/auth/RequireAuth'
+import { WithdrawScreen } from './screens/36_Withdraw/WithdrawScreen'
 import { ScreenListScreen } from './screens/00_ScreenList/ScreenListScreen'
 import { ComingSoonScreen } from './screens/99_ComingSoon/ComingSoonScreen'
 import { SignupScreen } from './screens/01_Signup/SignupScreen'
@@ -55,17 +57,19 @@ export default function App() {
         <Route path="/find-id" element={<FindIdScreen />} />
         <Route path="/find-password" element={<FindPasswordScreen />} />
 
+        {/* 사용 가이드 (로그인 전에도 볼 수 있어요) */}
+        <Route path="/guide/1" element={<Guide1Screen />} />
+        <Route path="/guide/2" element={<Guide2Screen />} />
+        <Route path="/guide/3" element={<Guide3Screen />} />
+        <Route path="/guide/4" element={<Guide4Screen />} />
+
+        {/* ▼ 여기부터는 로그인한 사람만 (안 했으면 로그인 화면으로) */}
+        <Route element={<RequireAuth />}>
         {/* 내 차 */}
         <Route path="/car/new" element={<CarPresetScreen />} />
         <Route path="/car/new/hybrid" element={<CarPresetHybridScreen />} />
         <Route path="/car/edit" element={<CarEditScreen />} />
         <Route path="/car/manage" element={<CarManageScreen />} />
-
-        {/* 사용 가이드 */}
-        <Route path="/guide/1" element={<Guide1Screen />} />
-        <Route path="/guide/2" element={<Guide2Screen />} />
-        <Route path="/guide/3" element={<Guide3Screen />} />
-        <Route path="/guide/4" element={<Guide4Screen />} />
 
         {/* 홈 · 장소 */}
         <Route path="/main" element={<MainScreen />} />
@@ -93,6 +97,10 @@ export default function App() {
         <Route path="/notices" element={<NoticesScreen />} />
         <Route path="/driving-info" element={<DrivingInfoLightsScreen />} />
         <Route path="/driving-info/laws" element={<DrivingInfoLawsScreen />} />
+        <Route path="/settings/withdraw" element={<WithdrawScreen />} />
+        </Route>
+        {/* ▲ 로그인 필요 끝 */}
+
         <Route path="/dev/coaching" element={<CoachingCatalogScreen />} />
 
 

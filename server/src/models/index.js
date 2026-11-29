@@ -8,4 +8,5 @@ module.exports = {
   CoachingPoint: require('./CoachingPoint'),
   CarModel: require('./CarModel'),
   FuelPrice: require('./FuelPrice'),
+  EmailVerification: require('./EmailVerification'),
 };

@@ -105,6 +105,7 @@ export const SCREEN_GROUPS: { group: string; items: { label: string; path: strin
       { label: '주행 리포트', path: '/report', file: 'ReportScreen' },
       { label: '나의 정보', path: '/my', file: 'MyPageScreen' },
       { label: '설정', path: '/settings', file: 'SettingsScreen' },
+      { label: '회원 탈퇴', path: '/settings/withdraw', file: 'WithdrawScreen' },
       { label: '공지사항', path: '/notices', file: 'NoticesScreen' },
       { label: '운전 정보 · 계기판 경고등', path: '/driving-info', file: 'DrivingInfoLightsScreen' },
       { label: '운전 정보 · 교통법규', path: '/driving-info/laws', file: 'DrivingInfoLawsScreen' },

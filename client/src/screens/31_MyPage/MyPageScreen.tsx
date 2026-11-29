@@ -1,7 +1,9 @@
 // [프레임] 나의 정보 (나의 정보 탭)  |  주소: /my
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon, TabBar, type IconName } from '../../components/ui'
 import { mockFuelPrice, mockMyCar, mockProfile } from '../../mocks/data'
+import { getUser, maskEmail, refreshMe } from '../../lib/auth'
 import './MyPageScreen.css'
 
 const MENU: { icon: IconName; label: string; path: string }[] = [
@@ -13,7 +15,12 @@ const MENU: { icon: IconName; label: string; path: string }[] = [
 
 export function MyPageScreen() {
   const navigate = useNavigate()
-  const p = mockProfile
+  // 닉네임·이메일은 로그인한 계정 것 (서버에서 한 번 더 받아와요). 주행 통계는 아직 목업
+  const [me, setMe] = useState(getUser)
+  useEffect(() => {
+    refreshMe().then((u) => u && setMe(u)).catch(() => {})
+  }, [])
+  const p = { ...mockProfile, nickname: me?.nickname ?? mockProfile.nickname, maskedEmail: maskEmail(me?.email) || mockProfile.maskedEmail }
   const car = mockMyCar
 
   // TODO(기능): 닉네임 · 프로필 수정 (디자인 없음)

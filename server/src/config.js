@@ -12,17 +12,42 @@ try {
   throw err;
 }
 
-function need(name) {
+function need(name, hint) {
   const value = process.env[name];
   if (!value) {
     console.error(`[설정] server/.env에 ${name} 값이 비어 있어요.`);
+    if (hint) console.error(hint);
     process.exit(1);
   }
   return value;
+}
+
+const JWT_HINT = [
+  '[설정] 로그인 토큰을 만들 때 쓰는 비밀 문자열이에요. 아래 명령으로 만들어서 server/.env 에 넣어 주세요.',
+  '       node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"',
+  '       JWT_SECRET=위에서 나온 값',
+].join('\n');
+
+const jwtSecret = need('JWT_SECRET', JWT_HINT);
+if (jwtSecret.length < 32) {
+  console.error('[설정] JWT_SECRET이 너무 짧아요. 32자 이상으로 만들어 주세요.');
+  console.error(JWT_HINT);
+  process.exit(1);
 }
 
 module.exports = {
   port: Number(process.env.PORT) || 4000,
   mongoUri: need('MONGODB_URI'),
   kakaoKey: need('KAKAO_REST_API_KEY'),
+  jwtSecret,
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d', // 로그인 유지 기간 (자동 로그인 안 했을 때)
+  jwtRememberExpiresIn: process.env.JWT_REMEMBER_EXPIRES_IN || '30d', // 자동 로그인 했을 때
+  // 이메일 인증번호 메일 보내기 (비워 두면 메일 대신 서버 터미널에 인증번호를 보여 줘요)
+  smtp: {
+    host: process.env.SMTP_HOST || '',
+    port: Number(process.env.SMTP_PORT) || 465,
+    user: process.env.SMTP_USER || '',
+    pass: process.env.SMTP_PASS || '',
+    from: process.env.MAIL_FROM || process.env.SMTP_USER || '',
+  },
 };

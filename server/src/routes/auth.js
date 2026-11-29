@@ -1,0 +1,263 @@
+// 회원·로그인 API
+//   GET  /api/auth/check-nickname?nickname=  닉네임 중복 확인         → { available }
+//   GET  /api/auth/check-login-id?loginId=   아이디 중복 확인         → { available }
+//   POST /api/auth/email/send   { email }        이메일 인증번호 보내기  → { ok, expiresIn, devMode }
+//   POST /api/auth/email/verify { email, code }  인증번호 확인          → { ok, validFor }
+//   POST /api/auth/signup       { nickname, loginId, password, email, agreements }  → { token, user }  (이메일 인증을 마쳐야 해요)
+//   POST /api/auth/login        { loginId, password, remember }                           → { token, user, remember }
+//                               remember(자동 로그인)가 true 면 30일, 아니면 1일짜리 토큰
+//   GET  /api/auth/me           (토큰 필요)                                               → { user }
+//   DELETE /api/auth/me         { password } (토큰 필요)  회원 탈퇴 → 계정과 내 데이터 삭제   → { ok }
+const crypto = require('node:crypto');
+const router = require('express').Router();
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const config = require('../config');
+const User = require('../models/User');
+const Vehicle = require('../models/Vehicle');
+const Place = require('../models/Place');
+const SavedRoute = require('../models/SavedRoute');
+const Trip = require('../models/Trip');
+const EmailVerification = require('../models/EmailVerification');
+const { requireAuth } = require('../middleware/auth');
+const { httpError } = require('../utils/httpError');
+const { check } = require('../utils/validate');
+const { sendVerificationCode, mailEnabled } = require('../services/mailer');
+
+const CODE_TTL_MS = 3 * 60 * 1000; // 인증번호 유효 시간 3분 (화면 타이머와 같게)
+const RESEND_WAIT_MS = 30 * 1000; // 다시 보내기까지 기다리는 시간
+const MAX_CODE_ATTEMPTS = 5;
+const VERIFIED_VALID_MS = 30 * 60 * 1000; // 인증을 마친 뒤 가입까지 기다려 주는 시간
+
+// 없는 아이디여도 비밀번호 비교를 한 번 해서, 응답 시간으로 아이디 존재 여부를 알 수 없게 해요.
+const DUMMY_HASH = bcrypt.hashSync('dummy-password-for-timing', 10);
+
+// 같은 아이디로 5번 틀리면 1분 동안 막아요. (서버를 껐다 켜면 초기화)
+const MAX_FAILS = 5;
+const LOCK_MS = 60 * 1000;
+const fails = new Map();
+
+const str = (v) => String(v ?? '').trim();
+const hashCode = (email, code) => crypto.createHash('sha256').update(`${email}:${code}`).digest('hex');
+const sameHash = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+function publicUser(user) {
+  return { id: String(user._id), loginId: user.loginId, nickname: user.nickname || user.loginId, email: user.email || '' };
+}
+
+function issueToken(user, remember = false) {
+  return jwt.sign({ sub: String(user._id), loginId: user.loginId }, config.jwtSecret, {
+    expiresIn: remember ? config.jwtRememberExpiresIn : config.jwtExpiresIn,
+  });
+}
+
+function fail(field, value) {
+  const message = check(field, value);
+  if (message) throw httpError(400, 'BAD_REQUEST', message, field);
+}
+
+/* ---------- 닉네임 중복 확인 ---------- */
+router.get('/check-nickname', async (req, res) => {
+  const nickname = str(req.query.nickname);
+  fail('nickname', nickname);
+  const taken = await User.exists({ nickname });
+  res.json({ available: !taken });
+});
+
+/* ---------- 아이디 중복 확인 ---------- */
+router.get('/check-login-id', async (req, res) => {
+  const loginId = str(req.query.loginId);
+  fail('loginId', loginId);
+  const taken = await User.exists({ loginId });
+  res.json({ available: !taken });
+});
+
+/* ---------- 이메일 인증번호 보내기 ---------- */
+router.post('/email/send', async (req, res) => {
+  const email = str(req.body?.email).toLowerCase();
+  fail('email', email);
+  if (await User.exists({ email })) throw httpError(409, 'EMAIL_TAKEN', '이미 가입된 이메일이에요.', 'email');
+
+  const prev = await EmailVerification.findOne({ email });
+  if (prev && Date.now() - prev.sentAt.getTime() < RESEND_WAIT_MS) {
+    const sec = Math.ceil((RESEND_WAIT_MS - (Date.now() - prev.sentAt.getTime())) / 1000);
+    throw httpError(429, 'TOO_SOON', `${sec}초 뒤에 다시 받을 수 있어요.`, 'email');
+  }
+
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  const now = new Date();
+  await EmailVerification.findOneAndUpdate(
+    { email },
+    { email, codeHash: hashCode(email, code), sentAt: now, expiresAt: new Date(now.getTime() + CODE_TTL_MS), attempts: 0, verifiedAt: null },
+    { upsert: true },
+  );
+  try {
+    await sendVerificationCode(email, code);
+  } catch (err) {
+    console.error(`[메일] 보내기 실패: ${err.message}`);
+    await EmailVerification.deleteOne({ email });
+    throw httpError(502, 'MAIL_FAILED', '인증 메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.', 'email');
+  }
+  res.json({ ok: true, expiresIn: CODE_TTL_MS / 1000, devMode: !mailEnabled });
+});
+
+/* ---------- 인증번호 확인 ('확인' 버튼) ---------- */
+router.post('/email/verify', async (req, res) => {
+  const email = str(req.body?.email).toLowerCase();
+  const code = str(req.body?.code);
+  fail('email', email);
+  if (!/^\d{6}$/.test(code)) throw httpError(400, 'BAD_REQUEST', '인증번호 6자리를 입력해 주세요.', 'code');
+
+  const v = await EmailVerification.findOne({ email });
+  if (!v || v.expiresAt.getTime() < Date.now()) {
+    throw httpError(400, 'CODE_EXPIRED', '인증번호가 없거나 만료됐어요. 인증번호를 다시 받아 주세요.', 'code');
+  }
+  if (v.verifiedAt) return res.json({ ok: true, validFor: Math.round((v.expiresAt.getTime() - Date.now()) / 1000) });
+  if (v.attempts >= MAX_CODE_ATTEMPTS) {
+    throw httpError(429, 'CODE_LOCKED', '인증번호를 여러 번 틀렸어요. 인증번호를 다시 받아 주세요.', 'code');
+  }
+  if (!sameHash(v.codeHash, hashCode(email, code))) {
+    await EmailVerification.updateOne({ _id: v._id }, { $inc: { attempts: 1 } });
+    const left = MAX_CODE_ATTEMPTS - v.attempts - 1;
+    throw httpError(400, 'CODE_MISMATCH', left > 0 ? `인증번호가 맞지 않아요. (${left}번 남음)` : '인증번호가 맞지 않아요. 인증번호를 다시 받아 주세요.', 'code');
+  }
+  // 인증 완료: 이 이메일로 30분 안에 가입할 수 있어요.
+  const now = Date.now();
+  await EmailVerification.updateOne({ _id: v._id }, { $set: { verifiedAt: new Date(now), expiresAt: new Date(now + VERIFIED_VALID_MS) } });
+  res.json({ ok: true, validFor: VERIFIED_VALID_MS / 1000 });
+});
+
+/* ---------- 회원가입 ---------- */
+router.post('/signup', async (req, res) => {
+  const b = req.body || {};
+  const nickname = str(b.nickname);
+  const loginId = str(b.loginId);
+  const password = String(b.password ?? '');
+  const email = str(b.email).toLowerCase();
+  const agreements = b.agreements || {};
+
+  // 1) 입력값 규칙
+  fail('nickname', nickname);
+  fail('loginId', loginId);
+  fail('password', password);
+  fail('email', email);
+  if (!agreements.service || !agreements.privacy || !agreements.location) {
+    throw httpError(400, 'BAD_REQUEST', '필수 약관에 모두 동의해 주세요.', 'terms');
+  }
+
+  // 2) 이미 있는지
+  if (await User.exists({ loginId })) throw httpError(409, 'LOGIN_ID_TAKEN', '이미 사용 중인 아이디예요.', 'loginId');
+  if (await User.exists({ nickname })) throw httpError(409, 'NICKNAME_TAKEN', '이미 사용 중인 닉네임이에요.', 'nickname');
+  if (await User.exists({ email })) throw httpError(409, 'EMAIL_TAKEN', '이미 가입된 이메일이에요.', 'email');
+
+  // 3) 이메일 인증을 '확인'까지 마쳤는지
+  const v = await EmailVerification.findOne({ email });
+  if (!v || !v.verifiedAt || v.expiresAt.getTime() < Date.now()) {
+    throw httpError(400, 'EMAIL_NOT_VERIFIED', '이메일 인증을 먼저 마쳐 주세요. (인증번호 입력 후 확인)', 'code');
+  }
+
+  // 4) 저장 (비밀번호는 bcrypt 해시로만)
+  let user;
+  try {
+    user = await User.create({
+      loginId,
+      nickname,
+      email,
+      emailVerified: true,
+      passwordHash: await bcrypt.hash(password, 10),
+      agreements: {
+        terms: true,
+        privacy: true,
+        location: true,
+        marketing: !!agreements.marketing,
+        agreedAt: new Date(),
+      },
+    });
+  } catch (err) {
+    // 거의 동시에 같은 값으로 가입한 경우
+    if (err && err.code === 11000) {
+      const key = Object.keys(err.keyPattern || err.keyValue || {})[0];
+      const field = ['loginId', 'nickname', 'email'].includes(key) ? key : undefined;
+      throw httpError(409, 'DUPLICATE', '이미 사용 중인 아이디·닉네임·이메일이 있어요. 다시 확인해 주세요.', field);
+    }
+    throw err;
+  }
+  await EmailVerification.deleteOne({ email });
+
+  // 5) 가입하면 바로 로그인 상태로
+  res.status(201).json({ token: issueToken(user), user: publicUser(user) });
+});
+
+/* ---------- 로그인 ---------- */
+router.post('/login', async (req, res) => {
+  const loginId = str(req.body?.loginId);
+  const password = String(req.body?.password ?? '');
+  const remember = req.body?.remember === true; // 자동 로그인
+  if (!loginId || !password) throw httpError(400, 'BAD_REQUEST', '아이디와 비밀번호를 입력해 주세요.');
+
+  const key = `${req.ip}|${loginId.toLowerCase()}`;
+  const record = fails.get(key);
+  if (record && record.until > Date.now()) {
+    const sec = Math.ceil((record.until - Date.now()) / 1000);
+    throw httpError(429, 'TOO_MANY_ATTEMPTS', `로그인을 여러 번 틀렸어요. ${sec}초 뒤에 다시 시도해 주세요.`);
+  }
+
+  // 로그인 화면이 '아이디 또는 이메일'이라, @가 있으면 이메일로 찾아요.
+  const query = loginId.includes('@') ? { email: loginId.toLowerCase() } : { loginId };
+  const user = await User.findOne(query).select('+passwordHash');
+  const ok = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
+
+  if (!user || !ok) {
+    const count = (record ? record.count : 0) + 1;
+    fails.set(key, count >= MAX_FAILS ? { count: 0, until: Date.now() + LOCK_MS } : { count, until: 0 });
+    throw httpError(401, 'INVALID_CREDENTIALS', '아이디 또는 비밀번호가 맞지 않아요.');
+  }
+
+  fails.delete(key);
+  await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+  res.json({ token: issueToken(user, remember), user: publicUser(user), remember });
+});
+
+/* ---------- 내 정보 ---------- */
+router.get('/me', requireAuth, async (req, res) => {
+  const user = await User.findById(req.user.id);
+  if (!user) throw httpError(401, 'UNAUTHORIZED', '계정을 찾을 수 없어요. 다시 로그인해 주세요.');
+  res.json({ user: publicUser(user) });
+});
+
+/* ---------- 회원 탈퇴 ---------- */
+// 비밀번호를 한 번 더 확인하고, 계정과 그 사람의 데이터(차량·즐겨찾기·경로·주행 기록)를 모두 지워요.
+router.delete('/me', requireAuth, async (req, res) => {
+  const password = String(req.body?.password ?? '');
+  if (!password) throw httpError(400, 'BAD_REQUEST', '비밀번호를 입력해 주세요.', 'password');
+
+  const key = `withdraw|${req.user.id}`;
+  const record = fails.get(key);
+  if (record && record.until > Date.now()) {
+    const sec = Math.ceil((record.until - Date.now()) / 1000);
+    throw httpError(429, 'TOO_MANY_ATTEMPTS', `비밀번호를 여러 번 틀렸어요. ${sec}초 뒤에 다시 시도해 주세요.`, 'password');
+  }
+
+  const user = await User.findById(req.user.id).select('+passwordHash');
+  if (!user) throw httpError(401, 'UNAUTHORIZED', '계정을 찾을 수 없어요. 다시 로그인해 주세요.');
+  if (!(await bcrypt.compare(password, user.passwordHash))) {
+    const count = (record ? record.count : 0) + 1;
+    fails.set(key, count >= MAX_FAILS ? { count: 0, until: Date.now() + LOCK_MS } : { count, until: 0 });
+    throw httpError(400, 'WRONG_PASSWORD', '비밀번호가 맞지 않아요.', 'password');
+  }
+  fails.delete(key);
+
+  const userId = user._id;
+  await Promise.all([
+    Vehicle.deleteMany({ userId }),
+    Place.deleteMany({ userId }),
+    SavedRoute.deleteMany({ userId }),
+    Trip.deleteMany({ userId }),
+    user.email ? EmailVerification.deleteOne({ email: user.email }) : null,
+  ]);
+  await User.deleteOne({ _id: userId });
+  console.log(`[회원] 탈퇴: ${user.loginId}`);
+  res.json({ ok: true });
+});
+
+module.exports = router;

@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { mockTips } from '../../mocks/data'
+import { isLoggedIn } from '../../lib/auth'
 import './SplashScreen.css'
 
 const SPLASH_MS = 2500
@@ -11,8 +12,8 @@ export function SplashScreen() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    // TODO(기능): 로그인 토큰 확인 → 있으면 /main, 처음이면 /guide/1, 없으면 /login
-    const t = setTimeout(() => navigate('/login', { replace: true }), SPLASH_MS)
+    // 로그인 토큰이 있으면 메인, 없으면 로그인. TODO(기능): 처음 켠 사람이면 /guide/1
+    const t = setTimeout(() => navigate(isLoggedIn() ? '/main' : '/login', { replace: true }), SPLASH_MS)
     return () => clearTimeout(t)
   }, [navigate])
 
