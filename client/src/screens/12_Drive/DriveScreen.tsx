@@ -4,12 +4,12 @@
 //   길안내 강조 → DriveGuideEmphasisScreen.tsx  (emphasis="guide")
 //   다른 경로   → DriveRoutesSheetScreen.tsx    (scene="turn" + 시트)
 //   소리 설정   → DriveSoundSheetScreen.tsx     (scene="turn" + 시트)
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   CoachingCard, DriveBottomBar, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
-import { MapView } from '../../components/map/MapView'
+import { MapView, type LocateState } from '../../components/map/MapView'
 import { mockDestination, mockGuidance, mockHipass, mockSpeed, mockTrip } from '../../mocks/data'
 import { useRoute } from '../../hooks/useRoute'
 import './DriveScreen.css'
@@ -32,10 +32,13 @@ export function DriveScreen({ emphasis = 'none', scene = 'ic', children }: Drive
   // 서버 길찾기: 경로선 + 경로 위 코칭 지점(단속카메라 등)
   const { route, error: routeError } = useRoute(mockTrip.origin, mockTrip.destination)
 
+  const [locateTrigger, setLocateTrigger] = useState(0)
+  const [locateState, setLocateState] = useState<LocateState>('idle')
+
   // TODO(기능): 현재 위치 기준으로 경로 다시 검색
   const handleReroute = () => {}
-  // TODO(기능): 지도를 내 위치·진행 방향으로 다시 맞추기
-  const handleLocate = () => {}
+  // 지도를 실시간 내 위치로 이동·추적
+  const handleLocate = () => setLocateTrigger((n) => n + 1)
   // TODO(확인 필요): 메뉴에서 '다른 경로'와 '소리 설정' 중 무엇을 열지 — 지금은 다른 경로
   const handleMenu = () => navigate('/drive/routes')
   // TODO(기능): 목적지에 가까워지면(예: 30m 이내) 이 함수를 불러 도착 화면으로 이동
@@ -49,7 +52,14 @@ export function DriveScreen({ emphasis = 'none', scene = 'ic', children }: Drive
 
   return (
     <main className="screen screen--map">
-      <MapView emphasis={emphasis} path={route?.path} markers={route?.coachingPoints}>
+      <MapView
+        emphasis={emphasis}
+        path={route?.path}
+        markers={route?.coachingPoints}
+        myLocation
+        locateTrigger={locateTrigger}
+        onLocateStateChange={setLocateState}
+      >
         {/* 경로 선 + 내 차 화살표 */}
         <span className="map-route" style={{ left: '50%', top: top(170), bottom: 200 }} />
         <span className="map-arrow" style={{ left: '50%', bottom: 132 }}>
@@ -83,7 +93,7 @@ export function DriveScreen({ emphasis = 'none', scene = 'ic', children }: Drive
         </div>
       )}
 
-      <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
+      <LocateButton onClick={handleLocate} state={locateState} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
 
       {routeError && (
         <div className="map__notice" style={{ top: 'auto', bottom: 'calc(150px + env(safe-area-inset-bottom))', transform: 'translateX(-50%)', zIndex: 30 }}>

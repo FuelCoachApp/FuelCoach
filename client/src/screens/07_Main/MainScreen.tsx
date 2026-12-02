@@ -3,8 +3,17 @@ import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 
 import { useNavigate } from 'react-router-dom'
 import { Icon, ListRow, TabBar, UnderlineTabs } from '../../components/ui'
 import { LocateButton } from '../../components/drive/DriveParts'
-import { MapView } from '../../components/map/MapView'
-import { mockFavoritePlaces, mockRecentPlaces } from '../../mocks/data'
+import { getLastKnownLocation, MapView, type LngLat, type LocateState } from '../../components/map/MapView'
+import {
+  formatRoutePath,
+  routeOptionLabel,
+  routeParamsToOption,
+  useFavorites,
+  type FavoritePlace,
+  type FavoriteRoute,
+} from '../../lib/favorites'
+import { shortAddress, useRecentPlaces, type RecentPlace } from '../../lib/recentSearch'
+import { formatDistanceLabel, setActiveRoute } from '../../lib/routeSelection'
 import './MainScreen.css'
 
 type HomeTab = 'favorites' | 'recent'
@@ -29,6 +38,12 @@ export function MainScreen() {
     typeof window !== 'undefined' ? window.innerHeight : 844,
   )
   const [headerHeight, setHeaderHeight] = useState(DEFAULT_HEADER_HEIGHT)
+  const [locateTrigger, setLocateTrigger] = useState(0)
+  const [locateState, setLocateState] = useState<LocateState>('idle')
+  const [myCoords, setMyCoords] = useState<LngLat | null>(getLastKnownLocation)
+
+  const { allPlaces: favoritePlaces, routes: favoriteRoutes } = useFavorites()
+  const { recent: recentPlaces, addRecent, removeRecent } = useRecentPlaces()
 
   const screenRef = useRef<HTMLElement>(null)
   const panelRef = useRef<HTMLElement>(null)
@@ -44,8 +59,6 @@ export function MainScreen() {
     startedOnHandle: boolean
     dragging: boolean
   } | null>(null)
-
-  const list = tab === 'favorites' ? mockFavoritePlaces : mockRecentPlaces
 
   useEffect(() => {
     const screenEl = screenRef.current
@@ -189,20 +202,75 @@ export function MainScreen() {
     }
   }
 
-  // TODO(기능): 목적지 검색 화면 열기
+  // 목적지 검색 화면 열기
   const handleSearch = () => navigate('/search')
-  // TODO(기능): 목적지 없이 안심주행 시작 (GPS 권한 확인 → 주행 화면)
+  // 안심주행 시작
   const handleSafeDrive = () => navigate('/drive/safe')
-  // TODO(확인 필요): 디자인의 빈 민트 버튼 — 코칭 음성 켜기/끄기로 가정했어요. 아이콘·기능 정해지면 바꿔주세요
+  // 코칭 음성 켜기/끄기
   const handleToggleCoachVoice = () => setCoachVoiceOn((v) => !v)
-  // TODO(기능): 지도를 내 위치로 이동 (카카오 지도 setCenter)
-  const handleLocate = () => {}
-  // TODO(기능): 고른 장소를 목적지로 넘기기
-  const handleOpenPlace = (_id: string) => navigate('/route')
+  // 지도를 실시간 내 위치로 이동·추적
+  const handleLocate = () => setLocateTrigger((n) => n + 1)
+
+  const handleOpenFavoritePlace = (place: FavoritePlace) => {
+    addRecent({ id: place.id, name: place.name, address: place.address, x: place.x, y: place.y })
+    setActiveRoute({
+      dest: { id: place.id, name: place.name, address: place.address, x: place.x, y: place.y },
+      waypoints: [],
+      option: 'rec',
+    })
+    navigate('/route')
+  }
+
+  const handleOpenFavoriteRoute = (route: FavoriteRoute) => {
+    if (Number.isFinite(route.dest.x) && Number.isFinite(route.dest.y)) {
+      addRecent({
+        id: `route-${route.id}`,
+        name: route.dest.name,
+        address: route.dest.address || '',
+        x: route.dest.x!,
+        y: route.dest.y!,
+      })
+      setActiveRoute({
+        dest: {
+          name: route.dest.name,
+          address: route.dest.address,
+          x: route.dest.x!,
+          y: route.dest.y!,
+        },
+        waypoints: route.waypoints,
+        option: routeParamsToOption(route.priority, route.avoid),
+      })
+    }
+    navigate('/route')
+  }
+
+  const handleOpenRecent = (place: RecentPlace) => {
+    addRecent(place)
+    setActiveRoute({
+      dest: { id: place.id, name: place.name, address: place.address, x: place.x, y: place.y },
+      waypoints: [],
+      option: 'rec',
+    })
+    navigate('/route')
+  }
+
+  const placeSub = (address: string, x?: number, y?: number, extra?: string) => {
+    const dist = formatDistanceLabel(myCoords, x, y)
+    const addr = shortAddress(address)
+    return [dist, addr, extra].filter(Boolean).join(' · ') || '천안'
+  }
+
+  const hasFavorites = favoritePlaces.length > 0 || favoriteRoutes.length > 0
 
   return (
     <main ref={screenRef} className="screen screen--map">
-      <MapView myLocation>
+      <MapView
+        myLocation
+        locateTrigger={locateTrigger}
+        locateBottomOffset={Math.round(panelHeight) + TABBAR_HEIGHT}
+        onLocationChange={setMyCoords}
+        onLocateStateChange={setLocateState}
+      >
         <span className="map-dot" style={{ left: '49.5%', top: '39%' }} aria-label="내 위치" />
       </MapView>
 
@@ -226,6 +294,7 @@ export function MainScreen() {
 
       <LocateButton
         onClick={handleLocate}
+        state={locateState}
         style={{
           right: 18,
           bottom: `calc(var(--tabbar-h) + env(safe-area-inset-bottom) + ${Math.round(panelHeight) + 14}px)`,
@@ -267,21 +336,69 @@ export function MainScreen() {
         </div>
 
         <div ref={bodyRef} className="home-panel__body">
-          {list.map((p) => (
-            <ListRow
-              key={p.id}
-              leading={<span className="star-tile">{tab === 'favorites' ? <Icon name="star" size={16} /> : <Icon name="pin" size={16} />}</span>}
-              title={p.name}
-              sub={p.detail}
-              chevron
-              onClick={() => handleOpenPlace(p.id)}
-            />
-          ))}
-          {tab === 'favorites' && (
-            <button className="add-row" onClick={() => navigate('/favorites')}>
-              <span className="add-row__icon"><Icon name="plus" size={16} /></span>
-              즐겨찾기 추가
-            </button>
+          {tab === 'favorites' ? (
+            <>
+              {favoritePlaces.map((p) => (
+                <ListRow
+                  key={`place-${p.id}`}
+                  leading={
+                    <span className="star-tile">
+                      <Icon name={p.kind === 'HOME' ? 'home' : 'star'} size={16} />
+                    </span>
+                  }
+                  title={p.name}
+                  sub={placeSub(p.address, p.x, p.y)}
+                  chevron
+                  onClick={() => handleOpenFavoritePlace(p)}
+                />
+              ))}
+              {favoriteRoutes.map((r) => (
+                <ListRow
+                  key={`route-${r.id}`}
+                  leading={
+                    <span className="star-tile">
+                      <Icon name="navigate" size={16} />
+                    </span>
+                  }
+                  title={r.name}
+                  sub={`${formatRoutePath(r)} · ${routeOptionLabel(r.priority, r.avoid)}`}
+                  chevron
+                  onClick={() => handleOpenFavoriteRoute(r)}
+                />
+              ))}
+              {!hasFavorites && (
+                <p className="home-panel__empty">저장된 즐겨찾기가 아직 없어요.</p>
+              )}
+              <button className="add-row" onClick={() => navigate('/favorites')}>
+                <span className="add-row__icon"><Icon name="plus" size={16} /></span>
+                즐겨찾기 추가 · 관리
+              </button>
+            </>
+          ) : recentPlaces.length > 0 ? (
+            recentPlaces.map((r) => (
+              <div key={r.id} className="home-recent-row">
+                <ListRow
+                  leading={<span className="star-tile"><Icon name="pin" size={16} /></span>}
+                  title={r.name}
+                  sub={placeSub(r.address, r.x, r.y, r.count > 1 ? `${r.count}회 방문` : undefined)}
+                  onClick={() => handleOpenRecent(r)}
+                />
+                <button
+                  type="button"
+                  className="home-recent-row__remove"
+                  onClick={() => removeRecent(r.id)}
+                  aria-label={`${r.name} 최근 목적지 삭제`}
+                >
+                  <Icon name="close" size={14} strokeWidth={2.4} />
+                </button>
+              </div>
+            ))
+          ) : (
+            <p className="home-panel__empty">
+              최근 목적지가 아직 없어요.
+              <br />
+              위 검색창에서 목적지를 찾아보세요.
+            </p>
           )}
         </div>
       </section>

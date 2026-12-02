@@ -338,4 +338,26 @@
   color: var(--mint);
   display: grid;
   place-items: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  transition: transform 0.12s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.locate-btn:active {
+  transform: scale(0.93);
+}
+.locate-btn--tracking {
+  border-color: var(--mint);
+  background: rgba(44, 199, 180, 0.16);
+  box-shadow: 0 0 0 3px rgba(44, 199, 180, 0.18), 0 4px 12px rgba(0, 0, 0, 0.28);
+}
+.locate-btn--locating svg {
+  animation: locate-pulse 0.9s ease-in-out infinite;
+}
+.locate-btn--error {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+@keyframes locate-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.88); }
 }

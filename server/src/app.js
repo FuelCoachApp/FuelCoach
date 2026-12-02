@@ -6,6 +6,7 @@ const healthRouter = require('./routes/health');
 const authRouter = require('./routes/auth');
 const directionsRouter = require('./routes/directions');
 const placesRouter = require('./routes/places');
+const savedRoutesRouter = require('./routes/savedRoutes');
 const { requireAuth } = require('./middleware/auth');
 
 function createApp() {
@@ -19,6 +20,7 @@ function createApp() {
   // 아래부터는 로그인한 사람만 쓸 수 있어요 (요청 헤더: Authorization: Bearer 토큰)
   app.use('/api/directions', requireAuth, directionsRouter);
   app.use('/api/places', requireAuth, placesRouter);
+  app.use('/api/saved-routes', requireAuth, savedRoutesRouter);
 
   // 없는 주소
   app.use((req, res) => {

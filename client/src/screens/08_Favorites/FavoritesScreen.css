@@ -45,3 +45,67 @@
   color: var(--orange);
   white-space: nowrap;
 }
+.fav-empty {
+  padding: 24px 4px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.fav-route__rename {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fav-route__input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--r);
+  border: 1px solid var(--mint);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+}
+.fav-place__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fav-action {
+  font-size: 13px;
+  font-weight: 800;
+  padding: 6px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.fav-action--mint {
+  color: var(--mint);
+  background: rgba(44, 199, 180, 0.14);
+}
+.fav-action--danger {
+  color: var(--danger);
+  background: rgba(240, 96, 93, 0.14);
+}
+.fav-place__add {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 54px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--mint);
+}
+.fav-place__add-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--text-3);
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+}

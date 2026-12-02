@@ -161,3 +161,33 @@ async function searchPlaces(query, near) {
 }
 
 module.exports.searchPlaces = searchPlaces;
+
+/* ---------- 좌표 → 주소 변환 (장소 등록 핀 미리보기용, DB에 저장하지 않아요) ---------- */
+const REVERSE_URL = 'https://dapi.kakao.com/v2/local/geo/coord2address.json';
+
+async function reverseGeocode(x, y) {
+  const params = new URLSearchParams({ x: String(x), y: String(y) });
+  let res;
+  try {
+    res = await fetch(`${REVERSE_URL}?${params}`, {
+      headers: { Authorization: `KakaoAK ${config.kakaoKey}` },
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch (err) {
+    if (err.name === 'TimeoutError') throw httpError(504, 'KAKAO_TIMEOUT', '주소 조회 응답이 5초 넘게 없어요.');
+    throw httpError(502, 'KAKAO_UNREACHABLE', '카카오 서버에 연결하지 못했어요.');
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw httpError(502, 'KAKAO_ERROR', `카카오 오류 (HTTP ${res.status}) ${body.msg || body.message || ''}`.trim());
+  }
+  const doc = (body.documents || [])[0];
+  if (!doc) return { name: '', address: '' };
+  const road = doc.road_address;
+  const jibun = doc.address;
+  const address = (road && road.address_name) || (jibun && jibun.address_name) || '';
+  const name = (road && road.building_name) || (jibun && jibun.region_3depth_name) || address;
+  return { name, address };
+}
+
+module.exports.reverseGeocode = reverseGeocode;

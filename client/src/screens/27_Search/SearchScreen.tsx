@@ -1,12 +1,18 @@
 // [프레임] 목적지 검색  |  주소: /search
 // - 처음엔 빈 칸. 입력하고 0.3초 쉬면 서버(/api/places/search)로 천안 지역 장소만 찾아요.
-// - 장소를 고르면 '최근'에 바로 올라가요 (이 기기에 저장, 입력한 글자로 걸러서 보여 줘요).
+// - 장소를 고르면 '최근'에 바로 올라가고(실시간 반영), 경로 추천·장소 등록·경유지 추가 등 호출한 화면으로 넘겨요.
 import { useEffect, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Badge, Icon } from '../../components/ui'
 import { apiFetch } from '../../lib/auth'
-import { addRecent, getRecent, removeRecent, type Place, type RecentPlace } from '../../lib/recentSearch'
+import { shortAddress, useRecentPlaces, type Place } from '../../lib/recentSearch'
+import { getActiveRoute, setActiveRoute } from '../../lib/routeSelection'
 import './SearchScreen.css'
+
+type SearchModeState = {
+  mode?: 'pick-place' | 'pick-via'
+  presetKind?: 'home' | 'work' | 'school' | 'custom'
+}
 
 /** 검색어와 같은 부분을 민트색으로 표시 */
 function highlight(text: string, query: string): ReactNode {
@@ -21,13 +27,14 @@ function highlight(text: string, query: string): ReactNode {
   )
 }
 
-/** 주소에서 '충남' 같은 앞부분을 빼고 짧게 */
-const shortAddress = (a: string) => a.replace(/^(충남|충청남도)\s*/, '')
-
 export function SearchScreen() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const navState = (location.state as SearchModeState | null) ?? null
+  const mode = navState?.mode
+
   const [query, setQuery] = useState('')
-  const [recentAll, setRecentAll] = useState<RecentPlace[]>(getRecent)
+  const { recent: recentAll, addRecent, removeRecent } = useRecentPlaces()
   const [places, setPlaces] = useState<Place[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -69,11 +76,43 @@ export function SearchScreen() {
   const recentIds = new Set(recent.map((r) => r.id))
   const placeRows = places.filter((p) => !recentIds.has(p.id)) // 최근에 있는 곳은 한 번만
 
-  // TODO(기능): 고른 장소를 목적지로 경로 추천 화면 열기 (지금은 '최근'에 저장만 하고 이동)
   const handlePick = (place: Place) => {
-    setRecentAll(addRecent(place))
+    if (mode === 'pick-place') {
+      navigate('/places/new', {
+        replace: true,
+        state: { pickedPlace: place, presetKind: navState?.presetKind },
+      })
+      return
+    }
+
+    if (mode === 'pick-via') {
+      const current = getActiveRoute()
+      if (current) {
+        const nextWaypoints = [
+          ...(current.waypoints ?? []).filter((w) => w.name !== place.name),
+          { name: place.name, address: place.address, x: place.x, y: place.y },
+        ].slice(0, 3)
+        setActiveRoute({ ...current, waypoints: nextWaypoints })
+      }
+      navigate('/route', { replace: true })
+      return
+    }
+
+    addRecent(place)
+    setActiveRoute({
+      dest: { id: place.id, name: place.name, address: place.address, x: place.x, y: place.y },
+      waypoints: [],
+      option: 'rec',
+    })
     navigate('/route')
   }
+
+  const placeholder =
+    mode === 'pick-place'
+      ? '즐겨찾기할 천안 장소 검색'
+      : mode === 'pick-via'
+        ? '경유할 천안 장소 검색'
+        : '천안 어디로 갈까요?'
 
   return (
     <main className="screen search">
@@ -83,7 +122,7 @@ export function SearchScreen() {
         </button>
         <label className="search__field">
           <Icon name="search" size={20} strokeWidth={2.2} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="천안 어디로 갈까요?" autoFocus aria-label="목적지 검색" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={placeholder} autoFocus aria-label="목적지 검색" />
           {query && (
             <button className="search__clear" onClick={() => setQuery('')} aria-label="지우기">
               <Icon name="close" size={12} strokeWidth={2.8} />
@@ -105,7 +144,7 @@ export function SearchScreen() {
                 </div>
                 <Badge tone="mint-soft">{r.count > 1 ? `${r.count}회 방문` : '최근'}</Badge>
               </button>
-              <button className="search-row__remove" onClick={() => setRecentAll(removeRecent(r.id))} aria-label={`${r.name} 최근 기록 지우기`}>
+              <button className="search-row__remove" onClick={() => removeRecent(r.id)} aria-label={`${r.name} 최근 기록 지우기`}>
                 <Icon name="close" size={12} strokeWidth={2.4} />
               </button>
             </div>

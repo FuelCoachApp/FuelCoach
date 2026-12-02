@@ -79,6 +79,33 @@
   display: grid;
   place-items: center;
 }
+.home-panel__empty {
+  padding: 20px 4px 12px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+  text-align: center;
+}
+.home-recent-row {
+  display: flex;
+  align-items: center;
+}
+.home-recent-row > .list-row {
+  flex: 1;
+  min-width: 0;
+}
+.home-recent-row__remove {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  border-radius: 50%;
+}
+.home-recent-row__remove:hover {
+  color: var(--text);
+}
 .map-side {
   display: flex;
   flex-direction: column;

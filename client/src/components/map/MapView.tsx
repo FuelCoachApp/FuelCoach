@@ -11,6 +11,39 @@ import './map.css'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export type LngLat = [number, number]
+export type LocateState = 'idle' | 'locating' | 'tracking' | 'error'
+
+const LAST_LOC_KEY = 'soz.lastLocation'
+
+/** 마지막으로 확인된 내 위치 [경도, 위도] (세션 동안 다른 화면에서도 바로 써요) */
+export function getLastKnownLocation(): LngLat | null {
+  try {
+    const raw = sessionStorage.getItem(LAST_LOC_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed) && parsed.length === 2 && Number.isFinite(parsed[0]) && Number.isFinite(parsed[1])) {
+      return [parsed[0], parsed[1]]
+    }
+  } catch {
+    /* 저장소 접근 불가 */
+  }
+  return null
+}
+
+function saveLastKnownLocation(coords: LngLat) {
+  try {
+    sessionStorage.setItem(LAST_LOC_KEY, JSON.stringify(coords))
+  } catch {
+    /* 저장소 접근 불가 */
+  }
+}
+
+function geolocationErrorMessage(code: number) {
+  if (code === 1) return '위치 권한이 거부됐어요. 브라우저 설정에서 위치 권한을 허용해 주세요.'
+  if (code === 2) return '현재 위치를 확인할 수 없어요. GPS나 네트워크를 확인해 주세요.'
+  if (code === 3) return '위치 확인 시간이 초과됐어요. 잠시 후 다시 눌러 주세요.'
+  return '현재 위치를 불러오지 못했어요.'
+}
 
 export type RouteRoad = {
   from: number // path 에서 이 도로가 시작하는 위치
@@ -50,8 +83,16 @@ type Props = {
   traffic?: boolean
   /** 경로에 화면을 맞출 때 여백 [위, 오른쪽, 아래, 왼쪽] px. 기본은 주행 화면 기준 */
   fitPadding?: [number, number, number, number]
-  /** 내 위치를 찾아서 가운데로 옮기고 점으로 표시 */
+  /** 내 위치를 찾아서 가운데로 옮기고 점으로 표시 (실시간 추적) */
   myLocation?: boolean
+  /** 숫자가 올라갈 때마다 실시간 내 위치로 이동하고 따라가기 모드를 켜요 (내 위치 버튼용) */
+  locateTrigger?: number
+  /** 하단 시트가 지도를 가리는 높이(px). 주면 보이는 영역 가운데로 내 위치를 맞춰요 */
+  locateBottomOffset?: number
+  /** 실시간 내 위치가 바뀔 때마다 [경도, 위도]를 알려 줘요 */
+  onLocationChange?: (coords: LngLat) => void
+  /** 내 위치 버튼 상태 변화 (idle · locating · tracking · error) */
+  onLocateStateChange?: (state: LocateState, errorMessage?: string) => void
   /** 화면 가운데 핀 (장소 등록처럼 지도 중심을 고를 때) */
   centerPin?: boolean
   /** 지도를 움직일 때마다 가운데 좌표 [경도, 위도] 를 알려 줘요 */
@@ -83,14 +124,94 @@ type MapState = 'loading' | 'ready' | 'fallback'
 
 export function MapView({
   emphasis = 'none', dimmed, parks, plain, center, level = 4, path, markers, roads, traffic, fitPadding = ROUTE_PADDING,
-  myLocation, centerPin, onCenterChange, children,
+  myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, onCenterChange, children,
 }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<any>(null)
+  const meOverlayRef = useRef<any>(null)
+  const myPosRef = useRef<LngLat | null>(getLastKnownLocation())
+  const followingRef = useRef(false)
+  const hasInitialCenteredRef = useRef(false)
+  const lastCenterPropRef = useRef<string>(center ? center.join(',') : '')
+  const toastTimerRef = useRef<number | null>(null)
   const [state, setState] = useState<MapState>(plain ? 'fallback' : 'loading')
   const [reason, setReason] = useState('')
+  const [locateToast, setLocateToast] = useState<string | null>(null)
+
   const onCenterChangeRef = useRef(onCenterChange)
   onCenterChangeRef.current = onCenterChange
+  const onLocationChangeRef = useRef(onLocationChange)
+  onLocationChangeRef.current = onLocationChange
+  const onLocateStateChangeRef = useRef(onLocateStateChange)
+  onLocateStateChangeRef.current = onLocateStateChange
+  const locateBottomOffsetRef = useRef(locateBottomOffset)
+  locateBottomOffsetRef.current = locateBottomOffset
+  const hasPathRef = useRef(Boolean(path && path.length > 1))
+  hasPathRef.current = Boolean(path && path.length > 1)
+
+  const showLocateToast = (msg: string) => {
+    setLocateToast(msg)
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = window.setTimeout(() => setLocateToast(null), 3500)
+  }
+
+  const moveMapTo = (lng: number, lat: number, smooth: boolean, ensureZoom = false) => {
+    const map = mapRef.current
+    const kakao = window.kakao
+    if (!map || !kakao?.maps) return
+    if (ensureZoom && typeof map.getLevel === 'function' && map.getLevel() > 5) {
+      map.setLevel(level)
+    }
+    const here = new kakao.maps.LatLng(lat, lng)
+    const offset = locateBottomOffsetRef.current
+    if (offset > 0 && typeof map.getProjection === 'function') {
+      try {
+        const proj = map.getProjection()
+        const pt = proj.containerPointFromCoords(here)
+        if (pt) {
+          const shifted = proj.coordsFromContainerPoint(new kakao.maps.Point(pt.x, pt.y + offset / 2))
+          if (shifted) {
+            if (smooth) map.panTo(shifted)
+            else map.setCenter(shifted)
+            return
+          }
+        }
+      } catch {
+        /* 투영 계산 실패 시 기본 중심으로 이동 */
+      }
+    }
+    if (smooth) map.panTo(here)
+    else map.setCenter(here)
+  }
+
+  const upsertMeMarker = (lng: number, lat: number) => {
+    const coords: LngLat = [lng, lat]
+    myPosRef.current = coords
+    saveLastKnownLocation(coords)
+    onLocationChangeRef.current?.(coords)
+
+    const map = mapRef.current
+    const kakao = window.kakao
+    if (!map || !kakao?.maps) return
+    const here = new kakao.maps.LatLng(lat, lng)
+    if (meOverlayRef.current) {
+      meOverlayRef.current.setPosition(here)
+      if (!meOverlayRef.current.getMap()) meOverlayRef.current.setMap(map)
+      return
+    }
+    const el = document.createElement('div')
+    el.className = 'map-me'
+    el.setAttribute('aria-label', '내 위치')
+    const overlay = new kakao.maps.CustomOverlay({ position: here, content: el, xAnchor: 0.5, yAnchor: 0.5, zIndex: 4 })
+    overlay.setMap(map)
+    meOverlayRef.current = overlay
+  }
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    }
+  }, [])
 
   // 1) 지도 만들기
   useEffect(() => {
@@ -99,12 +220,18 @@ export function MapView({
     loadKakaoMap()
       .then((kakao) => {
         if (cancelled || !boxRef.current) return
-        const [x, y] = center ?? DEFAULT_CENTER
+        const [x, y] = center ?? myPosRef.current ?? DEFAULT_CENTER
         const map = new kakao.maps.Map(boxRef.current, { center: new kakao.maps.LatLng(y, x), level })
         mapRef.current = map
         kakao.maps.event.addListener(map, 'idle', () => {
           const c = map.getCenter()
           onCenterChangeRef.current?.([c.getLng(), c.getLat()])
+        })
+        kakao.maps.event.addListener(map, 'dragstart', () => {
+          if (followingRef.current) {
+            followingRef.current = false
+            onLocateStateChangeRef.current?.('idle')
+          }
         })
         setState('ready')
       })
@@ -115,11 +242,23 @@ export function MapView({
       })
     return () => {
       cancelled = true
+      meOverlayRef.current?.setMap(null)
+      meOverlayRef.current = null
       mapRef.current = null
     }
     // center·level 은 처음 만들 때만 써요. 이후 이동은 아래 효과들이 맡아요.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plain])
+
+  // 1-2) 외부에서 center prop 이 바뀌면 지도를 그 위치로 옮겨요 (예: 장소 등록 검색 선택)
+  const centerKey = center ? `${center[0]},${center[1]}` : ''
+  useEffect(() => {
+    if (state !== 'ready' || !center || !centerKey || centerKey === lastCenterPropRef.current) return
+    lastCenterPropRef.current = centerKey
+    followingRef.current = false
+    moveMapTo(center[0], center[1], true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, centerKey])
 
   // 2) 화면 크기가 바뀌면 지도 다시 맞추기 (시트가 열리고 닫힐 때 등)
   useEffect(() => {
@@ -178,34 +317,107 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, path, markers, roads, traffic, fitPadding.join(',')])
 
-  // 4) 내 위치
+  // 4) 실시간 내 위치 추적 (watchPosition)
+  const shouldWatch = !plain && (Boolean(myLocation) || locateTrigger > 0)
   useEffect(() => {
-    const map = mapRef.current
-    if (state !== 'ready' || !map || !myLocation || !navigator.geolocation) return
-    const { kakao } = window
-    let overlay: any = null
+    if (!shouldWatch || !navigator.geolocation) return
     let cancelled = false
-    navigator.geolocation.getCurrentPosition(
+
+    // 세션에 최근 위치가 있으면 지도가 준비되자마자 점을 먼저 찍어 둬요
+    if (state === 'ready' && myPosRef.current) {
+      const [lng, lat] = myPosRef.current
+      upsertMeMarker(lng, lat)
+      if (!hasInitialCenteredRef.current && myLocation && !hasPathRef.current) {
+        hasInitialCenteredRef.current = true
+        followingRef.current = true
+        moveMapTo(lng, lat, false)
+        onLocateStateChangeRef.current?.('tracking')
+      }
+    }
+
+    const watchId = navigator.geolocation.watchPosition(
       (pos) => {
         if (cancelled) return
-        const here = new kakao.maps.LatLng(pos.coords.latitude, pos.coords.longitude)
-        const el = document.createElement('div')
-        el.className = 'map-me'
-        el.setAttribute('aria-label', '내 위치')
-        overlay = new kakao.maps.CustomOverlay({ position: here, content: el, xAnchor: 0.5, yAnchor: 0.5, zIndex: 4 })
-        overlay.setMap(map)
-        map.setCenter(here)
+        const lng = pos.coords.longitude
+        const lat = pos.coords.latitude
+        upsertMeMarker(lng, lat)
+        if (!hasInitialCenteredRef.current && myLocation && !hasPathRef.current) {
+          hasInitialCenteredRef.current = true
+          followingRef.current = true
+          moveMapTo(lng, lat, false)
+          onLocateStateChangeRef.current?.('tracking')
+        } else if (followingRef.current) {
+          moveMapTo(lng, lat, true)
+          onLocateStateChangeRef.current?.('tracking')
+        }
       },
       () => {
-        // 권한 거부·실패하면 기본 위치(천안역 근처)에 그대로 둬요.
+        // 초기 자동 조회 실패는 조용히 넘기고, 버튼 눌렀을 때만 안내해요
       },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 },
     )
     return () => {
       cancelled = true
-      overlay?.setMap(null)
+      navigator.geolocation.clearWatch(watchId)
     }
-  }, [state, myLocation])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, shouldWatch, myLocation])
+
+  // 5) 내 위치 버튼 클릭 (locateTrigger가 증가할 때마다 실행)
+  useEffect(() => {
+    if (locateTrigger <= 0 || plain) return
+    setLocateToast(null)
+    if (!navigator.geolocation) {
+      const msg = '이 브라우저에서는 위치 기능을 지원하지 않아요.'
+      onLocateStateChangeRef.current?.('error', msg)
+      showLocateToast(msg)
+      return
+    }
+
+    let cancelled = false
+    followingRef.current = true
+
+    // 이미 알고 있는 위치가 있으면 즉시 이동해 반응 지연을 없애요
+    if (myPosRef.current) {
+      const [lng, lat] = myPosRef.current
+      upsertMeMarker(lng, lat)
+      moveMapTo(lng, lat, true, true)
+      onLocateStateChangeRef.current?.('tracking')
+    } else {
+      onLocateStateChangeRef.current?.('locating')
+    }
+
+    // 최신 실시간 GPS 좌표로 한 번 더 정확히 맞춰요
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (cancelled) return
+        const lng = pos.coords.longitude
+        const lat = pos.coords.latitude
+        hasInitialCenteredRef.current = true
+        upsertMeMarker(lng, lat)
+        if (followingRef.current) {
+          moveMapTo(lng, lat, true, true)
+          onLocateStateChangeRef.current?.('tracking')
+        }
+      },
+      (err) => {
+        if (cancelled) return
+        const msg = geolocationErrorMessage(err.code)
+        // 권한 거부이거나 캐시된 위치조차 없으면 오류를 바로 알려 줘요
+        if (err.code === 1 || !myPosRef.current) {
+          followingRef.current = false
+          onLocateStateChangeRef.current?.('error', msg)
+          showLocateToast(msg)
+        }
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 3000 },
+    )
+
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locateTrigger, state, plain])
 
   const real = state !== 'fallback'
 
@@ -240,6 +452,11 @@ export function MapView({
         </>
       )}
       {children}
+      {locateToast && (
+        <div className="map__toast" role="status" aria-live="polite">
+          {locateToast}
+        </div>
+      )}
       {real && centerPin && (
         <span className="map-center-pin" aria-hidden>
           <Icon name="pin" size={40} strokeWidth={2.2} className="map-pin__icon" />

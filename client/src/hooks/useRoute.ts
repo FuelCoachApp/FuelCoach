@@ -32,12 +32,25 @@ export type RouteResult = {
   coachingPoints: CoachingPoint[]
 }
 
-export function useRoute(origin?: LngLat, destination?: LngLat) {
+export type UseRouteOptions = {
+  waypoints?: LngLat[]
+  priority?: 'RECOMMEND' | 'TIME' | 'DISTANCE'
+  avoid?: string[]
+}
+
+export function useRoute(origin?: LngLat, destination?: LngLat, options?: UseRouteOptions) {
   const [route, setRoute] = useState<RouteResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  const key = origin && destination ? `${origin.join(',')}|${destination.join(',')}` : ''
+  const waypointsParam = options?.waypoints?.length ? options.waypoints.map((w) => w.join(',')).join('|') : ''
+  const priorityParam = options?.priority ?? 'RECOMMEND'
+  const avoidParam = options?.avoid?.length ? options.avoid.join(',') : ''
+
+  const key =
+    origin && destination
+      ? `${origin.join(',')}|${destination.join(',')}|${waypointsParam}|${priorityParam}|${avoidParam}`
+      : ''
 
   useEffect(() => {
     if (!origin || !destination) return
@@ -45,6 +58,9 @@ export function useRoute(origin?: LngLat, destination?: LngLat) {
     setLoading(true)
     setError(null)
     const qs = new URLSearchParams({ origin: origin.join(','), destination: destination.join(',') })
+    if (waypointsParam) qs.set('waypoints', waypointsParam)
+    if (priorityParam) qs.set('priority', priorityParam)
+    if (avoidParam) qs.set('avoid', avoidParam)
     // 로그인 토큰을 붙여서 불러요 (서버가 로그인한 사람만 길찾기를 허용해요)
     apiFetch(`/api/directions?${qs}`, { signal: ctrl.signal })
       .then(async (res) => {
@@ -62,7 +78,7 @@ export function useRoute(origin?: LngLat, destination?: LngLat) {
         if (!ctrl.signal.aborted) setLoading(false)
       })
     return () => ctrl.abort()
-    // 좌표 값이 바뀔 때만 다시 불러요.
+    // 좌표·옵션 값이 바뀔 때만 다시 불러요.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 

@@ -203,9 +203,24 @@ export function DriveBottomBar({ destName, destArea, arrive, remainKm, onRefresh
 }
 
 /* ---------------- 내 위치 버튼 ---------------- */
-export function LocateButton({ onClick, style }: { onClick?: () => void; style?: CSSProperties }) {
+export function LocateButton({
+  onClick,
+  style,
+  state = 'idle',
+}: {
+  onClick?: () => void
+  style?: CSSProperties
+  state?: 'idle' | 'locating' | 'tracking' | 'error'
+}) {
   return (
-    <button className="locate-btn" onClick={onClick} aria-label="현재 위치로 이동" style={style}>
+    <button
+      type="button"
+      className={`locate-btn ${state !== 'idle' ? `locate-btn--${state}` : ''}`}
+      onClick={onClick}
+      aria-label="현재 위치로 이동"
+      aria-pressed={state === 'tracking'}
+      style={style}
+    >
       <Icon name="locate" size={22} />
     </button>
   )

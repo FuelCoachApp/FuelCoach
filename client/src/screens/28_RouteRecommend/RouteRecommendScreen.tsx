@@ -3,21 +3,33 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Icon } from '../../components/ui'
-import { MapView } from '../../components/map/MapView'
+import { getLastKnownLocation, MapView, type LngLat } from '../../components/map/MapView'
 import { mockGasPrices, mockRouteOptions, mockRoutePoints, mockTrip } from '../../mocks/data'
 import { useRoute } from '../../hooks/useRoute'
+import { optionToRouteParams, type FavoriteRouteOption, type RouteWaypoint } from '../../lib/favorites'
+import { getActiveRoute, setActiveRoute } from '../../lib/routeSelection'
 import './RouteRecommendScreen.css'
 
 const ROUTE_DRAG_THRESHOLD = 6
 const ROUTE_FLICK_VELOCITY = 0.35
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 
+const FALLBACK_DEST = {
+  name: mockRoutePoints.end,
+  address: '충남 천안시 동남구',
+  x: mockTrip.destination[0],
+  y: mockTrip.destination[1],
+}
+
 /** children: 위에 덮을 시트 (경로 즐겨찾기 프레임에서 사용) */
 export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
   const navigate = useNavigate()
-  const [selected, setSelected] = useState(mockRouteOptions[0].id)
+  const active = getActiveRoute()
+  const dest = active?.dest ?? FALLBACK_DEST
+  const [selected, setSelected] = useState<FavoriteRouteOption>(active?.option ?? 'rec')
   const [showGas, setShowGas] = useState(true)
-  const [via, setVia] = useState<string | null>(mockRoutePoints.via)
+  const [waypoints, setWaypoints] = useState<RouteWaypoint[]>(active?.waypoints ?? [])
+  const [origin] = useState<LngLat>(() => getLastKnownLocation() ?? mockTrip.origin)
   const [collapsed, setCollapsed] = useState(false)
   const [dragHeight, setDragHeight] = useState<number | null>(null)
   const [screenHeight, setScreenHeight] = useState(() =>
@@ -41,8 +53,17 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
     dragging: boolean
   } | null>(null)
 
-  // 서버 길찾기: 경로선(정체 색) + 경로 위 코칭 지점. TODO(데이터): 출발·경유·도착을 실제 값으로
-  const { route, error: routeError } = useRoute(mockTrip.origin, mockTrip.destination)
+  const routeParams = optionToRouteParams(selected)
+  const waypointCoords = waypoints
+    .filter((w): w is RouteWaypoint & { x: number; y: number } => Number.isFinite(w.x) && Number.isFinite(w.y))
+    .map((w): LngLat => [w.x, w.y])
+
+  // 서버 길찾기: 경로선(정체 색) + 경로 위 코칭 지점
+  const { route, error: routeError } = useRoute(origin, [dest.x, dest.y], {
+    waypoints: waypointCoords,
+    priority: routeParams.priority,
+    avoid: routeParams.avoid,
+  })
 
   useEffect(() => {
     const screenEl = screenRef.current
@@ -156,10 +177,23 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
     }
   }
 
-  // TODO(기능): 경유지 검색 화면 열기 (최대 3곳)
-  const handleAddVia = () => {}
-  // TODO(기능): 경유지를 빼고 경로 다시 찾기
-  const handleRemoveVia = () => setVia(null)
+  const handleAddVia = () => {
+    setActiveRoute({ dest, waypoints, option: selected })
+    navigate('/search', { state: { mode: 'pick-via' } })
+  }
+  const handleRemoveVia = (idx: number) => {
+    const next = waypoints.filter((_, i) => i !== idx)
+    setWaypoints(next)
+    setActiveRoute({ dest, waypoints: next, option: selected })
+  }
+  const handleOpenFavoriteSheet = () => {
+    setActiveRoute({ dest, waypoints, option: selected })
+    navigate('/route/favorite')
+  }
+  const handleSelectOption = (opt: FavoriteRouteOption) => {
+    setSelected(opt)
+    setActiveRoute({ dest, waypoints, option: opt })
+  }
   // TODO(기능): 주변 주유소 가격을 오피넷 API로 불러오기
   const handleToggleGas = () => setShowGas((v) => !v)
   // TODO(기능): 고른 경로 정보를 주행 세션에 넘기기
@@ -176,21 +210,21 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
             <span className="route__dot route__dot--start" />
             {mockRoutePoints.start}
           </div>
-          {via && (
-            <div className="route__point">
+          {waypoints.map((w, i) => (
+            <div key={`${w.name}-${i}`} className="route__point">
               <span className="route__dot route__dot--via" />
-              {via}
-              <button className="route__remove" onClick={handleRemoveVia} aria-label="경유지 빼기">
+              {w.name} (경유)
+              <button className="route__remove" onClick={() => handleRemoveVia(i)} aria-label="경유지 빼기">
                 <Icon name="close" size={14} strokeWidth={2.4} />
               </button>
             </div>
-          )}
+          ))}
           <div className="route__point">
             <span className="route__dot route__dot--end" />
-            {mockRoutePoints.end}
+            {dest.name}
           </div>
         </div>
-        <button className="route__square route__save" onClick={() => navigate('/route/favorite')} aria-label="이 경로 즐겨찾기">
+        <button className="route__square route__save" onClick={handleOpenFavoriteSheet} aria-label="이 경로 즐겨찾기">
           <Icon name="star" size={22} />
           <span>저장</span>
         </button>
@@ -264,9 +298,10 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
           </div>
           <div role="radiogroup">
             {mockRouteOptions.map((o) => {
-              const on = o.id === selected
+              const optId = o.id as FavoriteRouteOption
+              const on = optId === selected
               return (
-                <button key={o.id} role="radio" aria-checked={on} className={`route-opt ${on ? 'route-opt--on' : ''}`} onClick={() => setSelected(o.id)}>
+                <button key={o.id} role="radio" aria-checked={on} className={`route-opt ${on ? 'route-opt--on' : ''}`} onClick={() => handleSelectOption(optId)}>
                   <div>
                     <div className="route-opt__title">
                       <small>{o.label}</small>
