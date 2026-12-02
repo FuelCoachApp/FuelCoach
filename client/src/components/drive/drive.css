@@ -507,3 +507,7 @@
   margin-left: 2px;
   color: var(--text-2);
 }
+.speed__limit--unknown {
+  font-size: 12px;
+  letter-spacing: -0.3px;
+}

@@ -11,10 +11,10 @@ import { Button, Icon, IconTile } from '../../components/ui'
 import { BumpChip, CoachingCard, LocateButton, MutedBar, NavArrow, SimSpeedControl, SpeedSign, useCoachVoice } from '../../components/drive/DriveParts'
 import { MapView, type Emphasis } from '../../components/map/MapView'
 import { useRoute } from '../../hooks/useRoute'
-import { liveStatusText, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
+import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { useNearbyCoaching } from '../../hooks/useNearbyCoaching'
 import { angleDiff, bearingDeg, distanceM } from '../../lib/geo'
-import { alertText, nextHint, pickAlerts, upcomingLimit } from '../../lib/coaching'
+import { alertText, nextHint, pickAlerts, upcomingCamera } from '../../lib/coaching'
 import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
 import { mockTrip } from '../../mocks/data'
 import '../12_Drive/DriveScreen.css'
@@ -33,6 +33,7 @@ export function SafeDriveScreen() {
   // 모의 주행은 목업 경로를 따라 달려요 (실제 주행은 GPS)
   const { route: simRoute } = useRoute(sim ? mockTrip.origin : undefined, sim ? mockTrip.destination : undefined)
   const simKmh = simSpeed.useValue().kmh
+  const simLimitKmh = simLimit.useValue().kmh
   const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: simRoute?.path, simSpeedKmh: simKmh })
   const nearby = useNearbyCoaching(live.pos)
 
@@ -42,16 +43,20 @@ export function SafeDriveScreen() {
     const here = live.pos
     const heading = live.heading
     return nearby.points
+      // 모의 주행에서는 단속카메라 제한속도를 직접 정한 값으로 바꿔요
+      .map((p) => (sim && p.type === 'CAMERA' ? { ...p, attrs: { ...p.attrs, limitKmh: simLimitKmh } } : p))
       .map((p) => ({ point: p, distM: distanceM(here, [p.x, p.y]), dir: bearingDeg(here, [p.x, p.y]) }))
       .filter((u) => angleDiff(u.dir, heading) <= AHEAD_DEG || u.distM < 25)
       .map(({ point, distM }) => ({ point, distM }))
-  }, [live.pos, live.heading, nearby.points])
+  }, [live.pos, live.heading, nearby.points, sim, simLimitKmh])
   const { active, next } = pickAlerts(upcoming, live.speedKmh)
   const [dismissedId, setDismissedId] = useState<string | null>(null)
   const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null
   // 단속카메라 알림 중 제한속도를 넘으면, 속도를 줄일 때까지 빨갛게 계속 깜빡여요
   const cameraLimit = active?.point.type === 'CAMERA' && coachAlert ? Number(active.point.attrs?.limitKmh) || null : null
+  // 같으면 괜찮고 1이라도 넘으면 깜빡
   const overspeed = !!cameraLimit && live.speedKmh > cameraLimit
+  const aheadCamera = upcomingCamera(upcoming)
 
   /* ---------- 강조 · 음성 (주행 화면과 같아요) ---------- */
   const [pulse, setPulse] = useState<Emphasis>('none')
@@ -181,12 +186,17 @@ export function SafeDriveScreen() {
 
       {live.pos && (
         <div style={{ position: 'absolute', left: 0, top: top(speedTop) }}>
-          <SpeedSign limit={upcomingLimit(upcoming)} current={live.speedKmh} large />
+          <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.speedKmh} large />
         </div>
       )}
 
       <LocateButton onClick={handleLocate} style={{ right: 14, bottom: 'calc(104px + env(safe-area-inset-bottom))' }} />
-      {sim && <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(106px + env(safe-area-inset-bottom))' }} />}
+      {sim && (
+        <>
+          <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(106px + env(safe-area-inset-bottom))' }} />
+          <SimSpeedControl label="단속 속도" min={10} value={simLimitKmh} onChange={(kmh) => simLimit.set({ kmh })} style={{ left: 166, bottom: 'calc(106px + env(safe-area-inset-bottom))' }} />
+        </>
+      )}
 
       {status && (
         <div className={`drive-status ${status.warn ? 'drive-status--warn' : ''}`} style={{ bottom: 'calc(170px + env(safe-area-inset-bottom))' }} role="status">

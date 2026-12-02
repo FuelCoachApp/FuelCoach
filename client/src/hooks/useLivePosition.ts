@@ -162,3 +162,6 @@ export function liveStatusText(status: LiveStatus) {
 
 /** 모의 주행 목표 속도 — 주행·안심주행 화면이 같이 써요 (창을 닫으면 처음 값으로) */
 export const simSpeed = createStore<{ kmh: number }>('soz.simSpeed', { kmh: 40 }, 'session')
+
+/** 모의 주행 단속 제한속도 — 모의 주행에서는 모든 단속카메라를 이 속도로 봐요 */
+export const simLimit = createStore<{ kmh: number }>('soz.simLimit', { kmh: 50 }, 'session')

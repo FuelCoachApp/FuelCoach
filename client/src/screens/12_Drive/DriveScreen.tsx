@@ -15,9 +15,9 @@ import {
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { MapView, type Emphasis } from '../../components/map/MapView'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
-import { liveStatusText, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
+import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { bearingDeg, cumulative, distanceM, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
-import { alertText, nextHint, pickAlerts, upcomingLimit, type CoachPoint } from '../../lib/coaching'
+import { alertText, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { guideShort, guideTitle, guideVoice, guidesOnPath, nextGuides } from '../../lib/guidance'
 import { driveSession, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
 import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
@@ -63,6 +63,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   /* ---------- 실시간 내 위치 ---------- */
   const simKmh = simSpeed.useValue().kmh
+  const simLimitKmh = simLimit.useValue().kmh
   const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: route?.path, simSpeedKmh: simKmh })
   // 실제 주행: GPS를 처음 받으면 그 자리를 출발지로 길찾기
   useEffect(() => {
@@ -76,11 +77,12 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     const points: (CoachPoint & { alongM: number })[] = (route.coachingPoints ?? []).map((p) => ({
       ...p,
       id: String(p.id),
-      attrs: p.attrs as CoachPoint['attrs'],
+      // 모의 주행에서는 단속카메라 제한속도를 직접 정한 값으로 바꿔요
+      attrs: (sim && p.type === 'CAMERA' ? { ...p.attrs, limitKmh: simLimitKmh } : p.attrs) as CoachPoint['attrs'],
       alongM: projectOnPath(route.path, cum, [p.x, p.y])?.alongM ?? p.alongM,
     }))
     return { cum, total: cum[cum.length - 1], guides: guidesOnPath(route.guides ?? [], route.path, cum), points }
-  }, [route])
+  }, [route, sim, simLimitKmh])
 
   const prog = geo && route && live.pos ? projectOnPath(route.path, geo.cum, live.pos) : null
   // 지도를 돌릴 방향: 경로 위에 있으면 경로 방향(GPS 흔들림 없이 부드럽게), 아니면 GPS 진행 방향
@@ -256,7 +258,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   // 단속카메라 알림 중 제한속도를 넘으면, 속도를 줄일 때까지 빨갛게 계속 깜빡여요
   const cameraLimit = active?.point.type === 'CAMERA' && coachAlert ? Number(active.point.attrs?.limitKmh) || null : null
+  // 같으면 괜찮고 1이라도 넘으면 깜빡
   const overspeed = !!cameraLimit && live.speedKmh > cameraLimit
+  const aheadCamera = upcomingCamera(upcoming)
   const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : overspeed ? 'camera' : pulse
 
   return (
@@ -314,7 +318,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
       {live.pos && (
         <div style={{ position: 'absolute', top: top(speedTop), left: 0 }}>
-          <SpeedSign limit={upcomingLimit(upcoming)} current={live.speedKmh} />
+          <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.speedKmh} />
         </div>
       )}
       {showHipass && guide && route && (
@@ -330,7 +334,12 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       )}
 
       <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
-      {sim && <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(86px + env(safe-area-inset-bottom))' }} />}
+      {sim && (
+        <>
+          <SimSpeedControl label="단속 속도" min={10} value={simLimitKmh} onChange={(kmh) => simLimit.set({ kmh })} style={{ left: 166, bottom: 'calc(86px + env(safe-area-inset-bottom))' }} />
+          <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(86px + env(safe-area-inset-bottom))' }} />
+        </>
+      )}
 
       {status && (
         <div className={`drive-status ${status.warn ? 'drive-status--warn' : ''}`} role="status">

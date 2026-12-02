@@ -163,11 +163,17 @@ export function MutedBar({ onPullDown }: { onPullDown?: () => void }) {
 
 /* ---------------- 속도 표지판 ---------------- */
 /** limit 이 없으면(모르는 구간) 제한속도 표지판은 숨기고 현재 속도만 보여요 */
-export function SpeedSign({ limit, current, large }: { limit?: number | null; current: number; large?: boolean }) {
+export function SpeedSign({ limit, current, large, camera }: { limit?: number | null; current: number; large?: boolean; camera?: boolean }) {
+  // 제한속도와 같으면 괜찮고, 1이라도 넘으면 초과
   const over = !!limit && current > limit
   return (
     <div className="speed">
-      {limit ? <div className="speed__limit" aria-label={`제한속도 ${limit}`}>{limit}</div> : null}
+      {limit ? (
+        <div className="speed__limit" aria-label={`단속 제한속도 ${limit}`}>{limit}</div>
+      ) : camera ? (
+        // 앞에 단속카메라가 있는데 제한속도 정보가 없을 때
+        <div className="speed__limit speed__limit--unknown" aria-label="앞에 단속카메라">단속</div>
+      ) : null}
       <div
         className={`speed__current ${large ? 'speed__current--lg' : ''} ${over ? 'speed__current--over' : ''}`}
         aria-label={`현재 속도 ${current}km/h${over ? ' (제한속도 초과)' : ''}`}
@@ -271,16 +277,18 @@ export function useCoachVoice() {
 /* ---------------- 모의 주행 속도 조절 (컴퓨터 확인용, ?sim=1 일 때만) ---------------- */
 const SIM_STEP = 10
 const SIM_MAX = 150
-export function SimSpeedControl({ value, onChange, style }: { value: number; onChange: (kmh: number) => void; style?: CSSProperties }) {
-  const set = (v: number) => onChange(Math.max(0, Math.min(SIM_MAX, v)))
+export function SimSpeedControl({
+  value, onChange, style, label = '모의 속도', min = 0, step = SIM_STEP,
+}: { value: number; onChange: (kmh: number) => void; style?: CSSProperties; label?: string; min?: number; step?: number }) {
+  const set = (v: number) => onChange(Math.max(min, Math.min(SIM_MAX, v)))
   return (
-    <div className="sim-speed" style={style} role="group" aria-label="모의 주행 속도">
-      <button onClick={() => set(value - SIM_STEP)} disabled={value <= 0} aria-label="10km/h 느리게">−</button>
+    <div className="sim-speed" style={style} role="group" aria-label={label}>
+      <button onClick={() => set(value - step)} disabled={value <= min} aria-label={`${label} ${step}km/h 내리기`}>−</button>
       <div className="sim-speed__value">
-        <span>모의 속도</span>
+        <span>{label}</span>
         <b>{value}<small>km/h</small></b>
       </div>
-      <button onClick={() => set(value + SIM_STEP)} disabled={value >= SIM_MAX} aria-label="10km/h 빠르게">+</button>
+      <button onClick={() => set(value + step)} disabled={value >= SIM_MAX} aria-label={`${label} ${step}km/h 올리기`}>+</button>
     </div>
   )
 }

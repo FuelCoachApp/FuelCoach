@@ -87,6 +87,16 @@ export function pickAlerts(upcoming: Upcoming[], speedKmh: number) {
   return { active, next }
 }
 
+/** 앞 1km 안의 가장 가까운 단속카메라 (제한속도를 모르면 limit: null) */
+export function upcomingCamera(upcoming: Upcoming[]) {
+  const cam = upcoming
+    .filter((u) => u.point.type === 'CAMERA' && u.distM > -15 && u.distM < 1000)
+    .sort((a, b) => a.distM - b.distM)[0]
+  if (!cam) return null
+  const limit = Number(cam.point.attrs?.limitKmh) || null
+  return { limit, distM: cam.distM }
+}
+
 /** 앞에 있는 단속카메라 중 1km 안에 있는 것의 제한속도 */
 export function upcomingLimit(upcoming: Upcoming[]) {
   const cam = upcoming
