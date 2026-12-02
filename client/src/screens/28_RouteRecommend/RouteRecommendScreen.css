@@ -171,12 +171,59 @@
   position: relative;
   z-index: 5;
   flex: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   margin-top: -14px;
-  padding: 10px 16px calc(22px + env(safe-area-inset-bottom));
+  padding: 0 16px;
   border-radius: var(--r-xl) var(--r-xl) 0 0;
   background: var(--surface);
   max-height: 72dvh;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.28);
+  transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: height;
+}
+.route__sheet--dragging {
+  transition: none;
+  user-select: none;
+}
+.route__sheet-handle {
+  flex: none;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 14px;
+  cursor: grab;
+  touch-action: none;
+}
+.route__sheet-handle .sheet__handle {
+  margin: 0;
+  transition: background 0.15s;
+}
+.route__sheet-handle:hover .sheet__handle,
+.route__sheet-handle:focus-visible .sheet__handle {
+  background: var(--text-3);
+}
+.route__sheet--dragging .route__sheet-handle {
+  cursor: grabbing;
+}
+.route__sheet--dragging .route__sheet-handle .sheet__handle {
+  background: var(--mint);
+}
+.route__sheet-body {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.route__sheet-body::-webkit-scrollbar {
+  display: none;
+}
+.route__sheet--collapsed .route__sheet-body {
+  overflow: hidden;
+  touch-action: none;
 }
 .route__compare {
   display: flex;

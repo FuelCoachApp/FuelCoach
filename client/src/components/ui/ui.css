@@ -484,6 +484,10 @@
   inset: 0;
   background: rgba(8, 14, 20, 0.62);
   z-index: 30;
+  transition: opacity 0.2s ease-out;
+}
+.sheet-backdrop--dragging {
+  transition: none;
 }
 .sheet {
   position: absolute;
@@ -493,13 +497,48 @@
   z-index: 31;
   max-height: calc(100% - 40px);
   overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   background: var(--surface-sheet);
   border-radius: var(--r-xl) var(--r-xl) 0 0;
   padding: 10px var(--page-x) calc(20px + env(safe-area-inset-bottom));
   animation: sheet-up 0.28s ease-out;
 }
+.sheet::-webkit-scrollbar {
+  display: none;
+}
 .sheet--flat {
   animation: none;
+}
+.sheet--with-handle {
+  padding-top: 0;
+}
+.sheet--interactive {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.sheet--dragging {
+  animation: none;
+  transition: none;
+  user-select: none;
+}
+.sheet--closing {
+  animation: none;
+  transition: transform 0.18s ease-in;
+  pointer-events: none;
+}
+.sheet--collapsed {
+  overflow: hidden;
+  touch-action: none;
+}
+.sheet__handle-btn {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 14px;
+  cursor: grab;
+  touch-action: none;
 }
 .sheet__handle {
   width: 40px;
@@ -507,6 +546,20 @@
   margin: 0 auto 14px;
   border-radius: 3px;
   background: var(--muted);
+}
+.sheet__handle-btn .sheet__handle {
+  margin: 0;
+  transition: background 0.15s;
+}
+.sheet__handle-btn:hover .sheet__handle,
+.sheet__handle-btn:focus-visible .sheet__handle {
+  background: var(--text-3);
+}
+.sheet--dragging .sheet__handle-btn {
+  cursor: grabbing;
+}
+.sheet--dragging .sheet__handle-btn .sheet__handle {
+  background: var(--mint);
 }
 .sheet__title {
   font-size: 20px;

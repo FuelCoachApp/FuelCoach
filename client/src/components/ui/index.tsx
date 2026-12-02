@@ -1,6 +1,6 @@
 // 여러 화면에서 반복해서 쓰는 기본 UI 요소 모음
 // 사용 예: import { Button, TextField } from '../components/ui'
-import { useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from './Icon'
 import './ui.css'
@@ -342,6 +342,10 @@ export function Checkbox({ checked, onChange, label }: { checked: boolean; onCha
 }
 
 /* ---------------- 바텀시트 ---------------- */
+const SHEET_DRAG_THRESHOLD = 6
+const SHEET_FLICK_VELOCITY = 0.35
+const SHEET_COLLAPSED_PEEK = 44
+
 type SheetProps = {
   children: ReactNode
   /** 뒤 화면을 어둡게 덮을지 */
@@ -355,11 +359,239 @@ type SheetProps = {
   handle?: boolean
 }
 export function BottomSheet({ children, backdrop, onClose, flat, style, label, handle = true }: SheetProps) {
+  const dismissible = Boolean(onClose)
+  const collapsible = !dismissible && handle
+  const interactive = dismissible || collapsible
+
+  const sheetRef = useRef<HTMLElement>(null)
+  const closeTimerRef = useRef<number | null>(null)
+  const suppressClickRef = useRef(false)
+  const dragRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    startOffset: number
+    startTime: number
+    startedOnHandle: boolean
+    dragging: boolean
+  } | null>(null)
+
+  const [sheetHeight, setSheetHeight] = useState(0)
+  const [collapsed, setCollapsed] = useState(false)
+  const [dragOffset, setDragOffset] = useState<number | null>(null)
+  const [closing, setClosing] = useState(false)
+
+  useEffect(() => {
+    const el = sheetRef.current
+    if (!el || !interactive) return
+    const update = () => setSheetHeight(el.offsetHeight)
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [interactive])
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current)
+    }
+  }, [])
+
+  const maxCollapseOffset = collapsible ? Math.max(0, sheetHeight - SHEET_COLLAPSED_PEEK) : 0
+  const baseOffset = closing
+    ? Math.max(sheetHeight, 480)
+    : collapsible && collapsed
+      ? maxCollapseOffset
+      : 0
+  const currentOffset = dragOffset ?? baseOffset
+  const isDragging = dragOffset !== null
+
+  const triggerClose = () => {
+    if (!onClose || closing) return
+    setDragOffset(null)
+    setClosing(true)
+    closeTimerRef.current = window.setTimeout(() => {
+      onClose()
+    }, 180)
+  }
+
+  const handleBarClick = () => {
+    if (dismissible) {
+      triggerClose()
+    } else if (collapsible) {
+      setCollapsed((v) => !v)
+    }
+  }
+
+  const handlePointerDown = (e: PointerEvent<HTMLElement>) => {
+    if (!interactive || closing) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    const target = e.target as HTMLElement
+    const startedOnHandle = Boolean(target.closest('.sheet__handle-btn'))
+    if (!startedOnHandle && target.closest('input, textarea, select')) return
+
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startOffset: currentOffset,
+      startTime: performance.now(),
+      startedOnHandle,
+      dragging: false,
+    }
+  }
+
+  const handlePointerMove = (e: PointerEvent<HTMLElement>) => {
+    const state = dragRef.current
+    if (!state || state.pointerId !== e.pointerId) return
+
+    const dx = e.clientX - state.startX
+    const dy = e.clientY - state.startY // 아래로 드래그할수록 양수
+
+    if (!state.dragging) {
+      if (Math.abs(dy) < SHEET_DRAG_THRESHOLD) return
+      if (!state.startedOnHandle && Math.abs(dx) > Math.abs(dy)) {
+        dragRef.current = null
+        return
+      }
+      const el = sheetRef.current
+      if (dismissible) {
+        if (dy < 0) {
+          dragRef.current = null
+          return
+        }
+        if (!state.startedOnHandle && el && el.scrollTop > 0) {
+          dragRef.current = null
+          return
+        }
+      } else if (collapsible) {
+        if (!state.startedOnHandle && !collapsed && el) {
+          const canScroll = el.scrollHeight > el.clientHeight + 1
+          if (canScroll && (el.scrollTop > 0 || dy < 0)) {
+            dragRef.current = null
+            return
+          }
+        }
+      }
+      state.dragging = true
+      suppressClickRef.current = true
+      sheetRef.current?.setPointerCapture(e.pointerId)
+    }
+
+    if (dismissible) {
+      setDragOffset(Math.max(0, state.startOffset + dy))
+    } else if (collapsible) {
+      setDragOffset(Math.min(maxCollapseOffset, Math.max(0, state.startOffset + dy)))
+    }
+  }
+
+  const finishDrag = (e: PointerEvent<HTMLElement>, cancelled: boolean) => {
+    const state = dragRef.current
+    if (!state || state.pointerId !== e.pointerId) return
+    dragRef.current = null
+
+    if (sheetRef.current?.hasPointerCapture(e.pointerId)) {
+      sheetRef.current.releasePointerCapture(e.pointerId)
+    }
+
+    if (!state.dragging) return
+
+    if (cancelled) {
+      setDragOffset(null)
+      return
+    }
+
+    const dy = e.clientY - state.startY
+    const elapsed = Math.max(1, performance.now() - state.startTime)
+    const velocity = dy / elapsed // 아래 방향 양수
+
+    if (dismissible) {
+      const moved = Math.max(0, state.startOffset + dy)
+      const closeThreshold = Math.min(110, Math.max(64, sheetHeight * 0.28))
+      if (moved > closeThreshold || velocity > SHEET_FLICK_VELOCITY) {
+        triggerClose()
+      } else {
+        setDragOffset(null)
+      }
+    } else if (collapsible) {
+      const endOffset = Math.min(maxCollapseOffset, Math.max(0, state.startOffset + dy))
+      if (velocity > SHEET_FLICK_VELOCITY || (!collapsed && dy > 48)) {
+        setCollapsed(true)
+      } else if (velocity < -SHEET_FLICK_VELOCITY || (collapsed && dy < -48)) {
+        setCollapsed(false)
+      } else {
+        setCollapsed(endOffset > maxCollapseOffset / 2)
+      }
+      setDragOffset(null)
+    }
+
+    window.setTimeout(() => {
+      suppressClickRef.current = false
+    }, 0)
+  }
+
+  const handleClickCapture = (e: MouseEvent<HTMLElement>) => {
+    if (suppressClickRef.current) {
+      e.preventDefault()
+      e.stopPropagation()
+      suppressClickRef.current = false
+    }
+  }
+
+  const backdropOpacity = closing
+    ? 0
+    : dismissible && isDragging
+      ? Math.max(0, 1 - currentOffset / Math.max(240, sheetHeight))
+      : undefined
+
+  const sheetStyle: CSSProperties = {
+    ...style,
+    ...(interactive && (currentOffset > 0 || isDragging || closing)
+      ? { transform: `translateY(${Math.round(currentOffset)}px)` }
+      : undefined),
+  }
+
   return (
     <>
-      {backdrop && <div className="sheet-backdrop" onClick={onClose} />}
-      <section className={cx('sheet', flat && 'sheet--flat')} style={style} role={backdrop ? 'dialog' : undefined} aria-modal={backdrop || undefined} aria-label={label}>
-        {handle && <div className="sheet__handle" />}
+      {backdrop && (
+        <div
+          className={cx('sheet-backdrop', isDragging && 'sheet-backdrop--dragging')}
+          style={backdropOpacity !== undefined ? { opacity: backdropOpacity } : undefined}
+          onClick={triggerClose}
+        />
+      )}
+      <section
+        ref={sheetRef}
+        className={cx(
+          'sheet',
+          flat && 'sheet--flat',
+          handle && 'sheet--with-handle',
+          interactive && 'sheet--interactive',
+          isDragging && 'sheet--dragging',
+          closing && 'sheet--closing',
+          collapsible && collapsed && 'sheet--collapsed',
+        )}
+        style={sheetStyle}
+        role={backdrop ? 'dialog' : undefined}
+        aria-modal={backdrop || undefined}
+        aria-label={label}
+        onPointerDown={interactive ? handlePointerDown : undefined}
+        onPointerMove={interactive ? handlePointerMove : undefined}
+        onPointerUp={interactive ? (e) => finishDrag(e, false) : undefined}
+        onPointerCancel={interactive ? (e) => finishDrag(e, true) : undefined}
+        onClickCapture={interactive ? handleClickCapture : undefined}
+      >
+        {handle && (
+          <button
+            type="button"
+            className="sheet__handle-btn"
+            onClick={handleBarClick}
+            aria-label={dismissible ? '시트 닫기' : collapsed ? '시트 펼치기' : '시트 접기'}
+            aria-expanded={dismissible ? undefined : !collapsed}
+          >
+            <span className="sheet__handle" aria-hidden />
+          </button>
+        )}
         {children}
       </section>
     </>
