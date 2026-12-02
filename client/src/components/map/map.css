@@ -29,8 +29,17 @@
 .map__emphasis--guide {
   --emph-rgb: 230, 72, 84;
 }
-.map__emphasis--out {
+.map__emphasis.map__emphasis--out {
   animation: emphasis-out 0.7s ease-in forwards;
+}
+/* 단속카메라 과속: 속도를 줄일 때까지 천천히 계속 깜빡여요 */
+.map__emphasis--camera {
+  animation:
+    emphasis-in 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) both,
+    emphasis-blink 1.4s ease-in-out 0.9s infinite;
+}
+@keyframes emphasis-blink {
+  50% { opacity: 0.3; }
 }
 @keyframes emphasis-in {
   from {
@@ -51,7 +60,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .map__emphasis,
-  .map__emphasis--out { animation: none; }
+  .map__emphasis.map__emphasis--out { animation: none; }
 }
 .map__dim {
   position: absolute;

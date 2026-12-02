@@ -10,12 +10,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SimSpeedControl, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { MapView, type Emphasis } from '../../components/map/MapView'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
-import { liveStatusText, useLivePosition } from '../../hooks/useLivePosition'
+import { liveStatusText, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { bearingDeg, cumulative, distanceM, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingLimit, type CoachPoint } from '../../lib/coaching'
 import { guideShort, guideTitle, guideVoice, guidesOnPath, nextGuides } from '../../lib/guidance'
@@ -62,7 +62,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const reroute = (from: LngLat) => setReq((r) => ({ origin: from, nonce: r.nonce + 1 }))
 
   /* ---------- 실시간 내 위치 ---------- */
-  const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: route?.path })
+  const simKmh = simSpeed.useValue().kmh
+  const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: route?.path, simSpeedKmh: simKmh })
   // 실제 주행: GPS를 처음 받으면 그 자리를 출발지로 길찾기
   useEffect(() => {
     if (!req.origin && live.pos) setReq((r) => ({ ...r, origin: live.pos! }))
@@ -112,9 +113,11 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   /* ---------- 지도 강조 (알림이 뜰 때 천천히 두 번 깜빡) ---------- */
   const [pulse, setPulse] = useState<Emphasis>('none')
+  const [pulseKey, setPulseKey] = useState(0)
   const pulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const firePulse = (kind: Exclude<Emphasis, 'none'>) => {
     setPulse(kind)
+    setPulseKey((k) => k + 1) // 같은 색이 이어져도 매번 처음부터 다시 퍼지게
     if (pulseTimer.current) clearTimeout(pulseTimer.current)
     pulseTimer.current = setTimeout(() => setPulse('none'), 2600)
   }
@@ -124,14 +127,19 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   // 새 코칭 알림이 뜨는 순간: 강조 + 음성(또는 '띵')
   const alertId = coachAlert?.id ?? null
+  // 같은 지점은 1분 안에 다시 울리지 않아요 (알림이 잠깐 꺼졌다 켜져도 반복하지 않게)
+  const announced = useRef(new Map<string, number>())
   useEffect(() => {
     if (!coachAlert) return
+    const now = Date.now()
+    if (now - (announced.current.get(coachAlert.id) ?? -Infinity) < 60_000) return
+    announced.current.set(coachAlert.id, now)
     if (coachAlert.style === 'chip') {
       if (voice.coachOn) ding(voice.coachVol)
       return
     }
-    // 단속카메라는 빨강, 나머지 코칭은 초록
-    firePulse(active?.point.type === 'CAMERA' ? 'camera' : 'coach')
+    // 단속카메라는 제한속도를 넘을 때만 빨갛게 깜빡여요 (아래 overspeed). 나머지 코칭은 초록으로 한 번
+    if (active?.point.type !== 'CAMERA') firePulse('coach')
     if (voice.coachOn) speak(coachAlert.voice, voice.coachVol, true)
     // 알림이 새로 뜰 때만
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -246,12 +254,16 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   else if (toast) status = { text: toast }
   else if (sim) status = { text: '모의 주행 중 · 실제 위치가 아니에요' }
 
-  const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : pulse
+  // 단속카메라 알림 중 제한속도를 넘으면, 속도를 줄일 때까지 빨갛게 계속 깜빡여요
+  const cameraLimit = active?.point.type === 'CAMERA' && coachAlert ? Number(active.point.attrs?.limitKmh) || null : null
+  const overspeed = !!cameraLimit && live.speedKmh > cameraLimit
+  const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : overspeed ? 'camera' : pulse
 
   return (
     <main className="screen screen--map">
       <MapView
         emphasis={emphasis}
+        emphasisKey={pulseKey}
         path={route?.path}
         markers={geo?.points}
         fitRoute={camera === 'overview'}
@@ -318,6 +330,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       )}
 
       <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
+      {sim && <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(86px + env(safe-area-inset-bottom))' }} />}
 
       {status && (
         <div className={`drive-status ${status.warn ? 'drive-status--warn' : ''}`} role="status">

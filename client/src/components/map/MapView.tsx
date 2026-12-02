@@ -65,6 +65,8 @@ type Props = {
   /** 주행 화면 강조 효과: coach = 코칭(초록), guide = 길안내(빨강) */
   /** 화면 가장자리에서 스며드는 강조: coach 초록(코칭), camera 빨강(단속카메라), guide 빨강(회전 직전) */
   emphasis?: Emphasis
+  /** 숫자가 바뀌면 같은 색 강조라도 처음부터 다시 퍼지게 해요 (알림이 새로 뜰 때마다) */
+  emphasisKey?: number
   /** 시트가 위에 올라와 있을 때 지도를 어둡게 */
   dimmed?: boolean
   /** 공원(초록 사각형) 표시 — 그림 지도에서만 */
@@ -141,7 +143,7 @@ function trafficColor(state?: number) {
 type MapState = 'loading' | 'ready' | 'fallback'
 
 export function MapView({
-  emphasis = 'none', dimmed, parks, plain, center, level = 4, path, markers, roads, traffic, fitPadding = ROUTE_PADDING,
+  emphasis = 'none', emphasisKey = 0, dimmed, parks, plain, center, level = 4, path, markers, roads, traffic, fitPadding = ROUTE_PADDING,
   myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, onCenterChange,
   fitRoute = true, follow, vehicle, onUserDrag, driveView, children,
 }: Props) {
@@ -162,7 +164,7 @@ export function MapView({
       setEmphasisLeaving(false)
     }, 700)
     return () => clearTimeout(t)
-  }, [emphasis])
+  }, [emphasis, emphasisKey])
   const [rootSize, setRootSize] = useState<[number, number]>([0, 0])
   useEffect(() => {
     const el = rootRef.current
@@ -605,7 +607,7 @@ export function MapView({
       )}
       {shownEmphasis !== 'none' && (
         <div
-          key={shownEmphasis}
+          key={`${shownEmphasis}-${emphasisKey}`}
           className={`map__emphasis map__emphasis--${shownEmphasis} ${emphasisLeaving ? 'map__emphasis--out' : ''}`}
         />
       )}

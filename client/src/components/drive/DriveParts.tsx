@@ -164,10 +164,16 @@ export function MutedBar({ onPullDown }: { onPullDown?: () => void }) {
 /* ---------------- 속도 표지판 ---------------- */
 /** limit 이 없으면(모르는 구간) 제한속도 표지판은 숨기고 현재 속도만 보여요 */
 export function SpeedSign({ limit, current, large }: { limit?: number | null; current: number; large?: boolean }) {
+  const over = !!limit && current > limit
   return (
     <div className="speed">
       {limit ? <div className="speed__limit" aria-label={`제한속도 ${limit}`}>{limit}</div> : null}
-      <div className={`speed__current ${large ? 'speed__current--lg' : ''}`} aria-label={`현재 속도 ${current}km/h`}>{current}</div>
+      <div
+        className={`speed__current ${large ? 'speed__current--lg' : ''} ${over ? 'speed__current--over' : ''}`}
+        aria-label={`현재 속도 ${current}km/h${over ? ' (제한속도 초과)' : ''}`}
+      >
+        {current}
+      </div>
     </div>
   )
 }
@@ -260,4 +266,21 @@ export function NavArrow({ tone = 'lavender' }: { tone?: 'lavender' | 'mint' }) 
 export function useCoachVoice() {
   const v = voiceSettings.useValue()
   return { on: v.coachOn, mute: () => updateVoice({ coachOn: false }), unmute: () => updateVoice({ coachOn: true }) }
+}
+
+/* ---------------- 모의 주행 속도 조절 (컴퓨터 확인용, ?sim=1 일 때만) ---------------- */
+const SIM_STEP = 10
+const SIM_MAX = 150
+export function SimSpeedControl({ value, onChange, style }: { value: number; onChange: (kmh: number) => void; style?: CSSProperties }) {
+  const set = (v: number) => onChange(Math.max(0, Math.min(SIM_MAX, v)))
+  return (
+    <div className="sim-speed" style={style} role="group" aria-label="모의 주행 속도">
+      <button onClick={() => set(value - SIM_STEP)} disabled={value <= 0} aria-label="10km/h 느리게">−</button>
+      <div className="sim-speed__value">
+        <span>모의 속도</span>
+        <b>{value}<small>km/h</small></b>
+      </div>
+      <button onClick={() => set(value + SIM_STEP)} disabled={value >= SIM_MAX} aria-label="10km/h 빠르게">+</button>
+    </div>
+  )
 }

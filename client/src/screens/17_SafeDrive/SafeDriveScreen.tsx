@@ -8,10 +8,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, Icon, IconTile } from '../../components/ui'
-import { BumpChip, CoachingCard, LocateButton, MutedBar, NavArrow, SpeedSign, useCoachVoice } from '../../components/drive/DriveParts'
+import { BumpChip, CoachingCard, LocateButton, MutedBar, NavArrow, SimSpeedControl, SpeedSign, useCoachVoice } from '../../components/drive/DriveParts'
 import { MapView, type Emphasis } from '../../components/map/MapView'
 import { useRoute } from '../../hooks/useRoute'
-import { liveStatusText, useLivePosition } from '../../hooks/useLivePosition'
+import { liveStatusText, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { useNearbyCoaching } from '../../hooks/useNearbyCoaching'
 import { angleDiff, bearingDeg, distanceM } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingLimit } from '../../lib/coaching'
@@ -32,7 +32,8 @@ export function SafeDriveScreen() {
 
   // 모의 주행은 목업 경로를 따라 달려요 (실제 주행은 GPS)
   const { route: simRoute } = useRoute(sim ? mockTrip.origin : undefined, sim ? mockTrip.destination : undefined)
-  const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: simRoute?.path })
+  const simKmh = simSpeed.useValue().kmh
+  const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: simRoute?.path, simSpeedKmh: simKmh })
   const nearby = useNearbyCoaching(live.pos)
 
   /* ---------- 진행 방향 앞쪽 코칭 지점 ---------- */
@@ -48,18 +49,30 @@ export function SafeDriveScreen() {
   const { active, next } = pickAlerts(upcoming, live.speedKmh)
   const [dismissedId, setDismissedId] = useState<string | null>(null)
   const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null
+  // 단속카메라 알림 중 제한속도를 넘으면, 속도를 줄일 때까지 빨갛게 계속 깜빡여요
+  const cameraLimit = active?.point.type === 'CAMERA' && coachAlert ? Number(active.point.attrs?.limitKmh) || null : null
+  const overspeed = !!cameraLimit && live.speedKmh > cameraLimit
 
   /* ---------- 강조 · 음성 (주행 화면과 같아요) ---------- */
   const [pulse, setPulse] = useState<Emphasis>('none')
+  const [pulseKey, setPulseKey] = useState(0)
   const alertId = coachAlert?.id ?? null
+  // 같은 지점은 1분 안에 다시 울리지 않아요 (알림이 잠깐 꺼졌다 켜져도 반복하지 않게)
+  const announced = useRef(new Map<string, number>())
   useEffect(() => {
     if (!coachAlert) return
+    const now = Date.now()
+    if (now - (announced.current.get(coachAlert.id) ?? -Infinity) < 60_000) return
+    announced.current.set(coachAlert.id, now)
     if (coachAlert.style === 'chip') {
       if (voice.coachOn) ding(voice.coachVol)
       return
     }
-    // 단속카메라는 빨강, 나머지 코칭은 초록
-    setPulse(active?.point.type === 'CAMERA' ? 'camera' : 'coach')
+    // 단속카메라는 제한속도를 넘을 때만 빨갛게 깜빡여요 (아래 overspeed). 나머지 코칭은 초록으로 한 번
+    if (active?.point.type !== 'CAMERA') {
+      setPulse('coach')
+      setPulseKey((k) => k + 1)
+    }
     const t = setTimeout(() => setPulse('none'), 2600)
     if (voice.coachOn) speak(coachAlert.voice, voice.coachVol, true)
     return () => {
@@ -119,7 +132,8 @@ export function SafeDriveScreen() {
   return (
     <main className="screen screen--map">
       <MapView
-        emphasis={pulse}
+        emphasis={overspeed ? 'camera' : pulse}
+        emphasisKey={pulseKey}
         markers={nearby.points}
         fitRoute={false}
         follow={camera !== 'free' && live.pos ? { center: live.pos, level: camera === 'intro' ? 5 : 2 } : null}
@@ -172,6 +186,7 @@ export function SafeDriveScreen() {
       )}
 
       <LocateButton onClick={handleLocate} style={{ right: 14, bottom: 'calc(104px + env(safe-area-inset-bottom))' }} />
+      {sim && <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(106px + env(safe-area-inset-bottom))' }} />}
 
       {status && (
         <div className={`drive-status ${status.warn ? 'drive-status--warn' : ''}`} style={{ bottom: 'calc(170px + env(safe-area-inset-bottom))' }} role="status">

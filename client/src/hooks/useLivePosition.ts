@@ -2,6 +2,7 @@
 //   mode 'gps' : 휴대폰 GPS (navigator.geolocation.watchPosition) — 실제 주행
 //   mode 'sim' : 모의 주행 — 경로선을 따라 일정 속도로 움직여요. 컴퓨터에서 알림·화면 전환을 확인할 때 써요.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createStore } from '../lib/store'
 import { bearingDeg, cumulative, distanceM, pointAlong, projectOnPath, type LngLat } from '../lib/geo'
 
 export type LiveStatus = 'locating' | 'ok' | 'denied' | 'unavailable' | 'error' | 'waiting-path' | 'finished'
@@ -21,7 +22,7 @@ type Options = {
   mode: 'gps' | 'sim'
   /** 모의 주행이 따라갈 경로 */
   simPath?: LngLat[]
-  /** 모의 주행 속도 (기본 40km/h) */
+  /** 모의 주행 목표 속도 (기본 40km/h). 달리는 중에 바꾸면 서서히 따라가요 */
   simSpeedKmh?: number
   enabled?: boolean
 }
@@ -82,8 +83,11 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
   }, [enabled, mode, apply, onError])
 
   /* ---------- 모의 주행 ---------- */
+  // 목표 속도(simSpeedKmh)는 달리는 중에도 바꿀 수 있어요. 실제 차처럼 서서히 가속·감속해요.
   const simAlong = useRef(0)
-  const simElapsed = useRef(0)
+  const simKmh = useRef(0)
+  const simTarget = useRef(simSpeedKmh)
+  simTarget.current = simSpeedKmh
   useEffect(() => {
     if (!enabled || mode !== 'sim') return
     if (!simPath || simPath.length < 2) {
@@ -94,11 +98,14 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
     const total = cum[cum.length - 1]
     // 경로가 바뀌면(경로 변경·재탐색) 지금 위치에서 이어서 달려요
     if (posRef.current) simAlong.current = projectOnPath(simPath, cum, posRef.current)?.alongM ?? 0
+    const dt = SIM_TICK_MS / 1000
     const step = () => {
-      simElapsed.current += SIM_TICK_MS / 1000
-      // 출발할 때 천천히 속도를 올려요
-      const kmh = Math.min(simSpeedKmh, 8 + simElapsed.current * 6)
-      simAlong.current = Math.min(total, simAlong.current + (kmh / 3.6) * (SIM_TICK_MS / 1000))
+      const target = Math.max(0, simTarget.current)
+      const v = simKmh.current
+      // 가속 초당 8km/h, 감속 초당 12km/h
+      simKmh.current = v < target ? Math.min(target, v + 8 * dt) : Math.max(target, v - 12 * dt)
+      const kmh = simKmh.current
+      simAlong.current = Math.min(total, simAlong.current + (kmh / 3.6) * dt)
       const { point, heading: dir } = pointAlong(simPath, cum, simAlong.current)
       setPos(point)
       setHeading(dir)
@@ -113,7 +120,7 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
       if (step()) clearInterval(id)
     }, SIM_TICK_MS)
     return () => clearInterval(id)
-  }, [enabled, mode, simPath, simSpeedKmh])
+  }, [enabled, mode, simPath])
 
   const refresh = useCallback((): Promise<LngLat | null> => {
     if (mode === 'sim' || !navigator.geolocation) return Promise.resolve(posRef.current)
@@ -152,3 +159,6 @@ export function liveStatusText(status: LiveStatus) {
       return ''
   }
 }
+
+/** 모의 주행 목표 속도 — 주행·안심주행 화면이 같이 써요 (창을 닫으면 처음 값으로) */
+export const simSpeed = createStore<{ kmh: number }>('soz.simSpeed', { kmh: 40 }, 'session')

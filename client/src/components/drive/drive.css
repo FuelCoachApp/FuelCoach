@@ -454,3 +454,56 @@
   font-weight: 800;
   white-space: nowrap;
 }
+
+/* 제한속도를 넘으면 현재 속도를 빨갛게 */
+.speed__current--over {
+  color: #f0605d;
+}
+
+/* 모의 주행 속도 조절 (컴퓨터 확인용) */
+.sim-speed {
+  position: absolute;
+  left: 10px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(21, 33, 44, 0.94);
+  border: 1px dashed rgba(240, 168, 92, 0.7);
+}
+.sim-speed button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+.sim-speed button:disabled {
+  opacity: 0.35;
+}
+.sim-speed__value {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+  line-height: 1.1;
+}
+.sim-speed__value span {
+  font-size: 9.5px;
+  color: var(--orange, #f0a85c);
+  font-weight: 700;
+}
+.sim-speed__value b {
+  font-size: 16px;
+  font-weight: 800;
+}
+.sim-speed__value small {
+  font-size: 10px;
+  margin-left: 2px;
+  color: var(--text-2);
+}
