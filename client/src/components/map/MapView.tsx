@@ -353,10 +353,23 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, centerKey])
 
-  // 2) 화면 크기가 바뀌면 지도 다시 맞추기 (시트가 열리고 닫힐 때 등)
+  // 2) 화면 크기가 바뀌면 지도 다시 맞추기 (시트가 열리고 닫힐 때, 주행 보기로 지도 판이 커질 때 등)
+  //    따라가는 중이면 크기가 바뀐 뒤 내 차가 정확히 기준점에 오도록 다시 맞춰요
+  //    (실제 GPS로 멈춰 있으면 위치가 안 바뀌어서, 여기서 안 맞추면 어긋난 채로 남아요)
+  const followRef = useRef(follow)
+  followRef.current = follow
   useEffect(() => {
     if (state !== 'ready' || !boxRef.current) return
-    const ro = new ResizeObserver(() => mapRef.current?.relayout())
+    const ro = new ResizeObserver(() => {
+      const map = mapRef.current
+      if (!map) return
+      map.relayout()
+      const f = followRef.current
+      if (f) {
+        if (f.level && map.getLevel() !== f.level) map.setLevel(f.level)
+        map.setCenter(new window.kakao.maps.LatLng(f.center[1], f.center[0]))
+      }
+    })
     ro.observe(boxRef.current)
     return () => ro.disconnect()
   }, [state])
@@ -491,7 +504,15 @@ export function MapView({
     if (fLevel && map.getLevel() !== fLevel) {
       // 확대 수준이 바뀌면(경로 전체 → 주행 화면) 내 차를 기준으로 부드럽게 확대해요
       map.setLevel(fLevel, { animate: { duration: 700 }, anchor: here })
-      setTimeout(() => mapRef.current?.panTo(here), 720)
+      // 확대가 끝나면 내 차를 정확히 기준점에 (애니메이션 없이)
+      const t = setTimeout(() => {
+        const m = mapRef.current
+        const f = followRef.current
+        if (!m || !f) return
+        if (f.level && m.getLevel() !== f.level) m.setLevel(f.level)
+        m.setCenter(new window.kakao.maps.LatLng(f.center[1], f.center[0]))
+      }, 760)
+      return () => clearTimeout(t)
     } else {
       map.panTo(here)
     }

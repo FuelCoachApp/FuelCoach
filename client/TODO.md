@@ -51,9 +51,9 @@
 | 제조사 선택 | `handleMakerChange` | 제조사에 맞는 모델 목록을 공공데이터에서 불러오기 |
 | 하이브리드 ▾ | `handleOpenHybrid` | (동작함) 하이브리드 유종 선택 프레임으로 이동 |
 | 선택 완료 | `handleDone` | (동작함) 고른 유종을 폼에 넣고 돌아가기 |
-| 다음 | `handleNext` | 연료 미선택 안내 → 내 차 저장 API → `/main` |
-| 저장 | `handleSave` | 내 차 수정 API. `loading` 표시는 이미 연결됨 |
-| (수정 화면 초기값) | `CarEditScreen` 의 `useState(...)` | **(데이터)** 서버에 저장된 내 차 정보로 채우기 |
+| 다음 | `handleNext` | ✅ 연료 미선택 안내 → 내 차 저장(`POST /api/vehicles`, 본인 차량) → `/main` |
+| 저장 · 추가 | `handleSave` | ✅ `/car/edit/:id` 수정, `/car/add` 추가 → 나의 정보 · 내 차 관리에 바로 반영 (`lib/vehicles.ts`) |
+| 이 차 삭제 | `handleDelete` | ✅ 두 번 눌러 삭제 (차가 2대 이상일 때만) |
 
 ## 홈 · 장소
 
@@ -89,11 +89,7 @@
 
 ## 주행
 
-### 차량 선택 시트 `VehicleSelectScreen.tsx`
-| 버튼 | 함수 | 할 일 |
-|---|---|---|
-| 임시 차량으로 운전 | `handleTempVehicle` | ✅ 동작함 — 차종·연료·하이패스 입력 시트 → '임시' 카드로 선택. 남은 일: **(서버)** 임시 차량 주행 기록은 따로 저장 |
-| 이 차로 안내 시작 | `handleStart` | ✅ 동작함 — 고른 차량을 주행 세션(`lib/driveSession.ts`)에 저장 → `/drive` |
+> 주행 전 '차량 선택' 단계와 임시 차량 모드는 없앴어요. 안내 시작하면 **본인 차량**(내 차 관리에서 고른 차)으로 바로 주행해요.
 
 ### 출발 시간 추천 시트 `DepartureTimeScreen.tsx`
 | 버튼 | 함수 | 할 일 |
@@ -139,23 +135,25 @@
 ### 도착 `ArriveScreen.tsx`
 | 버튼 | 함수 | 할 일 |
 |---|---|---|
-| 주행 종료 (원형 타이머) | `handleEnd` | 기록 저장 API → 리포트. 10초 카운트다운은 이미 동작 |
-| (표시) 주행 시간 · 거리 | `driveSession.summary` | ✅ 방금 끝난 주행 값. 절감 금액은 아직 목업 |
+| 주행 종료 (원형 타이머) | `handleEnd` | ✅ 리포트로. 주행 기록은 주행 화면이 도착할 때 이미 저장(`POST /api/trips`) |
+| (표시) 주행 시간 · 거리 · 절감 금액 | `driveSession.summary` | ✅ 방금 끝난 주행 값. 절감 금액은 서버 계산 결과 |
 | 계속 주행하기 | `handleContinue` | 안심주행으로 이어가기 |
-| (자동 이동) | `useCountdown` | 설정의 '자동 이동'이 꺼져 있으면 타이머 끄기 |
+| (자동 이동) | `useCountdown` | ✅ 설정 '도착하면 리포트로 자동 이동'이 꺼져 있으면 타이머 없음 |
 
 ## 기타
 
 ### 설정 `SettingsScreen.tsx`
 | 버튼 | 함수 | 할 일 |
 |---|---|---|
-| 토글·슬라이더 전체 | `initialSettings` | **(데이터)** 기기(localStorage)나 서버에 저장·불러오기 |
-| 주행 중 화면 켜두기 | — | Screen Wake Lock API 연결 |
-| 테마 | — | 라이트 테마 색 변수 추가 → `<html data-theme>` 전환 |
-| 약관 4개 | `handleOpenPolicy` | 약관 웹페이지 열기 |
-| 비밀번호 변경 | (바로 이동) | `/find-password` |
+| 음성 · 볼륨 | `voiceSettings` | ✅ 주행 화면 ☰ 과 같은 값. 볼륨 슬라이더를 놓으면 그 크기로 미리 들려줘요 |
+| 주행 중 화면 켜두기 | `appSettings.keepScreenOn` | ✅ `hooks/useWakeLock.ts` (주행 · 안심주행) |
+| 도착하면 리포트로 자동 이동 | `appSettings.autoReport` | ✅ 도착 화면 타이머 켜기/끄기 |
+| 테마 | `lib/theme.ts` | ✅ 다크 / 라이트 / 사용자 설정(팔레트 `/settings/theme`: 바탕 + 강조색). 주행 화면은 항상 다크 |
+| 약관 4개 | `handleOpenPolicy` | ✅ `/settings/policy/:id` (본문: `lib/policies.ts` — **출시 전 팀·법률 검토 필요한 초안**) |
+| 비밀번호 변경 | (바로 이동) | ✅ `/settings/password` 현재 비밀번호 확인 → 변경 |
 | 로그아웃 | `handleLogout` | 확인 팝업 → 토큰 삭제 → 로그인 |
-| 회원 탈퇴 | `handleWithdraw` | 확인 팝업(비밀번호 재입력) → 탈퇴 API |
+| 회원 탈퇴 | `handleWithdraw` | (동작함) 비밀번호 확인 → 탈퇴 API |
+| (데이터) | — | 설정은 기기(localStorage)에 저장돼요. 다른 기기와 맞추려면 서버(users.settings) 동기화 |
 
 ### 코칭 알림 종류 `CoachingCatalogScreen.tsx`
 개발·디자인 확인용 화면이에요. 실제 주행 화면에는 `CoachingAlert`, `BumpChip`, `MutedBar` 부품을 가져다 써요.
@@ -185,7 +183,8 @@
 ### 사용 가이드 `23_Guide1` ~ `26_Guide4` (틀: `components/guide/GuideLayout.tsx`)
 | 버튼 | 함수 | 할 일 |
 |---|---|---|
-| 다음 · 건너뛰기 · 시작하기 | `handleNext` · `handleSkip` | (동작함) 마지막 장 · 건너뛰기 → `/main` |
+| 다음 · 건너뛰기 · 시작하기 | `handleNext` · `handleSkip` | (동작함) 마지막 장 · 건너뛰기 → `/main`. 나의 정보에서 '다시 보기'로 열면 → `/my` |
+| ← 뒤로 (다시 보기일 때만) | `handleBack` | ✅ 이전 장, 1장에서는 `/my` |
 | (공통) | `finishGuide` | 가이드를 본 적 있다고 기기에 저장 → 다음 실행부터 바로 메인 |
 
 ### 목적지 검색 `27_Search/SearchScreen.tsx`
@@ -203,7 +202,7 @@
 | ★ 저장 | (바로 이동) | `/route/favorite` |
 | 출발 시간 비교 | (바로 이동) | `/drive/departure` |
 | 경로 카드 3개 | `setSelected` | (선택 동작함) |
-| 안내 시작 | `handleStart` | ✅ 동작함 — 목적지 · 경유지 · 경로 옵션을 주행 세션(`lib/driveSession.ts`)에 넣고 `/drive/vehicle` |
+| 안내 시작 | `handleStart` | ✅ 동작함 — 목적지 · 경유지 · 경로 옵션을 주행 세션(`lib/driveSession.ts`)에 넣고 본인 차량으로 바로 `/drive` |
 | 지도 선 색 | — | **(지도)** 길찾기 결과의 구간별 정체 정보로 칠하기 |
 
 ### 이 경로 즐겨찾기 `29_RouteFavoriteSheet/RouteFavoriteSheetScreen.tsx`
@@ -224,22 +223,23 @@
 ### 나의 정보 `31_MyPage/MyPageScreen.tsx`
 | 버튼 | 함수 | 할 일 |
 |---|---|---|
-| ✎ 수정 | `handleEditProfile` | 닉네임 · 프로필 수정 (디자인 없음) |
-| 내 차 수정 › | (바로 이동) | `/car/manage` |
-| 설정 · 즐겨찾기 관리 · 사용 가이드 다시 보기 · 공지사항 | (바로 이동) | 각 화면 |
-| 유가 기준 › | `handleFuelPrice` | 오피넷 전국 평균 자동 / 직접 입력 (디자인 없음) |
+| ✎ 수정 | `ProfileSheet` | ✅ 닉네임 수정 (중복 확인 → `PATCH /api/auth/me`) |
+| 누적 주행 · 절감 금액 · 절감 연료 | `useTripSummary` | ✅ `GET /api/trips/summary`. 주행이 끝나면 바로 바뀌어요 |
+| 내 차 | `useVehicles` | ✅ 본인 차량. 없으면 '내 차 등록하기' |
+| 연비 계산 · 유가 기준 › | `FuelPriceSheet` | ✅ 전국 평균 자동(`GET /api/fuel-prices/latest`, 오피넷 값 없으면 참고값) / 직접 입력 |
 
 ### 내 차 관리 `32_CarManage/CarManageScreen.tsx`
 | 버튼 | 함수 | 할 일 |
 |---|---|---|
-| 카드 길게 누르기 | `handleSetPrimary` | (화면에서 바뀜) → 본인 차량 변경 API |
-| 수정 | `handleEdit` | 고른 차 정보를 들고 `/car/edit` |
-| + 차량 추가 | `handleAdd` | **(확인 필요)** 추가 전용 화면이 없어서 지금은 `/car/edit` |
+| 카드 누르기 | `handleSetPrimary` | ✅ 본인 차량으로 바꾸기 (`POST /api/vehicles/:id/default`) |
+| 수정 | `handleEdit` | ✅ `/car/edit/:id` |
+| + 차량 추가 | `handleAdd` | ✅ `/car/add` |
+| 이 차로 ○km · ○원 절약 | `summary.byVehicle` | ✅ 차별 주행 합계 |
 
 ### 공지사항 `33_Notices/NoticesScreen.tsx`
 | 버튼 | 함수 | 할 일 |
 |---|---|---|
-| 공지 줄 · 접기 | `toggle` | (펼치기 · 접기 동작함) → 공지 목록 API |
+| — | — | 아직 공지가 없어서 빈 화면. **(서버)** 공지 API가 생기면 목록 표시 (펼침/접힘 카드는 git 이전 버전 참고) |
 
 ### 운전 정보 `34_DrivingInfoLights` · `35_DrivingInfoLaws`
 | 버튼 | 함수 | 할 일 |

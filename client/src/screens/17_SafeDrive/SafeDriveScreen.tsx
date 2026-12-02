@@ -13,10 +13,15 @@ import { MapView, type Emphasis } from '../../components/map/MapView'
 import { useRoute } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { useNearbyCoaching } from '../../hooks/useNearbyCoaching'
-import { angleDiff, bearingDeg, distanceM } from '../../lib/geo'
+import { angleDiff, bearingDeg, distanceM, type LngLat } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingCamera } from '../../lib/coaching'
 import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
 import { mockTrip } from '../../mocks/data'
+import { saveTrip } from '../../lib/trips'
+import { getDefaultVehicle, refreshVehicles } from '../../lib/vehicles'
+import { appSettings } from '../../lib/appSettings'
+import { useWakeLock } from '../../hooks/useWakeLock'
+import { useCoachingLog } from '../../hooks/useCoachingLog'
 import '../12_Drive/DriveScreen.css'
 import './SafeDriveScreen.css'
 
@@ -35,6 +40,23 @@ export function SafeDriveScreen() {
   const simKmh = simSpeed.useValue().kmh
   const simLimitKmh = simLimit.useValue().kmh
   const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: simRoute?.path, simSpeedKmh: simKmh })
+  // 설정 '주행 중 화면 켜두기'
+  useWakeLock(appSettings.useValue().keepScreenOn)
+
+  /* ---------- 주행 기록 (끝낼 때 서버에 저장) ---------- */
+  const startedAt = useRef(Date.now())
+  const traveled = useRef(0)
+  const maxKmh = useRef(0)
+  const lastPos = useRef<LngLat | null>(null)
+  useEffect(() => {
+    refreshVehicles()
+  }, [])
+  useEffect(() => {
+    if (!live.pos) return
+    if (lastPos.current) traveled.current += distanceM(lastPos.current, live.pos)
+    lastPos.current = live.pos
+    maxKmh.current = Math.max(maxKmh.current, live.speedKmh)
+  }, [live.pos, live.speedKmh])
   const nearby = useNearbyCoaching(live.pos)
 
   /* ---------- 진행 방향 앞쪽 코칭 지점 ---------- */
@@ -50,6 +72,7 @@ export function SafeDriveScreen() {
       .map(({ point, distM }) => ({ point, distM }))
   }, [live.pos, live.heading, nearby.points, sim, simLimitKmh])
   const { active, next } = pickAlerts(upcoming, live.speedKmh)
+  const coachingLog = useCoachingLog(upcoming, live.speedKmh)
   const [dismissedId, setDismissedId] = useState<string | null>(null)
   const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null
   // 단속카메라 알림 중 제한속도를 넘으면, 속도를 줄일 때까지 빨갛게 계속 깜빡여요
@@ -109,9 +132,23 @@ export function SafeDriveScreen() {
   }
   // TODO(기능): 목적지 검색 → 경로 안내로 전환 (주행 기록은 이어서)
   const handleSetDestination = () => navigate('/search')
-  // TODO(서버): 주행 기록 저장 → 리포트
+  // 주행 기록 저장(안심주행) → 리포트. 저장이 끝나면 나의 정보 · 리포트 수치가 바로 바뀌어요
   const handleEnd = () => {
     stopSpeaking()
+    const endedAt = Date.now()
+    if (traveled.current > 0) {
+      const car = getDefaultVehicle()
+      saveTrip({
+        startedAt: startedAt.current,
+        endedAt,
+        vehicleId: car?.id,
+        destLabel: '안심주행',
+        distanceM: Math.round(traveled.current),
+        durationS: Math.round((endedAt - startedAt.current) / 1000),
+        maxKmh: maxKmh.current,
+        coachingEvents: coachingLog.current,
+      })
+    }
     navigate('/report')
   }
 
@@ -135,7 +172,7 @@ export function SafeDriveScreen() {
           : null
 
   return (
-    <main className="screen screen--map">
+    <main className="screen screen--map" data-theme="dark" /* 주행 화면은 테마와 상관없이 항상 다크 */>
       <MapView
         emphasis={overspeed ? 'camera' : pulse}
         emphasisKey={pulseKey}

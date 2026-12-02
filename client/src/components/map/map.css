@@ -124,6 +124,10 @@
 .map__kakao img {
   filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.92);
 }
+/* 라이트 테마에서는 카카오 지도 원래 색 그대로 */
+[data-theme='light'] .map__kakao img {
+  filter: none;
+}
 /* 키가 없거나 불러오기 실패 (개발 중에만 보여요) */
 .map__notice {
   position: absolute;
@@ -149,7 +153,7 @@
   max-width: calc(100% - 36px);
   padding: 9px 14px;
   border-radius: var(--r);
-  background: rgba(21, 33, 44, 0.94);
+  background: var(--surface);
   border: 1px solid var(--line);
   color: var(--text);
   font-size: 12.5px;

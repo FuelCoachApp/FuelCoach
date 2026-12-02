@@ -11,7 +11,7 @@
 }
 .cm-card--primary {
   border: 1.5px solid var(--mint);
-  background: #1b2b33;
+  background: var(--mint-tint);
 }
 .cm-card__top {
   display: flex;
@@ -80,4 +80,32 @@
   color: var(--mint);
   font-size: 15px;
   font-weight: 800;
+}
+.cm-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.cm-empty {
+  padding: 28px 16px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.cm-toast {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: var(--r);
+  background: var(--mint-tint);
+  color: var(--mint);
+  font-size: 13px;
+  font-weight: 700;
+}
+.cm-error {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--danger);
 }

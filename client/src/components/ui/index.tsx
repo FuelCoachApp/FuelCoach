@@ -311,7 +311,13 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
   )
 }
 
-export function Slider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+export function Slider({ label, value, onChange, onCommit }: {
+  label: string
+  value: number
+  onChange: (v: number) => void
+  /** 손을 뗐을 때 (예: 바뀐 볼륨으로 미리 듣기) */
+  onCommit?: (v: number) => void
+}) {
   return (
     <div className="slider">
       <div className="slider__head">
@@ -327,6 +333,8 @@ export function Slider({ label, value, onChange }: { label: string; value: numbe
         value={value}
         aria-label={label}
         onChange={(e) => onChange(Number(e.target.value))}
+        onPointerUp={(e) => onCommit?.(Number(e.currentTarget.value))}
+        onKeyUp={(e) => onCommit?.(Number(e.currentTarget.value))}
         style={{ '--fill': `${value}%` } as CSSProperties}
       />
     </div>

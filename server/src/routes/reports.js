@@ -4,7 +4,7 @@
 //        → { month, prevMonth, nextMonth, hasNext, today, totals, prevMonthSavedWon, days, trips }
 //          days: { "3": { savedWon, trips } } — 달력 칸 아래 숫자 (키는 날짜)
 //   GET /api/reports/summary                 지금까지 누적 (나의 정보 화면, 레포트 위쪽 카드)
-//        → { totals: { trips, distanceM, savedWon, savedL, avgKmL }, latestTrip, prevEcoScore }
+//        → { totals: { trips, distanceM, savedWon, savedL, avgKmL }, byVehicle: { 차id: { distanceM, savedWon } }, latestTrip, prevEcoScore }
 const router = require('express').Router();
 const mongoose = require('mongoose');
 const Trip = require('../models/Trip');
@@ -83,7 +83,18 @@ router.get('/summary', async (req, res) => {
   const sum = sumTrips(trips);
   const km = sum.distanceM / 1000;
 
+  // 차별 합계 (내 차 관리 카드의 '이 차로 ○km · ○원 절약')
+  const byVehicle = {};
+  for (const trip of trips) {
+    if (!trip.vehicleId) continue;
+    const id = String(trip.vehicleId);
+    if (!byVehicle[id]) byVehicle[id] = { distanceM: 0, savedWon: 0 };
+    byVehicle[id].distanceM += trip.measured?.distanceM || 0;
+    byVehicle[id].savedWon += trip.fuel?.savedWon || 0;
+  }
+
   res.json({
+    byVehicle,
     totals: {
       trips: sum.trips,
       distanceM: sum.distanceM,

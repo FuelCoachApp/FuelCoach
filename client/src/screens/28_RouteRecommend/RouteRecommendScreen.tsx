@@ -16,7 +16,8 @@ import { apiFetch } from '../../lib/auth'
 import { optionToRouteParams, type FavoriteRouteOption, type RouteWaypoint } from '../../lib/favorites'
 import { shortAddress } from '../../lib/recentSearch'
 import { getActiveRoute, setActiveRoute, subscribeActiveRoute } from '../../lib/routeSelection'
-import { updateDriveSession } from '../../lib/driveSession'
+import { toDriveVehicle, updateDriveSession } from '../../lib/driveSession'
+import { getDefaultVehicle, refreshVehicles } from '../../lib/vehicles'
 import './RouteRecommendScreen.css'
 
 const ROUTE_DRAG_THRESHOLD = 6
@@ -130,6 +131,11 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
   } | null>(null)
 
   // 검색 화면(/search)에서 경유지를 고르고 돌아오면 즉시 반영해요
+  // 안내 시작 때 쓸 본인 차량을 미리 받아 둬요
+  useEffect(() => {
+    refreshVehicles()
+  }, [])
+
   useEffect(() => {
     const syncSelection = () => {
       const latest = getActiveRoute()
@@ -383,16 +389,17 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
     setSelectedGasId(next.id)
   }
 
-  // 고른 목적지 · 경유지 · 경로 옵션을 이번 주행 정보에 넣고 → 차량 선택
+  // 고른 목적지 · 경유지 · 경로 옵션 + 본인 차량을 이번 주행 정보에 넣고 → 바로 주행
   const handleStart = () => {
     setActiveRoute({ dest, waypoints, option: selected })
     const routeParams = optionToRouteParams(selected)
     updateDriveSession({
       destination: { name: dest.name, area: dest.address ?? '', lngLat: [dest.x, dest.y] },
       options: { priority: routeParams.priority, avoid: routeParams.avoid, waypoints: waypointCoords },
+      vehicle: toDriveVehicle(getDefaultVehicle()),
       summary: null,
     })
-    navigate('/drive/vehicle')
+    navigate('/drive')
   }
 
   const displayedOptions = selected === 'free'

@@ -1,0 +1,93 @@
+// 주행 기록 — 주행이 끝나면 서버에 저장하고, 누적 합계를 다시 받아 모든 화면에 바로 반영해요.
+import { apiFetch, getUser } from './auth'
+import { createStore } from './store'
+
+export type TripSummary = {
+  trips: number
+  distanceM: number
+  savedL: number
+  savedWon: number
+  byVehicle: Record<string, { distanceM: number; savedWon: number }>
+}
+
+export type CoachingEvent = { pointId?: string; type: string; at: number; passKmh: number; limitKmh: number | null; followed: boolean }
+
+export type NewTrip = {
+  startedAt: number
+  endedAt: number
+  vehicleId?: string | null
+  originLabel?: string
+  destLabel?: string
+  distanceM: number
+  durationS: number
+  maxKmh?: number
+  coachingEvents: CoachingEvent[]
+}
+
+const EMPTY: TripSummary = { trips: 0, distanceM: 0, savedL: 0, savedWon: 0, byVehicle: {} }
+const store = createStore<{ userId: string | null; summary: TripSummary; loaded: boolean }>('soz.tripSummary', {
+  userId: null,
+  summary: EMPTY,
+  loaded: false,
+})
+
+export function useTripSummary() {
+  const s = store.useValue()
+  const uid = getUser()?.id ?? null
+  return s.userId === uid ? s : { userId: uid, summary: EMPTY, loaded: false }
+}
+
+export async function refreshTripSummary() {
+  try {
+    // 서버: GET /api/reports/summary → { totals, byVehicle, latestTrip, ... }
+    const res = await apiFetch('/api/reports/summary')
+    if (!res.ok) return
+    const body = await res.json()
+    const t = body.totals ?? {}
+    const summary: TripSummary = {
+      trips: t.trips ?? 0,
+      distanceM: t.distanceM ?? 0,
+      savedL: t.savedL ?? 0,
+      savedWon: t.savedWon ?? 0,
+      byVehicle: body.byVehicle ?? {},
+    }
+    store.set({ userId: getUser()?.id ?? null, summary, loaded: true })
+  } catch {
+    /* 서버가 꺼져 있으면 지난 값 그대로 */
+  }
+}
+
+/** 주행 1건 저장(POST /api/trips) → 합계 새로고침. 서버가 기준 유가(내 설정)로 절감 금액을 계산해요.
+ *  실패해도 주행 화면은 계속 넘어가요 */
+export async function saveTrip(trip: NewTrip) {
+  const iso = (t: number) => new Date(t).toISOString()
+  try {
+    const res = await apiFetch('/api/trips', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        startedAt: iso(trip.startedAt),
+        endedAt: iso(trip.endedAt),
+        ...(trip.vehicleId ? { vehicleId: trip.vehicleId } : {}),
+        originLabel: trip.originLabel ?? '내 위치',
+        destLabel: trip.destLabel ?? '',
+        measured: { distanceM: Math.round(trip.distanceM), durationS: Math.round(trip.durationS), maxKmh: trip.maxKmh },
+        coachingEvents: trip.coachingEvents.map((e) => ({ ...e, at: iso(e.at), limitKmh: e.limitKmh ?? undefined })),
+      }),
+    })
+    if (!res.ok) return null
+    const body = await res.json()
+    refreshTripSummary()
+    return body.trip as { id: string; savedWon: number; savedL: number }
+  } catch {
+    return null
+  }
+}
+
+/* ---------- 보여 주기용 ---------- */
+export const kmLabel = (m: number) => `${m >= 100_000 ? Math.round(m / 1000).toLocaleString('ko-KR') : (Math.round(m / 100) / 10).toLocaleString('ko-KR')}km`
+export const wonLabel = (won: number) => `약 ${Math.round(won).toLocaleString('ko-KR')}원`
+export function literLabel(l: number) {
+  if (l > 0 && l < 0.01) return '0.01L 미만'
+  return `${l >= 1 ? l.toFixed(1) : l.toFixed(2)}L`
+}

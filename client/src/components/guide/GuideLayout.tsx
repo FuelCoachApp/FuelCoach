@@ -1,8 +1,8 @@
 // 사용 가이드 4장(23~26번 프레임)이 함께 쓰는 틀
 // 위: '사용 가이드 n/4' + 건너뛰기 / 가운데: 그림 카드 / 아래: 제목·설명·점·버튼
 import type { ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Button, Screen } from '../ui'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Button, Header, Screen } from '../ui'
 import './guide.css'
 
 export const GUIDE_TOTAL = 4
@@ -17,12 +17,18 @@ type Props = {
 
 export function GuideLayout({ step, title, body, children }: Props) {
   const navigate = useNavigate()
+  const location = useLocation()
   const isLast = step === GUIDE_TOTAL
+  // 나의 정보 > '사용 가이드 다시 보기'로 열었으면 { from: '/my' } 가 따라와요 → 끝내거나 뒤로 가면 거기로
+  const from = (location.state as { from?: string } | null)?.from
+  const replay = Boolean(from)
 
   // TODO(기능): 가이드를 본 적 있다고 기기에 저장해서, 다음 실행부터는 바로 메인으로
-  const finishGuide = () => navigate('/main', { replace: true })
+  const finishGuide = () => navigate(from ?? '/main', { replace: true })
   const handleSkip = () => finishGuide()
-  const handleNext = () => (isLast ? finishGuide() : navigate(`/guide/${step + 1}`, { replace: true }))
+  const handleNext = () => (isLast ? finishGuide() : navigate(`/guide/${step + 1}`, { replace: true, state: location.state }))
+  // 다시 보기: 뒤로 가기 = 이전 장, 1장에서 뒤로 가면 나의 정보로
+  const handleBack = () => (step > 1 ? navigate(`/guide/${step - 1}`, { replace: true, state: location.state }) : finishGuide())
 
   return (
     <Screen
@@ -38,6 +44,7 @@ export function GuideLayout({ step, title, body, children }: Props) {
         </>
       }
     >
+      {replay && <Header title="" onBack={handleBack} />}
       <header className="guide-head">
         <b>사용 가이드 {step}/{GUIDE_TOTAL}</b>
         <button onClick={handleSkip}>건너뛰기</button>

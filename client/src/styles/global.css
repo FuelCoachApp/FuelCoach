@@ -2,7 +2,9 @@
    디자인 토큰 — Figma 와이어프레임 색상·크기
    색을 바꿀 때는 이 파일의 변수만 고치면 전체에 반영돼요.
    ========================================================= */
-:root {
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
   /* 배경·표면 */
   --bg: #15212c;
   --surface: #1e2d3a;
@@ -48,6 +50,39 @@
 
   --font: 'Noto Sans KR', 'Noto Sans CJK KR', -apple-system, BlinkMacSystemFont,
     'Apple SD Gothic Neo', sans-serif;
+  --page-bg: #0e161e; /* 태블릿·PC에서 양옆 배경 */
+}
+
+/* 라이트 테마 — 설정 > 화면 > 테마 > 라이트. 주행 화면은 눈부심 때문에 항상 다크(data-theme='dark')예요 */
+:root[data-theme='light'],
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f3f5f7;
+  --surface: #ffffff;
+  --surface-sheet: #ffffff;
+  --line: #e1e6eb;
+  --muted: #cdd6de;
+
+  --text: #15212c;
+  --text-2: #475866;
+  --text-3: #6b7b88;
+
+  --mint: #12a594;
+  --on-mint: #ffffff;
+  --mint-tint: rgba(18, 165, 148, 0.12);
+  --green-card: #e2f4ee;
+  --teal-card: #c9ece6;
+  --lavender: #5a67d8;
+  --orange: #d9822b;
+  --blue: #2b8ad9;
+  --danger: #d64545;
+  --red: #d64545;
+  --amber: #c7951b;
+
+  --map-bg: #e7ecf0;
+  --map-road: #ffffff;
+  --map-park: #d5ead9;
+  --page-bg: #dde3e8;
 }
 
 * {
@@ -63,7 +98,7 @@ body,
 }
 
 body {
-  background: #0e161e; /* 태블릿·PC에서 양옆 배경 */
+  background: var(--page-bg); /* 태블릿·PC에서 양옆 배경 */
   color: var(--text);
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;

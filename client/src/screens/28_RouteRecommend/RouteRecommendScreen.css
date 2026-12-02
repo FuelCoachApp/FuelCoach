@@ -185,7 +185,7 @@
   z-index: 4;
   padding: 12px 14px;
   border-radius: 14px;
-  background: rgba(21, 33, 44, 0.95);
+  background: var(--surface);
   border: 1px solid var(--mint);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
 }
@@ -374,7 +374,7 @@
 }
 .route-opt--on {
   border: 1.5px solid var(--mint);
-  background: #1b2e26;
+  background: var(--mint-tint);
 }
 .route-opt__title {
   font-size: 18px;

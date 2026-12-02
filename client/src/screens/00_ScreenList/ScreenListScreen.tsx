@@ -71,6 +71,7 @@ export const SCREEN_GROUPS: { group: string; items: { label: string; path: strin
       { label: '내 차 설정', path: '/car/new', file: 'CarPresetScreen' },
       { label: '내 차 설정 · 하이브리드 유종 선택', path: '/car/new/hybrid', file: 'CarPresetHybridScreen' },
       { label: '내 차 수정', path: '/car/edit', file: 'CarEditScreen' },
+      { label: '차량 추가', path: '/car/add', file: 'CarEditScreen' },
       { label: '내 차 관리', path: '/car/manage', file: 'CarManageScreen' },
     ],
   },
@@ -88,7 +89,6 @@ export const SCREEN_GROUPS: { group: string; items: { label: string; path: strin
   {
     group: '주행',
     items: [
-      { label: '차량 선택 시트', path: '/drive/vehicle', file: 'VehicleSelectScreen' },
       { label: '출발 시간 추천 시트', path: '/drive/departure', file: 'DepartureTimeScreen' },
       { label: '주행 (기본)', path: '/drive', file: 'DriveScreen' },
       { label: '주행 · 모의 주행 (컴퓨터 확인용)', path: '/drive?sim=1', file: 'DriveScreen' },
@@ -108,6 +108,9 @@ export const SCREEN_GROUPS: { group: string; items: { label: string; path: strin
       { label: '나의 정보', path: '/my', file: 'MyPageScreen' },
       { label: '설정', path: '/settings', file: 'SettingsScreen' },
       { label: '회원 탈퇴', path: '/settings/withdraw', file: 'WithdrawScreen' },
+      { label: '비밀번호 변경', path: '/settings/password', file: 'ChangePasswordScreen' },
+      { label: '테마 · 사용자 설정 팔레트', path: '/settings/theme', file: 'ThemePaletteScreen' },
+      { label: '약관 · 서비스 이용약관', path: '/settings/policy/service', file: 'PolicyScreen' },
       { label: '공지사항', path: '/notices', file: 'NoticesScreen' },
       { label: '운전 정보 · 계기판 경고등', path: '/driving-info', file: 'DrivingInfoLightsScreen' },
       { label: '운전 정보 · 교통법규', path: '/driving-info/laws', file: 'DrivingInfoLawsScreen' },

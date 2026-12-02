@@ -13,7 +13,6 @@ import { CarEditScreen } from './screens/06_CarEdit/CarEditScreen'
 import { MainScreen } from './screens/07_Main/MainScreen'
 import { FavoritesScreen } from './screens/08_Favorites/FavoritesScreen'
 import { PlaceRegisterScreen } from './screens/09_PlaceRegister/PlaceRegisterScreen'
-import { VehicleSelectScreen } from './screens/10_VehicleSelect/VehicleSelectScreen'
 import { DepartureTimeScreen } from './screens/11_DepartureTime/DepartureTimeScreen'
 import { DriveScreen } from './screens/12_Drive/DriveScreen'
 import { DriveCoachEmphasisScreen } from './screens/13_DriveCoachEmphasis/DriveCoachEmphasisScreen'
@@ -40,6 +39,9 @@ import { CarManageScreen } from './screens/32_CarManage/CarManageScreen'
 import { NoticesScreen } from './screens/33_Notices/NoticesScreen'
 import { DrivingInfoLightsScreen } from './screens/34_DrivingInfoLights/DrivingInfoLightsScreen'
 import { DrivingInfoLawsScreen } from './screens/35_DrivingInfoLaws/DrivingInfoLawsScreen'
+import { PolicyScreen } from './screens/37_Policy/PolicyScreen'
+import { ChangePasswordScreen } from './screens/38_ChangePassword/ChangePasswordScreen'
+import { ThemePaletteScreen } from './screens/39_ThemePalette/ThemePaletteScreen'
 
 export default function App() {
   return (
@@ -69,6 +71,8 @@ export default function App() {
         <Route path="/car/new" element={<CarPresetScreen />} />
         <Route path="/car/new/hybrid" element={<CarPresetHybridScreen />} />
         <Route path="/car/edit" element={<CarEditScreen />} />
+        <Route path="/car/edit/:id" element={<CarEditScreen />} />
+        <Route path="/car/add" element={<CarEditScreen mode="add" />} />
         <Route path="/car/manage" element={<CarManageScreen />} />
 
         {/* 홈 · 장소 */}
@@ -80,7 +84,6 @@ export default function App() {
         <Route path="/route/favorite" element={<RouteFavoriteSheetScreen />} />
 
         {/* 주행 */}
-        <Route path="/drive/vehicle" element={<VehicleSelectScreen />} />
         <Route path="/drive/departure" element={<DepartureTimeScreen />} />
         <Route path="/drive" element={<DriveScreen />} />
         <Route path="/drive/coach" element={<DriveCoachEmphasisScreen />} />
@@ -98,10 +101,14 @@ export default function App() {
         <Route path="/driving-info" element={<DrivingInfoLightsScreen />} />
         <Route path="/driving-info/laws" element={<DrivingInfoLawsScreen />} />
         <Route path="/settings/withdraw" element={<WithdrawScreen />} />
+        <Route path="/settings/password" element={<ChangePasswordScreen />} />
+        <Route path="/settings/theme" element={<ThemePaletteScreen />} />
         </Route>
         {/* ▲ 로그인 필요 끝 */}
 
         <Route path="/dev/coaching" element={<CoachingCatalogScreen />} />
+        {/* 약관 본문 — 회원가입 중에도 볼 수 있게 로그인 없이 */}
+        <Route path="/settings/policy/:id" element={<PolicyScreen />} />
 
 
         {/* 없는 주소 → '준비 중' 화면 */}

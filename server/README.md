@@ -45,6 +45,12 @@ src/
 | `DELETE /api/auth/me` | 회원 탈퇴 `{ password }` (토큰 필요) → 계정 + 내 차량·즐겨찾기·경로·주행 기록 삭제 |
 | `GET /api/directions` | 길찾기 + 경로 위 코칭 지점 (토큰 필요) |
 | `GET /api/coaching-points/near?x=&y=&radius=` | 내 주변 코칭 지점 (안심주행용, 토큰 필요). `radius` 100~5000m (기본 2000) → `{ radius, points: [{ id, type, x, y, attrs }] }` |
+| `PATCH /api/auth/me` | 닉네임 · 기준 유가 수정 `{ nickname }` / `{ fuelPriceWon }` (null 이면 자동) (토큰 필요) |
+| `PATCH /api/auth/password` | 비밀번호 변경 `{ currentPassword, newPassword }` (토큰 필요) |
+| `GET/POST /api/vehicles` · `PATCH/DELETE /api/vehicles/:id` · `POST /api/vehicles/:id/default` | 내 차 목록·추가·수정·삭제·본인 차량 지정 (토큰 필요, 처음 등록한 차가 본인 차량) |
+| `POST /api/trips` · `GET /api/trips/:id` | 주행 기록 저장(서버가 절감 연료·금액·에코 점수 계산) · 1건 (토큰 필요) |
+| `GET /api/reports/summary` · `GET /api/reports/monthly?month=` | 누적 합계(차별 `byVehicle` 포함) · 월별 달력 (토큰 필요) |
+| `GET /api/fuel-prices/latest` | 연료별 최근 전국 평균 유가 (DB에 오피넷 값이 없으면 참고값) |
 
 토큰이 필요한 주소는 요청 헤더에 `Authorization: Bearer 토큰` 을 붙여요. 없거나 만료되면 401이 와요.
 

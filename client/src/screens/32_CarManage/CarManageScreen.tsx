@@ -1,67 +1,92 @@
 // [프레임] 내 차 관리  |  주소: /car/manage
-// 카드를 길게 누르면 본인 차량을 바꿀 수 있어요.
-import { useRef, useState } from 'react'
+// 카드를 누르면 그 차가 '본인 차량'(주행할 때 기본으로 쓰는 차)으로 바뀌어요. 나의 정보 · 주행에 바로 반영돼요.
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Header, Icon, InfoNote, Screen } from '../../components/ui'
-import { mockManagedCars } from '../../mocks/data'
+import { refreshVehicles, setDefaultVehicle, useVehicles, vehicleName, vehicleSpec } from '../../lib/vehicles'
+import { kmLabel, refreshTripSummary, useTripSummary, wonLabel } from '../../lib/trips'
 import './CarManageScreen.css'
-
-const LONG_PRESS_MS = 600
 
 export function CarManageScreen() {
   const navigate = useNavigate()
-  // TODO(데이터): 서버의 '본인 차량' 값으로 시작
-  const [primaryId, setPrimaryId] = useState(mockManagedCars[0].id)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const { list, loaded, error } = useVehicles()
+  const { summary } = useTripSummary()
+  const [toast, setToast] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
-  // TODO(기능): 본인 차량 변경 API 호출 (지금은 화면에서만 바뀌어요)
-  const handleSetPrimary = (id: string) => setPrimaryId(id)
-  const startPress = (id: string) => {
-    timer.current = setTimeout(() => handleSetPrimary(id), LONG_PRESS_MS)
-  }
-  const cancelPress = () => {
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = null
-  }
+  useEffect(() => {
+    refreshVehicles()
+    refreshTripSummary()
+  }, [])
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 2200)
+    return () => clearTimeout(t)
+  }, [toast])
 
-  // TODO(기능): 고른 차의 정보를 들고 내 차 수정 화면으로
-  const handleEdit = (_id: string) => navigate('/car/edit')
-  // TODO(확인 필요): 차량 추가 전용 화면이 디자인에 없어서 지금은 내 차 수정 화면으로 가요
-  const handleAdd = () => navigate('/car/edit')
+  // 카드를 누르면 본인 차량으로 바꿔요
+  const handleSetPrimary = async (id: string, name: string) => {
+    setActionError(null)
+    try {
+      await setDefaultVehicle(id)
+      setToast(`${name}을(를) 본인 차량으로 바꿨어요`)
+    } catch (err) {
+      setActionError((err as Error).message)
+      refreshVehicles()
+    }
+  }
+  const handleEdit = (id: string) => navigate(`/car/edit/${id}`)
+  const handleAdd = () => navigate('/car/add')
 
   return (
     <Screen padded>
       <Header title="내 차 관리" />
-      <p className="page-desc" style={{ margin: '4px 0 16px' }}>주행을 시작할 때 고른 차 기준으로 기록이 따로 쌓여요.</p>
+      <p className="page-desc" style={{ margin: '4px 0 16px' }}>주행을 시작할 때 본인 차량 기준으로 기록이 쌓여요.</p>
 
-      {mockManagedCars.map((c) => {
-        const primary = c.id === primaryId
+      {toast && <p className="cm-toast" role="status">{toast}</p>}
+      {(actionError || (error && !list.length)) && <p className="cm-error" role="alert">{actionError || error}</p>}
+
+      {loaded && list.length === 0 && <div className="cm-empty">아직 등록한 차가 없어요. 아래에서 차를 추가해 주세요.</div>}
+
+      {list.map((c) => {
+        const primary = c.isDefault
+        const name = vehicleName(c)
+        const stat = summary.byVehicle[c.id]
         return (
-          <section
+          <div
             key={c.id}
+            role="button"
+            tabIndex={0}
             className={`cm-card ${primary ? 'cm-card--primary' : ''}`}
-            onPointerDown={() => startPress(c.id)}
-            onPointerUp={cancelPress}
-            onPointerLeave={cancelPress}
-            onContextMenu={(e) => e.preventDefault()}
-            aria-label={`${c.name}${primary ? ', 본인 차량' : ''}`}
+            onClick={() => !primary && handleSetPrimary(c.id, name)}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !primary && handleSetPrimary(c.id, name)}
+            aria-pressed={primary}
+            aria-label={`${name}${primary ? ', 본인 차량' : ', 눌러서 본인 차량으로 바꾸기'}`}
           >
             <div className="cm-card__top">
               <span className="cm-card__icon"><Icon name="car" size={22} /></span>
               <div className="cm-card__body">
                 <div className="cm-card__name">
-                  {c.name}
-                  {primary ? <Badge tone="mint-soft">본인 차량</Badge> : c.tag && <Badge tone="muted">{c.tag}</Badge>}
+                  {name}
+                  {primary && <Badge tone="mint-soft">본인 차량</Badge>}
                 </div>
-                <p>{c.spec}</p>
+                <p>{vehicleSpec(c)}</p>
               </div>
-              <button className="cm-card__edit" onClick={() => handleEdit(c.id)} onPointerDown={(e) => e.stopPropagation()}>수정</button>
+              <button
+                className="cm-card__edit"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleEdit(c.id)
+                }}
+              >
+                수정
+              </button>
             </div>
             <div className="cm-card__foot">
-              <span>이 차로 {c.km}</span>
-              <b>{c.saving}</b>
+              <span>이 차로 {kmLabel(stat?.distanceM ?? 0)}</span>
+              <b>{wonLabel(stat?.savedWon ?? 0)} 절약</b>
             </div>
-          </section>
+          </div>
         )
       })}
 
@@ -71,7 +96,7 @@ export function CarManageScreen() {
       </button>
 
       <div style={{ margin: '24px 4px 32px' }}>
-        <InfoNote bare>본인 차량은 주행 시작 때 기본으로 골라져요. 카드를 길게 눌러 본인 차량을 바꿀 수 있어요.</InfoNote>
+        <InfoNote bare>본인 차량은 주행을 시작할 때 기본으로 쓰여요. 카드를 눌러 본인 차량을 바꿀 수 있어요.</InfoNote>
       </div>
     </Screen>
   )

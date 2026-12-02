@@ -6,6 +6,13 @@ const vehicleSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     nickname: { type: String, trim: true, maxlength: 20 },
+    // 화면에서 고른 값 (공공데이터 car_models 연결 전까지 이 값으로 보여줘요)
+    vehicleType: { type: String, enum: ['sedan', 'suv', 'compact', 'van'], default: 'sedan' },
+    maker: { type: String, trim: true, maxlength: 40 },
+    model: { type: String, trim: true, maxlength: 60 },
+    modelLabel: { type: String, trim: true, maxlength: 60 },
+    hybridFuel: { type: String, enum: ['gasoline', 'diesel', 'lpg', null], default: null },
+    tollClass: { type: String, trim: true, maxlength: 30 },
     carModelId: { type: Schema.Types.ObjectId, ref: 'CarModel' },
     fuel: { type: String, enum: FUELS, required: true },
     // 등록할 때 car_models의 공인연비를 복사해 둬요. 마스터가 바뀌어도 지난 기록 계산이 안 바뀌게.

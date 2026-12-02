@@ -1,0 +1,33 @@
+.policy {
+  padding: 4px 2px 40px;
+}
+.policy__date {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-bottom: 8px;
+}
+.policy section {
+  margin-top: 18px;
+}
+.policy h2 {
+  font-size: 15px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+.policy p {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text-2);
+  word-break: keep-all;
+}
+.policy p + p {
+  margin-top: 4px;
+}
+.policy-sheet__scroll {
+  max-height: 55dvh;
+  overflow-y: auto;
+  margin-top: 6px;
+}
+.policy-sheet__scroll .policy {
+  padding-bottom: 8px;
+}

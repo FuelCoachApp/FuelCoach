@@ -9,7 +9,7 @@ const TOKEN_KEY = 'soz.token'
 const USER_KEY = 'soz.user'
 const REMEMBER_KEY = 'soz.remember' // 자동 로그인 체크 상태 (다음에 로그인 화면을 열 때 그대로)
 
-export type AuthUser = { id: string; loginId: string; nickname: string; email?: string }
+export type AuthUser = { id: string; loginId: string; nickname: string; email?: string; fuelPriceWon?: number | null }
 
 type Store = 'local' | 'session'
 const storeOf = (s: Store) => (s === 'local' ? localStorage : sessionStorage)
@@ -256,5 +256,37 @@ export async function resetPassword(email: string, password: string) {
   return request<{ ok: boolean }>('/api/auth/password/reset', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
+  })
+}
+
+/* ---------- 프로필 · 비밀번호 변경 (로그인한 상태) ---------- */
+function authHeaders(): Record<string, string> {
+  const token = getToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+/** 프로필 바꾸기 (닉네임 · 기준 유가) → 저장된 내 정보도 바로 바꿔요. fuelPriceWon: null 이면 자동(전국 평균) */
+export async function updateProfile(patch: { nickname?: string; fuelPriceWon?: number | null }): Promise<AuthUser> {
+  const { user } = await request<{ user: AuthUser }>('/api/auth/me', {
+    method: 'PATCH',
+    headers: authHeaders(),
+    body: JSON.stringify(patch),
+  })
+  let s: Store = 'local'
+  try {
+    if (sessionStorage.getItem(TOKEN_KEY)) s = 'session'
+  } catch {
+    /* 기본은 local */
+  }
+  write(s, USER_KEY, JSON.stringify(user))
+  return user
+}
+
+/** 현재 비밀번호를 확인하고 새 비밀번호로 바꿔요 */
+export async function changePassword(currentPassword: string, newPassword: string) {
+  await request<{ ok: boolean }>('/api/auth/password', {
+    method: 'PATCH',
+    headers: authHeaders(),
+    body: JSON.stringify({ currentPassword, newPassword }),
   })
 }

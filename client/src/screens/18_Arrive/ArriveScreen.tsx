@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { BottomSheet, Button, Icon } from '../../components/ui'
 import { MapView } from '../../components/map/MapView'
 import { useCountdown } from '../../hooks/useCountdown'
+import { appSettings } from '../../lib/appSettings'
 import { mockDestination, mockTripSummary } from '../../mocks/data'
 import { driveSession } from '../../lib/driveSession'
 import { formatArrival, formatDistance } from '../../lib/geo'
@@ -36,10 +37,14 @@ export function ArriveScreen() {
   const arrivedAt = summary ? formatArrival(0, new Date(summary.arrivedAt)) : mockDestination.arrive
   const duration = summary ? `${Math.max(1, Math.round(summary.durationS / 60))}분` : mockTripSummary.duration
   const distance = summary ? formatDistance(summary.distanceM) : mockTripSummary.distance
+  // 서버가 계산하면 채워져요 (저장 중이면 '계산 중')
+  const saving = summary ? (summary.savedWon !== undefined ? `${summary.savedWon.toLocaleString('ko-KR')}원` : '계산 중') : mockTripSummary.saving
   // TODO(데이터): 절감 금액은 주행 기록 계산(서버)이 생기면 바꾸기
   // TODO(기능): 설정의 '도착하면 리포트로 자동 이동'이 꺼져 있으면 타이머를 돌리지 않기
   const goReport = () => navigate('/report')
-  const timer = useCountdown(AUTO_SECONDS, true, goReport)
+  // 설정 '도착하면 리포트로 자동 이동'이 꺼져 있으면 타이머를 멈춰요
+  const autoReport = appSettings.useValue().autoReport
+  const timer = useCountdown(AUTO_SECONDS, autoReport, goReport)
 
   // TODO(기능): 주행 기록 저장 API 호출 후 리포트로 이동
   const handleEnd = () => goReport()
@@ -47,7 +52,7 @@ export function ArriveScreen() {
   const handleContinue = () => navigate('/drive/safe')
 
   return (
-    <main className="screen screen--map">
+    <main className="screen screen--map" data-theme="dark" /* 주행 화면은 테마와 상관없이 항상 다크 */>
       <MapView plain>
         <span className="map-pin" style={{ left: '84%', top: '30%', color: 'var(--blue)' }}>
           <Icon name="pin" size={36} strokeWidth={2.2} />
@@ -66,10 +71,12 @@ export function ArriveScreen() {
         <div className="stat-tiles">
           <div className="stat-tile"><span>주행 시간</span><b>{duration}</b></div>
           <div className="stat-tile"><span>거리</span><b>{distance}</b></div>
-          <div className="stat-tile"><span>절감금액 (추정)</span><b>{mockTripSummary.saving}</b></div>
+          <div className="stat-tile"><span>절감금액 (추정)</span><b>{saving}</b></div>
         </div>
-        <p className="hint" style={{ margin: '16px 0 14px' }}>안전한 곳에 멈춘 뒤 확인하세요. 10초 뒤 리포트로 넘어가요.</p>
-        <Button onClick={handleEnd} trailing={<CountdownRing left={timer.left} total={AUTO_SECONDS} />}>주행 종료</Button>
+        <p className="hint" style={{ margin: '16px 0 14px' }}>
+          안전한 곳에 멈춘 뒤 확인하세요.{autoReport ? ' 10초 뒤 리포트로 넘어가요.' : ''}
+        </p>
+        <Button onClick={handleEnd} trailing={autoReport ? <CountdownRing left={timer.left} total={AUTO_SECONDS} /> : undefined}>주행 종료</Button>
         <Button variant="secondary" onClick={handleContinue} style={{ marginTop: 10 }}>계속 주행하기</Button>
       </BottomSheet>
     </main>

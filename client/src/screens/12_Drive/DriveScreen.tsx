@@ -19,7 +19,12 @@ import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks
 import { bearingDeg, cumulative, distanceM, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { guideShort, guideTitle, guideVoice, guidesOnPath, nextGuides } from '../../lib/guidance'
-import { driveSession, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
+import { driveSession, toDriveVehicle, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
+import { useVehicles } from '../../lib/vehicles'
+import { saveTrip } from '../../lib/trips'
+import { appSettings } from '../../lib/appSettings'
+import { useWakeLock } from '../../hooks/useWakeLock'
+import { useCoachingLog } from '../../hooks/useCoachingLog'
 import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
 import { mockTrip } from '../../mocks/data'
 import './DriveScreen.css'
@@ -47,7 +52,11 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const voice = voiceSettings.useValue()
   const coach = useCoachVoice()
   const dest = session.destination
-  const vehicle = session.vehicle
+  // 이번 주행 차: 경로 추천에서 넣어 준 본인 차량 (없으면 지금 본인 차량)
+  const defaultVehicle = useVehicles().list.find((v) => v.isDefault) ?? null
+  const vehicle = useMemo(() => session.vehicle ?? toDriveVehicle(defaultVehicle), [session.vehicle, defaultVehicle])
+  // 설정 '주행 중 화면 켜두기'
+  useWakeLock(appSettings.useValue().keepScreenOn)
 
   /* ---------- 길찾기 요청 (처음 · 재탐색 때만 바뀌어요) ---------- */
   const optsRef = useRef<RouteOptions>(session.options)
@@ -96,6 +105,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   /* ---------- 코칭 알림 (그 지점에 가까워졌을 때만) ---------- */
   const upcoming = geo && prog ? geo.points.map((p) => ({ point: p, distM: p.alongM - myAlong })) : []
+  const coachingLog = useCoachingLog(upcoming, live.speedKmh)
   const { active, next } = pickAlerts(upcoming, live.speedKmh)
   const [dismissedId, setDismissedId] = useState<string | null>(null)
   const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null
@@ -178,6 +188,10 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const startedAt = useRef(Date.now())
   const traveled = useRef(0)
   const lastPos = useRef<LngLat | null>(null)
+  const maxKmh = useRef(0)
+  useEffect(() => {
+    maxKmh.current = Math.max(maxKmh.current, live.speedKmh)
+  }, [live.speedKmh])
   useEffect(() => {
     if (!live.pos) return
     if (lastPos.current) traveled.current += distanceM(lastPos.current, live.pos)
@@ -189,15 +203,27 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (finished.current) return
     finished.current = true
     if (!arrived) stopSpeaking()
-    // TODO(서버): 주행 기록 저장 API(/api/trips)가 생기면 여기서 보내기
-    updateDriveSession({
-      summary: {
-        destName: dest.name,
-        distanceM: Math.round(traveled.current),
-        durationS: Math.round((Date.now() - startedAt.current) / 1000),
-        arrivedAt: Date.now(),
-        arrived,
-      },
+    const endedAt = Date.now()
+    const summary = {
+      destName: dest.name,
+      distanceM: Math.round(traveled.current),
+      durationS: Math.round((endedAt - startedAt.current) / 1000),
+      arrivedAt: endedAt,
+      arrived,
+    }
+    updateDriveSession({ summary })
+    // 주행 기록 저장 → 서버가 절감 연료·금액을 계산 → 도착 화면 · 나의 정보에 바로 반영
+    saveTrip({
+      startedAt: startedAt.current,
+      endedAt,
+      vehicleId: vehicle?.id,
+      destLabel: dest.name,
+      distanceM: summary.distanceM,
+      durationS: summary.durationS,
+      maxKmh: maxKmh.current,
+      coachingEvents: coachingLog.current,
+    }).then((trip) => {
+      if (trip) updateDriveSession({ summary: { ...summary, savedWon: trip.savedWon, savedL: trip.savedL } })
     })
     navigate(arrived ? '/drive/arrive' : '/report', { replace: true })
   }
@@ -264,7 +290,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : overspeed ? 'camera' : pulse
 
   return (
-    <main className="screen screen--map">
+    <main className="screen screen--map" data-theme="dark" /* 주행 화면은 테마와 상관없이 항상 다크 */>
       <MapView
         emphasis={emphasis}
         emphasisKey={pulseKey}

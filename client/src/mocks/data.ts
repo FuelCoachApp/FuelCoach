@@ -45,13 +45,6 @@ export const MODELS: Record<string, { value: string; label: string; avgKmL: numb
   genesis: [{ value: 'g80', label: 'G80', avgKmL: 10.5, tollClass: '1종(소형차)' }],
 }
 
-/* ---------- 주행할 차량 선택 ---------- */
-// fuel·hipass·carType 은 길찾기(통행료·유류비 계산)에 같이 보내요
-export const mockVehicles = [
-  { id: 'v1', name: '아반떼 CN7', tag: '본인 차량', spec: '하이브리드 · 휘발유 · 통행료 1종', lastUsed: '최근 운전 · 오늘', mine: true, fuel: 'HYBRID' as const, hipass: true, carType: 1 },
-  { id: 'v2', name: '쏘렌토 MQ4', tag: '가족 차', spec: '경유 · 통행료 1종', lastUsed: '최근 운전 · 11월 16일', mine: false, fuel: 'DIESEL' as const, hipass: false, carType: 1 },
-]
-
 /* ---------- 즐겨찾기·장소 ---------- */
 export const mockFavoritePlaces = [
   { id: 'p1', name: '학교', detail: '2.4km · 약 7분', address: '백석대학교 · 2.4km' },
@@ -120,44 +113,6 @@ export const mockTips = [
   { tag: '탄력주행', text: '가속 페달에서 발을 떼고, 차가 가진 속도로 굴러가게 두는 운전이에요.' },
   { tag: '퓨얼컷', text: 'D단에서 발을 떼고 달리면 엔진이 연료 분사를 멈춰요. 이때 연료 사용량은 0이에요.' },
 ]
-
-/* ---------- 나의 정보 ---------- */
-export const mockProfile = {
-  nickname: '연비왕',
-  maskedEmail: 'fuel****@gmail.com',
-  totalKm: '128km',
-  totalSaving: '약 1,020원',
-  totalFuel: '1.2L',
-}
-export const mockMyCar = {
-  type: '승용차',
-  makerModel: '현대 아반떼',
-  fuel: '하이브리드 · 휘발유',
-  tollClass: '1종(소형차)',
-}
-export const mockFuelPrice = { label: '휘발유 1,700원/L' }
-
-/* ---------- 내 차 관리 ---------- */
-export const mockManagedCars = [
-  { id: 'v1', name: '아반떼 CN7', spec: '하이브리드 · 휘발유 · 통행료 1종', km: '128km', saving: '약 1,020원 절약' },
-  { id: 'v2', name: '쏘렌토 MQ4', spec: '경유 · 통행료 1종', km: '42km', saving: '약 310원 절약', tag: '가족 차' },
-]
-
-/* ---------- 공지사항 ---------- */
-export const mockNotices = [
-  {
-    id: 'n3', isNew: true, title: 'v0.2.0 업데이트 안내', date: '2026.12.20 (예시)',
-    lines: [
-      '경로마다 총 이동 비용(기름값 + 통행료)을 보여줘요',
-      '톨게이트 · 급커브 코칭이 추가됐어요',
-      '리포트에서 달력으로 날짜별 절감액을 볼 수 있어요',
-      '내 차를 여러 대 등록할 수 있어요',
-    ],
-  },
-  { id: 'n2', title: 'v0.1.1 코칭 안내 시점 개선', date: '2026.12.05 (예시)', lines: ['코칭 음성이 조금 더 일찍 나오도록 바꿨어요 (예시)'] },
-  { id: 'n1', title: '베타 서비스 오픈 안내', date: '2026.11.30 (예시)', lines: ['FuelCoach 베타 서비스를 시작해요 (예시)'] },
-]
-
 
 /* ---------- 경로 추천 ---------- */
 export const mockRoutePoints = { start: '내 위치', via: '천안시청 (경유)', end: '백석대학교' }

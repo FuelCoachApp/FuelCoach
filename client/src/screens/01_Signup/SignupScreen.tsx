@@ -7,6 +7,8 @@ import { Button, Card, Checkbox, Header, InfoNote, Screen, TextField } from '../
 import { useCountdown } from '../../hooks/useCountdown'
 import { ApiError, checkLoginId, checkNickname, sendEmailCode, signup, verifyEmailCode } from '../../lib/auth'
 import { validate } from '../../lib/validate'
+import { PolicySheet } from '../37_Policy/PolicyScreen'
+import type { PolicyId } from '../../lib/policies'
 import './SignupScreen.css'
 
 const TERMS = [
@@ -117,8 +119,9 @@ export function SignupScreen() {
     }
   }
 
-  // TODO(기능): 약관 상세 화면 또는 웹페이지 열기
-  const handleOpenTerm = (_id: string) => {}
+  // 약관 '보기' → 이 화면 위에 약관 본문 시트 (입력한 값은 그대로)
+  const [termOpen, setTermOpen] = useState<PolicyId | null>(null)
+  const handleOpenTerm = (id: string) => setTermOpen(id as PolicyId)
 
   // 입력값 검사 → 회원가입 API → 내 차 설정
   const handleSubmit = async () => {
@@ -256,6 +259,7 @@ export function SignupScreen() {
           <p className="field__help field__help--error signup__error" role="alert">{errors.terms ?? errors.form}</p>
         )}
       </div>
+      {termOpen && <PolicySheet id={termOpen} onClose={() => setTermOpen(null)} />}
     </Screen>
   )
 }

@@ -10,6 +10,8 @@ const savedRoutesRouter = require('./routes/savedRoutes');
 const coachingPointsRouter = require('./routes/coachingPoints');
 const tripsRouter = require('./routes/trips');
 const reportsRouter = require('./routes/reports');
+const vehiclesRouter = require('./routes/vehicles');
+const fuelPricesRouter = require('./routes/fuelPrices');
 const { requireAuth } = require('./middleware/auth');
 
 function createApp() {
@@ -27,6 +29,8 @@ function createApp() {
   app.use('/api/coaching-points', requireAuth, coachingPointsRouter);
   app.use('/api/trips', requireAuth, tripsRouter);
   app.use('/api/reports', requireAuth, reportsRouter);
+  app.use('/api/vehicles', requireAuth, vehiclesRouter);
+  app.use('/api/fuel-prices', requireAuth, fuelPricesRouter);
 
   // 없는 주소
   app.use((req, res) => {

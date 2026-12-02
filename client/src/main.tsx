@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import './styles/global.css'
 import './components/ui/ui.css'
 import './styles/screens-shared.css'
+import './lib/theme' // 저장된 테마(다크·라이트·사용자 설정) 먼저 적용
 import App from './App'
 
 createRoot(document.getElementById('root')!).render(
