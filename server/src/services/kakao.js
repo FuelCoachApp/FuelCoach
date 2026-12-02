@@ -147,7 +147,8 @@ async function searchPlaces(query, near) {
   if (!res.ok) throw httpError(502, 'KAKAO_ERROR', `카카오 오류 (HTTP ${res.status}) ${body.msg || body.message || ''}`.trim());
 
   return (body.documents || [])
-    .filter((d) => /천안/.test(`${d.address_name} ${d.road_address_name}`))
+    // 주소가 천안이거나, 이름에 '천안'이 들어간 곳 (예: 천안아산역은 주소가 아산시예요)
+    .filter((d) => /천안/.test(`${d.place_name} ${d.address_name} ${d.road_address_name}`))
     .map((d) => ({
       id: d.id,
       name: d.place_name,
