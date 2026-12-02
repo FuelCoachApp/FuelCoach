@@ -17,6 +17,7 @@ export type ActiveRouteSelection = {
 }
 
 const KEY = 'soz.activeRoute'
+const ROUTE_EVENT = 'soz:active-route-change'
 
 export function getActiveRoute(): ActiveRouteSelection | null {
   try {
@@ -38,6 +39,15 @@ export function setActiveRoute(selection: ActiveRouteSelection) {
   } catch {
     /* 저장소 접근 불가 */
   }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ROUTE_EVENT))
+  }
+}
+
+export function subscribeActiveRoute(listener: () => void) {
+  if (typeof window === 'undefined') return () => {}
+  window.addEventListener(ROUTE_EVENT, listener)
+  return () => window.removeEventListener(ROUTE_EVENT, listener)
 }
 
 /** 두 좌표 [경도, 위도] 사이의 직선 거리 (km) */

@@ -176,6 +176,65 @@
 .map-marker--school_zone { border-color: var(--orange); }
 .map-marker--bump,
 .map-marker--curve { border-color: var(--orange); }
+/* 출발·경유·도착 마커 */
+.map-rpoint {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.38);
+}
+.map-rpoint--start {
+  background: var(--mint);
+  color: var(--on-mint);
+}
+.map-rpoint--via {
+  background: var(--bg);
+  color: var(--text);
+  border: 2px solid var(--amber);
+}
+.map-rpoint--end {
+  background: #15212c;
+  color: #fff;
+  border: 2px solid var(--text);
+}
+/* 실시간 주변 주유소 마커 */
+.map-gas {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 14px;
+  border: 1.5px solid var(--bg);
+  background: var(--mint);
+  color: var(--on-mint);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.map-gas:hover {
+  transform: scale(1.05);
+}
+.map-gas--on {
+  background: #fff;
+  color: var(--bg);
+  border-color: var(--mint);
+  transform: scale(1.08);
+  box-shadow: 0 0 0 3px rgba(44, 199, 180, 0.35), 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+.map-gas__icon {
+  font-size: 12px;
+  line-height: 1;
+}
+.map-gas__dist {
+  font-size: 10.5px;
+  opacity: 0.78;
+}
 /* 내 위치 */
 .map-me {
   width: 44px;

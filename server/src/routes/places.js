@@ -8,7 +8,8 @@
 const router = require('express').Router();
 const mongoose = require('mongoose');
 const Place = require('../models/Place');
-const { searchPlaces, reverseGeocode } = require('../services/kakao');
+const FuelPrice = require('../models/FuelPrice');
+const { searchPlaces, reverseGeocode, searchGasStations } = require('../services/kakao');
 const { httpError } = require('../utils/httpError');
 
 const KINDS = ['HOME', 'WORK', 'CUSTOM'];
@@ -57,6 +58,37 @@ router.get('/reverse', async (req, res) => {
   const y = Number(req.query.y);
   if (!validCoords(x, y)) throw httpError(400, 'BAD_REQUEST', '올바른 좌표(x, y)를 보내 주세요.');
   res.json(await reverseGeocode(x, y));
+});
+
+router.get('/gas-stations', async (req, res) => {
+  const x = Number(req.query.x);
+  const y = Number(req.query.y);
+  if (!validCoords(x, y)) throw httpError(400, 'BAD_REQUEST', '올바른 좌표(x, y)를 보내 주세요.');
+  const radius = req.query.radius ? Number(req.query.radius) : 3500;
+  const fuel = ['GASOLINE', 'DIESEL', 'LPG'].includes(String(req.query.fuel || '').toUpperCase())
+    ? String(req.query.fuel).toUpperCase()
+    : 'GASOLINE';
+
+  const stations = await searchGasStations(x, y, radius);
+
+  // DB에 저장된 최근 평균 유가가 있으면 함께 전달해요 (없으면 기본 참고 유가)
+  let avgFuelWon = fuel === 'DIESEL' ? 1540 : fuel === 'LPG' ? 1050 : 1680;
+  let fuelDate = null;
+  if (mongoose.connection.readyState === 1) {
+    const latest = await FuelPrice.findOne({ fuel }).sort({ date: -1 }).lean().catch(() => null);
+    if (latest && Number.isFinite(latest.avgWon)) {
+      avgFuelWon = latest.avgWon;
+      fuelDate = latest.date;
+    }
+  }
+
+  res.json({
+    stations,
+    fuel,
+    avgFuelWon,
+    fuelDate,
+    fetchedAt: new Date().toISOString(),
+  });
 });
 
 router.get('/', async (req, res) => {

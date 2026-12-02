@@ -61,6 +61,26 @@ export type MapMarker = {
   label?: string
 }
 
+export type MapRoutePoint = {
+  x: number
+  y: number
+  kind: 'start' | 'via' | 'end'
+  label?: string
+}
+
+export type MapGasStation = {
+  id: string
+  name: string
+  brand: string
+  isLpg?: boolean
+  address: string
+  phone?: string
+  x: number
+  y: number
+  distance: number
+  placeUrl?: string
+}
+
 type Props = {
   /** 주행 화면 강조 효과: coach = 코칭(초록), guide = 길안내(빨강) */
   /** 화면 가장자리에서 스며드는 강조: coach 초록(코칭), camera 빨강(단속카메라), guide 빨강(회전 직전) */
@@ -79,8 +99,18 @@ type Props = {
   level?: number
   /** 경로선 [[경도, 위도], ...] — 서버 /api/directions 의 path */
   path?: LngLat[]
+  /** 선택되지 않은 대안 경로선 (선택 경로 아래에 흐리게 표시해 비교하기 좋게 해요) */
+  altPaths?: LngLat[][]
+  /** 출발·경유·도착 마커 */
+  routePoints?: MapRoutePoint[]
   /** 경로 위 코칭 지점 — 서버 /api/directions 의 coachingPoints */
   markers?: MapMarker[]
+  /** 실시간 주변 주유소 마커 */
+  gasStations?: MapGasStation[]
+  /** 선택된 주유소 ID */
+  selectedGasStationId?: string | null
+  /** 주유소 마커 클릭 콜백 */
+  onGasStationClick?: (station: MapGasStation) => void
   /** 도로별 구간 — 서버 /api/directions 의 roads (traffic 과 같이 쓰면 정체 색으로 칠해요) */
   roads?: RouteRoad[]
   /** 경로선을 원활(민트)·서행(노랑)·정체(빨강) 색으로 */
@@ -143,7 +173,8 @@ function trafficColor(state?: number) {
 type MapState = 'loading' | 'ready' | 'fallback'
 
 export function MapView({
-  emphasis = 'none', emphasisKey = 0, dimmed, parks, plain, center, level = 4, path, markers, roads, traffic, fitPadding = ROUTE_PADDING,
+  emphasis = 'none', emphasisKey = 0, dimmed, parks, plain, center, level = 4, path, altPaths, routePoints, markers, gasStations,
+  selectedGasStationId, onGasStationClick, roads, traffic, fitPadding = ROUTE_PADDING,
   myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, onCenterChange,
   fitRoute = true, follow, vehicle, onUserDrag, driveView, children,
 }: Props) {
@@ -201,6 +232,8 @@ export function MapView({
   onLocationChangeRef.current = onLocationChange
   const onLocateStateChangeRef = useRef(onLocateStateChange)
   onLocateStateChangeRef.current = onLocateStateChange
+  const onGasStationClickRef = useRef(onGasStationClick)
+  onGasStationClickRef.current = onGasStationClick
   const locateBottomOffsetRef = useRef(locateBottomOffset)
   locateBottomOffsetRef.current = locateBottomOffset
   const hasPathRef = useRef(Boolean(path && path.length > 1))
@@ -328,16 +361,31 @@ export function MapView({
     return () => ro.disconnect()
   }, [state])
 
-  // 3) 경로선과 코칭 지점 그리기
+  // 3) 경로선(대안 경로 + 선택 경로) · 출발/경유/도착 · 코칭 지점 그리기
   useEffect(() => {
     const map = mapRef.current
     if (state !== 'ready' || !map) return
     const { kakao } = window
     const drawn: any[] = []
 
+    // 선택되지 않은 대안 경로를 아래쪽에 흐리게 그려 경로 전환 차이를 바로 보여 줘요
+    for (const alt of altPaths ?? []) {
+      if (!alt || alt.length < 2) continue
+      const altPts = alt.map(([x, y]) => new kakao.maps.LatLng(y, x))
+      const altLine = new kakao.maps.Polyline({
+        path: altPts,
+        strokeWeight: 6,
+        strokeColor: '#8CA3B8',
+        strokeOpacity: 0.42,
+        zIndex: 1,
+      })
+      altLine.setMap(map)
+      drawn.push(altLine)
+    }
+
     if (path && path.length > 1) {
       const points = path.map(([x, y]) => new kakao.maps.LatLng(y, x))
-      const casing = new kakao.maps.Polyline({ path: points, strokeWeight: 11, strokeColor: '#15212C', strokeOpacity: 0.9 })
+      const casing = new kakao.maps.Polyline({ path: points, strokeWeight: 11, strokeColor: '#15212C', strokeOpacity: 0.9, zIndex: 2 })
       casing.setMap(map)
       drawn.push(casing)
 
@@ -347,11 +395,26 @@ export function MapView({
           : [{ pts: points, color: MINT }]
       for (const piece of pieces) {
         if (piece.pts.length < 2) continue
-        const line = new kakao.maps.Polyline({ path: piece.pts, strokeWeight: 7, strokeColor: piece.color, strokeOpacity: 1 })
+        const line = new kakao.maps.Polyline({ path: piece.pts, strokeWeight: 7, strokeColor: piece.color, strokeOpacity: 1, zIndex: 3 })
         line.setMap(map)
         drawn.push(line)
       }
 
+    }
+
+    for (const rp of routePoints ?? []) {
+      const el = document.createElement('div')
+      el.className = `map-rpoint map-rpoint--${rp.kind}`
+      el.textContent = rp.label ?? (rp.kind === 'start' ? '출발' : rp.kind === 'via' ? '경유' : '도착')
+      const overlay = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(rp.y, rp.x),
+        content: el,
+        xAnchor: 0.5,
+        yAnchor: 1.15,
+        zIndex: 5,
+      })
+      overlay.setMap(map)
+      drawn.push(overlay)
     }
 
     for (const m of markers ?? []) {
@@ -363,14 +426,14 @@ export function MapView({
         content: el,
         xAnchor: 0.5,
         yAnchor: 0.5,
-        zIndex: 3,
+        zIndex: 4,
       })
       overlay.setMap(map)
       drawn.push(overlay)
     }
 
     return () => drawn.forEach((o) => o.setMap(null))
-  }, [state, path, markers, roads, traffic])
+  }, [state, path, altPaths, routePoints, markers, roads, traffic])
 
   // 3-1) 경로 전체가 보이게 화면 맞추기 (경로가 바뀌었거나, 따라가기에서 전체 보기로 돌아올 때)
   useEffect(() => {
@@ -434,6 +497,40 @@ export function MapView({
     }
   }, [state, fx, fy, fLevel])
 
+  // 3-4) 주변 주유소 마커 그리기 (실시간 토글·선택 반영)
+  useEffect(() => {
+    const map = mapRef.current
+    if (state !== 'ready' || !map || !gasStations?.length) return
+    const { kakao } = window
+    const overlays: any[] = []
+
+    for (const station of gasStations) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      const isSelected = station.id === selectedGasStationId
+      btn.className = `map-gas ${isSelected ? 'map-gas--on' : ''}`
+      btn.setAttribute('aria-label', `${station.name} 주유소 정보 보기`)
+      const shortBrand = station.brand.replace(/에너지|칼텍스|오일뱅크|주유소/g, '') || '주유'
+      const distText = station.distance < 1000 ? `${station.distance}m` : `${(station.distance / 1000).toFixed(1)}km`
+      btn.innerHTML = `<span class="map-gas__icon">⛽</span><span class="map-gas__text">${shortBrand}</span><span class="map-gas__dist">${distText}</span>`
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation()
+        onGasStationClickRef.current?.(station)
+      })
+      const overlay = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(station.y, station.x),
+        content: btn,
+        xAnchor: 0.5,
+        yAnchor: 1.05,
+        zIndex: isSelected ? 8 : 6,
+        clickable: true,
+      })
+      overlay.setMap(map)
+      overlays.push(overlay)
+    }
+
+    return () => overlays.forEach((o) => o.setMap(null))
+  }, [state, gasStations, selectedGasStationId])
 
   // 4) 실시간 내 위치 추적 (watchPosition)
   const shouldWatch = !plain && (Boolean(myLocation) || locateTrigger > 0)

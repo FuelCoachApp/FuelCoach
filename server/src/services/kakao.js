@@ -191,3 +191,68 @@ async function reverseGeocode(x, y) {
 }
 
 module.exports.reverseGeocode = reverseGeocode;
+
+/* ---------- 주변 주유소 검색 (카카오 로컬 카테고리 검색 OL7, DB에 저장하지 않아요) ---------- */
+const CATEGORY_URL = 'https://dapi.kakao.com/v2/local/search/category.json';
+
+function parseStationBrand(name, categoryName) {
+  const src = `${name || ''} ${categoryName || ''}`;
+  if (/SK|에스케이/i.test(src)) return 'SK에너지';
+  if (/GS|지에스/i.test(src)) return 'GS칼텍스';
+  if (/S-?OIL|에쓰-?오일|에스오일/i.test(src)) return 'S-OIL';
+  if (/현대|오일뱅크|HD현대/i.test(src)) return '현대오일뱅크';
+  if (/알뜰|EX-?OIL|농협|NH/i.test(src)) return '알뜰주유소';
+  if (/E1/i.test(src)) return 'E1';
+  return '주유소';
+}
+
+async function searchGasStations(x, y, radius = 3000) {
+  const clampedRadius = Math.max(500, Math.min(10000, Math.round(Number(radius) || 3000)));
+  const params = new URLSearchParams({
+    category_group_code: 'OL7',
+    x: String(x),
+    y: String(y),
+    radius: String(clampedRadius),
+    sort: 'distance',
+    size: '15',
+  });
+
+  let res;
+  try {
+    res = await fetch(`${CATEGORY_URL}?${params}`, {
+      headers: { Authorization: `KakaoAK ${config.kakaoKey}` },
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch (err) {
+    if (err.name === 'TimeoutError') throw httpError(504, 'KAKAO_TIMEOUT', '주유소 검색 응답이 5초 넘게 없어요.');
+    throw httpError(502, 'KAKAO_UNREACHABLE', '카카오 서버에 연결하지 못했어요.');
+  }
+
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 401) throw httpError(502, 'KAKAO_AUTH', '카카오 REST API 키가 틀렸어요. server/.env를 확인해 주세요.');
+  if (res.status === 403) throw httpError(502, 'KAKAO_FORBIDDEN', '카카오 콘솔에서 카카오맵(로컬) API 사용 설정을 켜 주세요.');
+  if (res.status === 429) throw httpError(503, 'KAKAO_QUOTA', '카카오 호출 한도를 넘었어요.');
+  if (!res.ok) {
+    throw httpError(502, 'KAKAO_ERROR', `카카오 오류 (HTTP ${res.status}) ${body.msg || body.message || ''}`.trim());
+  }
+
+  const docs = body.documents || [];
+  // 전기차 충전소만 단독인 곳은 제외하고 주유소·LPG 충전소 위주로 추려요
+  const filtered = docs.filter((d) => !/전기차충전소|전기충전/.test(`${d.place_name} ${d.category_name}`));
+  const list = filtered.length ? filtered : docs;
+
+  return list.slice(0, 10).map((d) => ({
+    id: d.id,
+    name: d.place_name,
+    brand: parseStationBrand(d.place_name, d.category_name),
+    isLpg: /LPG|가스충전|충전소/.test(`${d.place_name} ${d.category_name}`),
+    address: d.road_address_name || d.address_name || '',
+    phone: d.phone || '',
+    x: Number(d.x),
+    y: Number(d.y),
+    distance: d.distance ? Number(d.distance) : 0, // m
+    placeUrl: d.place_url || '',
+  }));
+}
+
+module.exports.searchGasStations = searchGasStations;
