@@ -118,7 +118,8 @@ export function SafeDriveScreen() {
         emphasis={pulse ? 'coach' : 'none'}
         markers={nearby.points}
         fitRoute={false}
-        follow={camera !== 'free' && live.pos ? { center: live.pos, level: camera === 'intro' ? 5 : 3 } : null}
+        follow={camera !== 'free' && live.pos ? { center: live.pos, level: camera === 'intro' ? 5 : 2 } : null}
+        driveView={camera === 'intro' ? null : { anchorY: 0.64, bearing: camera === 'follow' ? (live.heading ?? 0) : null }}
         vehicle={live.pos ? { pos: live.pos, heading: live.heading, tone: 'mint' } : null}
         onUserDrag={() => setCamera('free')}
       >

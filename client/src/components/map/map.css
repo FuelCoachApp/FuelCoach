@@ -194,3 +194,25 @@
 .map-car--mint::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 40'%3E%3Cpath d='M17 0 34 40 17 31 0 40Z' fill='%232cc7b4'/%3E%3C/svg%3E");
 }
+
+/* 주행 보기 (티맵처럼): 큰 지도 판을 돌려서 진행 방향을 위로 */
+.map--drive .map__kakao {
+  transition: transform 0.6s linear;
+  will-change: transform;
+}
+/* 지도와 같이 돌아간 표시물(단속 등 글자)은 다시 똑바로 세워요 */
+.map--drive .map-marker {
+  rotate: var(--map-bearing, 0deg);
+  transition: rotate 0.6s linear;
+}
+/* 진행 방향 위 고정일 때: 지도 안의 화살표 대신 화면에 고정된 화살표 */
+.map--heading-up .map__kakao .map-car {
+  visibility: hidden;
+}
+.map-car--fixed {
+  position: absolute;
+  left: 50%;
+  z-index: 1;
+  translate: -50% -50%;
+  transform: none;
+}

@@ -3,7 +3,7 @@
 //
 // 좌표는 서버와 똑같이 [경도, 위도] 순서로 받아요. (카카오 LatLng은 위도가 먼저라 안에서 바꿔 줘요)
 import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { loadKakaoMap } from '../../lib/kakaoMap'
 import { Icon } from '../ui/Icon'
 import './map.css'
@@ -105,6 +105,14 @@ type Props = {
   vehicle?: { pos: LngLat; heading: number | null; tone?: 'lavender' | 'mint' } | null
   /** 사람이 지도를 손으로 끌기 시작하면 (따라가기를 잠깐 멈출 때) */
   onUserDrag?: () => void
+  /**
+   * 주행 화면 보기 (티맵·카카오내비처럼)
+   *  - anchorY: 내 차가 놓일 화면 높이 비율 (0.7 = 화면 아래쪽). 지도 가운데가 이 지점에 와요.
+   *  - bearing: 진행 방향(도). 주면 지도를 돌려서 진행 방향이 항상 위로 오고, 내 차 화살표는 화면에 고정돼요.
+   *             null 이면 북쪽이 위 (지도를 손으로 끌어 둘러볼 때)
+   * 카카오 지도 JS는 회전 기능이 없어서, 화면보다 큰 지도 판을 CSS로 돌리는 방식이에요.
+   */
+  driveView?: { anchorY: number; bearing: number | null } | null
   /** 지도 위에 얹을 것. 버튼 같은 건 그대로 보이고,
    *  그림 지도 전용 표시물(.map-route .map-arrow .map-dot .map-pin .route__stage)은 실제 지도에서 숨겨요 (map.css) */
   children?: ReactNode
@@ -133,9 +141,29 @@ type MapState = 'loading' | 'ready' | 'fallback'
 export function MapView({
   emphasis = 'none', dimmed, parks, plain, center, level = 4, path, markers, roads, traffic, fitPadding = ROUTE_PADDING,
   myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, onCenterChange,
-  fitRoute = true, follow, vehicle, onUserDrag, children,
+  fitRoute = true, follow, vehicle, onUserDrag, driveView, children,
 }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [rootSize, setRootSize] = useState<[number, number]>([0, 0])
+  useEffect(() => {
+    const el = rootRef.current
+    if (!el) return
+    const update = () => setRootSize([el.clientWidth, el.clientHeight])
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  // 회전 각도는 359° → 1° 처럼 넘어갈 때 한 바퀴 돌지 않게 이어서 계산해요
+  const bearingRef = useRef(0)
+  if (driveView) {
+    const target = driveView.bearing ?? 0
+    const diff = ((((target - bearingRef.current) % 360) + 540) % 360) - 180
+    bearingRef.current += diff
+  }
+  const bearing = bearingRef.current
+  const headingUp = !!driveView && driveView.bearing !== null
   const mapRef = useRef<any>(null)
   const meOverlayRef = useRef<any>(null)
   const myPosRef = useRef<LngLat | null>(getLastKnownLocation())
@@ -491,10 +519,31 @@ export function MapView({
 
   const real = state !== 'fallback'
 
+  // 주행 보기: 돌려도 모서리가 비지 않게 화면보다 큰 정사각형 판을 내 차 위치(anchor) 중심으로 깔아요
+  let driveBoxStyle: CSSProperties | undefined
+  if (driveView && rootSize[0] > 0) {
+    const [w, h] = rootSize
+    const ay = driveView.anchorY
+    const r = Math.ceil(Math.hypot(w / 2, Math.max(ay, 1 - ay) * h))
+    driveBoxStyle = {
+      inset: 'auto',
+      left: w / 2 - r,
+      top: ay * h - r,
+      width: r * 2,
+      height: r * 2,
+      transform: `rotate(${-bearing}deg)`,
+    }
+  }
+
   return (
-    <div className={`map ${real ? 'map--real' : ''}`} aria-label="지도">
+    <div
+      ref={rootRef}
+      className={`map ${real ? 'map--real' : ''} ${driveView ? 'map--drive' : ''} ${headingUp ? 'map--heading-up' : ''}`}
+      style={driveView ? ({ '--map-bearing': `${bearing}deg` } as CSSProperties) : undefined}
+      aria-label="지도"
+    >
       {real ? (
-        <div ref={boxRef} className="map__kakao" />
+        <div ref={boxRef} className="map__kakao" style={driveBoxStyle} />
       ) : (
         <>
           <svg className="map__svg" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden>
@@ -520,6 +569,10 @@ export function MapView({
             </div>
           )}
         </>
+      )}
+      {real && headingUp && driveView && vehicle && (
+        // 진행 방향이 위로 고정된 화면: 내 차 화살표는 화면에 고정
+        <span className={`map-car map-car--fixed map-car--${vehicle.tone ?? 'lavender'}`} style={{ top: `${driveView.anchorY * 100}%` }} aria-label="내 차 위치" />
       )}
       {children}
       {locateToast && (

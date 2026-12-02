@@ -16,7 +16,7 @@ import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSh
 import { MapView } from '../../components/map/MapView'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, useLivePosition } from '../../hooks/useLivePosition'
-import { cumulative, distanceM, formatArrival, formatDistance, projectOnPath, type LngLat } from '../../lib/geo'
+import { bearingDeg, cumulative, distanceM, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingLimit, type CoachPoint } from '../../lib/coaching'
 import { guideShort, guideTitle, guideVoice, guidesOnPath, nextGuides } from '../../lib/guidance'
 import { driveSession, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
@@ -34,7 +34,8 @@ export type DriveScreenProps = {
 }
 
 const OVERVIEW_MS = 2500 // 경로 전체 보기 → 주행 화면 전환까지
-const FOLLOW_LEVEL = 3 // 주행 화면 확대 수준 (작을수록 가까이)
+const FOLLOW_LEVEL = 2 // 주행 화면 확대 수준 (작을수록 가까이)
+const CAR_ANCHOR_Y = 0.7 // 주행 화면에서 내 차가 놓일 높이 (화면 아래쪽 70%)
 const ARRIVE_M = 30 // 이 거리 안이면 도착
 const OFF_ROUTE_M = 50 // 경로선에서 이만큼 벗어나면 재탐색 후보
 
@@ -81,6 +82,11 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   }, [route])
 
   const prog = geo && route && live.pos ? projectOnPath(route.path, geo.cum, live.pos) : null
+  // 지도를 돌릴 방향: 경로 위에 있으면 경로 방향(GPS 흔들림 없이 부드럽게), 아니면 GPS 진행 방향
+  const mapBearing =
+    prog && route && geo && prog.offsetM < 30 && geo.total - prog.alongM > 5
+      ? bearingDeg(prog.point, pointAlong(route.path, geo.cum, Math.min(geo.total, prog.alongM + 25)).point)
+      : live.heading
   const myAlong = prog?.alongM ?? 0
   const remainingM = geo ? Math.max(0, geo.total - myAlong) : 0
   const remainingS = route && geo && geo.total > 0 ? route.duration * (remainingM / geo.total) : 0
@@ -251,6 +257,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         follow={camera === 'follow' && live.pos ? { center: live.pos, level: FOLLOW_LEVEL } : null}
         vehicle={live.pos ? { pos: live.pos, heading: live.heading } : null}
         onUserDrag={() => setCamera('free')}
+        driveView={camera === 'overview' ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (mapBearing ?? 0) : null }}
       >
         {/* 그림 지도(카카오 키 없을 때)용 내 차 화살표 */}
         <span className="map-arrow" style={{ left: '50%', bottom: 132 }}>
