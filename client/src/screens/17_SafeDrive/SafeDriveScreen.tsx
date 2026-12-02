@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, Icon, IconTile } from '../../components/ui'
 import { BumpChip, CoachingCard, LocateButton, MutedBar, NavArrow, SpeedSign, useCoachVoice } from '../../components/drive/DriveParts'
-import { MapView } from '../../components/map/MapView'
+import { MapView, type Emphasis } from '../../components/map/MapView'
 import { useRoute } from '../../hooks/useRoute'
 import { liveStatusText, useLivePosition } from '../../hooks/useLivePosition'
 import { useNearbyCoaching } from '../../hooks/useNearbyCoaching'
@@ -50,7 +50,7 @@ export function SafeDriveScreen() {
   const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null
 
   /* ---------- 강조 · 음성 (주행 화면과 같아요) ---------- */
-  const [pulse, setPulse] = useState(false)
+  const [pulse, setPulse] = useState<Emphasis>('none')
   const alertId = coachAlert?.id ?? null
   useEffect(() => {
     if (!coachAlert) return
@@ -58,10 +58,14 @@ export function SafeDriveScreen() {
       if (voice.coachOn) ding(voice.coachVol)
       return
     }
-    setPulse(true)
-    const t = setTimeout(() => setPulse(false), 2600)
+    // 단속카메라는 빨강, 나머지 코칭은 초록
+    setPulse(active?.point.type === 'CAMERA' ? 'camera' : 'coach')
+    const t = setTimeout(() => setPulse('none'), 2600)
     if (voice.coachOn) speak(coachAlert.voice, voice.coachVol, true)
-    return () => clearTimeout(t)
+    return () => {
+      clearTimeout(t)
+      setPulse('none')
+    }
     // 알림이 새로 뜰 때만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertId])
@@ -115,7 +119,7 @@ export function SafeDriveScreen() {
   return (
     <main className="screen screen--map">
       <MapView
-        emphasis={pulse ? 'coach' : 'none'}
+        emphasis={pulse}
         markers={nearby.points}
         fitRoute={false}
         follow={camera !== 'free' && live.pos ? { center: live.pos, level: camera === 'intro' ? 5 : 2 } : null}

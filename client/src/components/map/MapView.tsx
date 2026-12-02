@@ -12,6 +12,7 @@ import './map.css'
 
 export type LngLat = [number, number]
 export type LocateState = 'idle' | 'locating' | 'tracking' | 'error'
+export type Emphasis = 'none' | 'coach' | 'camera' | 'guide'
 
 const LAST_LOC_KEY = 'soz.lastLocation'
 
@@ -62,7 +63,8 @@ export type MapMarker = {
 
 type Props = {
   /** 주행 화면 강조 효과: coach = 코칭(초록), guide = 길안내(빨강) */
-  emphasis?: 'none' | 'coach' | 'guide'
+  /** 화면 가장자리에서 스며드는 강조: coach 초록(코칭), camera 빨강(단속카메라), guide 빨강(회전 직전) */
+  emphasis?: Emphasis
   /** 시트가 위에 올라와 있을 때 지도를 어둡게 */
   dimmed?: boolean
   /** 공원(초록 사각형) 표시 — 그림 지도에서만 */
@@ -145,6 +147,22 @@ export function MapView({
 }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  // 강조는 꺼질 때도 가장자리로 스르륵 빠지게, 잠깐 남겨 두고 사라지는 애니메이션을 줘요
+  const [shownEmphasis, setShownEmphasis] = useState<Emphasis>(emphasis)
+  const [emphasisLeaving, setEmphasisLeaving] = useState(false)
+  useEffect(() => {
+    if (emphasis !== 'none') {
+      setShownEmphasis(emphasis)
+      setEmphasisLeaving(false)
+      return
+    }
+    setEmphasisLeaving(true)
+    const t = setTimeout(() => {
+      setShownEmphasis('none')
+      setEmphasisLeaving(false)
+    }, 700)
+    return () => clearTimeout(t)
+  }, [emphasis])
   const [rootSize, setRootSize] = useState<[number, number]>([0, 0])
   useEffect(() => {
     const el = rootRef.current
@@ -585,7 +603,12 @@ export function MapView({
           <Icon name="pin" size={40} strokeWidth={2.2} className="map-pin__icon" />
         </span>
       )}
-      {emphasis !== 'none' && <div className={`map__emphasis map__emphasis--${emphasis}`} />}
+      {shownEmphasis !== 'none' && (
+        <div
+          key={shownEmphasis}
+          className={`map__emphasis map__emphasis--${shownEmphasis} ${emphasisLeaving ? 'map__emphasis--out' : ''}`}
+        />
+      )}
       {dimmed && <div className="map__dim" />}
     </div>
   )

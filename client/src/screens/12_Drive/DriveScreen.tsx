@@ -13,7 +13,7 @@ import {
   BumpChip, CoachingCard, DriveBottomBar, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
-import { MapView } from '../../components/map/MapView'
+import { MapView, type Emphasis } from '../../components/map/MapView'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, useLivePosition } from '../../hooks/useLivePosition'
 import { bearingDeg, cumulative, distanceM, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
@@ -28,7 +28,7 @@ export type DriveSheet = 'menu' | 'routes' | null
 
 export type DriveScreenProps = {
   /** 디자인 확인용으로 지도 강조를 계속 켜 둘 때 (13·14번 프레임) */
-  emphasis?: 'none' | 'coach' | 'guide'
+  emphasis?: Emphasis
   /** 처음부터 열어 둘 시트 (15·16번 프레임) */
   initialSheet?: DriveSheet
 }
@@ -111,9 +111,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   }, [camera, hasRoute])
 
   /* ---------- 지도 강조 (알림이 뜰 때 천천히 두 번 깜빡) ---------- */
-  const [pulse, setPulse] = useState<'none' | 'coach' | 'guide'>('none')
+  const [pulse, setPulse] = useState<Emphasis>('none')
   const pulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const firePulse = (kind: 'coach' | 'guide') => {
+  const firePulse = (kind: Exclude<Emphasis, 'none'>) => {
     setPulse(kind)
     if (pulseTimer.current) clearTimeout(pulseTimer.current)
     pulseTimer.current = setTimeout(() => setPulse('none'), 2600)
@@ -130,7 +130,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       if (voice.coachOn) ding(voice.coachVol)
       return
     }
-    firePulse('coach')
+    // 단속카메라는 빨강, 나머지 코칭은 초록
+    firePulse(active?.point.type === 'CAMERA' ? 'camera' : 'coach')
     if (voice.coachOn) speak(coachAlert.voice, voice.coachVol, true)
     // 알림이 새로 뜰 때만
     // eslint-disable-next-line react-hooks/exhaustive-deps

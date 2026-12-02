@@ -9,28 +9,49 @@
   width: 100%;
   height: 100%;
 }
-/* 주행 강조: 깜빡임 대신 천천히 두 번 밝아진 뒤 유지 */
+/* 주행 강조: 화면 가장자리에서 안쪽으로 스르륵 퍼졌다가, 한 번 숨 쉬듯 옅어진 뒤 유지
+   밝기는 가장자리도 지도가 비쳐 보일 정도로만 (디자인 '코칭 알림' 화면 기준) */
 .map__emphasis {
+  --emph-rgb: 46, 190, 125;
   position: absolute;
   inset: 0;
   pointer-events: none;
-  animation: emphasis-pulse 2.4s ease-in-out forwards;
+  background-color: rgba(var(--emph-rgb), 0.04);
+  box-shadow: inset 0 0 140px 24px rgba(var(--emph-rgb), 0.24);
+  animation:
+    emphasis-in 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) both,
+    emphasis-breathe 1.6s ease-in-out 0.9s 1;
 }
 .map__emphasis--coach {
-  background: rgba(34, 140, 90, 0.55);
+  --emph-rgb: 46, 190, 125;
 }
+.map__emphasis--camera,
 .map__emphasis--guide {
-  background: rgba(150, 34, 52, 0.55);
+  --emph-rgb: 230, 72, 84;
 }
-@keyframes emphasis-pulse {
-  0% { opacity: 0; }
-  25% { opacity: 1; }
-  50% { opacity: 0.55; }
-  75% { opacity: 1; }
-  100% { opacity: 1; }
+.map__emphasis--out {
+  animation: emphasis-out 0.7s ease-in forwards;
+}
+@keyframes emphasis-in {
+  from {
+    opacity: 0;
+    background-color: rgba(var(--emph-rgb), 0);
+    box-shadow: inset 0 0 0 0 rgba(var(--emph-rgb), 0);
+  }
+}
+@keyframes emphasis-breathe {
+  50% { opacity: 0.6; }
+}
+@keyframes emphasis-out {
+  to {
+    opacity: 0;
+    background-color: rgba(var(--emph-rgb), 0);
+    box-shadow: inset 0 0 0 0 rgba(var(--emph-rgb), 0);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .map__emphasis { animation: none; }
+  .map__emphasis,
+  .map__emphasis--out { animation: none; }
 }
 .map__dim {
   position: absolute;
