@@ -1,0 +1,96 @@
+// 코칭 알림 규칙: 어떤 지점을, 몇 m 앞에서, 어떤 문장으로 알려 줄지
+// 주행 화면(경로 위 지점)과 안심주행 화면(주변 지점)이 같이 써요.
+import { formatDistance } from './geo'
+
+export type CoachType = 'CAMERA' | 'BUMP' | 'DROWSY_REST' | 'CURVE' | 'SIGNAL' | 'SCHOOL_ZONE' | string
+
+export type CoachPoint = {
+  id: string
+  type: CoachType
+  x: number
+  y: number
+  attrs?: { limitKmh?: number; enforcement?: string } & Record<string, unknown>
+}
+
+type Rule = {
+  /** 알림 시작 거리(m). 빠를수록 더 일찍 알려요 (speedFactor) */
+  alertM: number
+  speedFactor?: number
+  /** 카드 큰 글씨 옆 */
+  target: string
+  /** 카드 둘째 줄 (민트 굵은 글씨) */
+  message: string
+  /** '다음 코칭' 배지에 쓰는 짧은 이름 */
+  short: string
+  /** 과속방지턱은 큰 카드 대신 작은 알림 + 효과음 */
+  style: 'card' | 'chip'
+}
+
+const RULES: Record<string, Rule> = {
+  CAMERA: { alertM: 300, speedFactor: 5, target: '앞 단속카메라', message: '지금 가속 페달에서 발을 떼세요', short: '단속카메라', style: 'card' },
+  SCHOOL_ZONE: { alertM: 300, speedFactor: 5, target: '앞 어린이보호구역', message: '미리 발을 떼고 시속 30km로 줄여 주세요', short: '어린이보호구역', style: 'card' },
+  CURVE: { alertM: 200, speedFactor: 4, target: '앞 급커브', message: '미리 발을 떼고 속도를 줄여 주세요', short: '급커브', style: 'card' },
+  SIGNAL: { alertM: 150, speedFactor: 3, target: '앞 신호등', message: '지금 발을 떼세요', short: '신호등', style: 'card' },
+  DROWSY_REST: { alertM: 1000, target: '앞 졸음쉼터', message: '피곤하면 쉬었다 가세요', short: '졸음쉼터', style: 'card' },
+  BUMP: { alertM: 100, target: '앞 과속방지턱', message: '', short: '과속방지턱', style: 'chip' },
+}
+const FALLBACK: Rule = { alertM: 200, target: '앞 코칭 지점', message: '미리 발을 떼세요', short: '코칭 지점', style: 'card' }
+
+export function ruleOf(type: CoachType) {
+  return RULES[type] ?? FALLBACK
+}
+
+/** 지금 속도에서 몇 m 앞부터 알릴지 (60km/h → 300m, 80km/h → 400m) */
+export function alertDistance(type: CoachType, speedKmh: number) {
+  const r = ruleOf(type)
+  return Math.max(r.alertM, r.speedFactor ? Math.round((speedKmh * r.speedFactor) / 10) * 10 : 0)
+}
+
+/** 카드에 보여 줄 글자 */
+export function alertText(point: CoachPoint, distM: number) {
+  const r = ruleOf(point.type)
+  let target = r.target
+  if (point.type === 'CAMERA' && point.attrs?.enforcement?.includes('신호')) target = '앞 신호 단속카메라'
+  if (point.type === 'CAMERA' && point.attrs?.limitKmh) target += ` · ${point.attrs.limitKmh}km`
+  const distance = formatDistance(distM)
+  return {
+    distance,
+    target,
+    message: r.message,
+    style: r.style,
+    /** 소리로 읽을 문장 */
+    voice: r.style === 'chip' ? '' : `${spokenDistance(distance)} ${target.replace(/ · (\d+)km/, ', 제한속도 $1')}. ${r.message}`,
+  }
+}
+
+/** '300m' → '300미터', '1.2km' → '1.2킬로미터' */
+export function spokenDistance(text: string) {
+  return text.endsWith('km') ? text.replace('km', '킬로미터') : text.replace('m', '미터')
+}
+
+export function nextHint(point: CoachPoint, distM: number) {
+  return `다음 코칭 · ${ruleOf(point.type).short} ${formatDistance(distM)}`
+}
+
+export type Upcoming = { point: CoachPoint; distM: number }
+
+/**
+ * 앞에 있는 지점들(가까운 순, distM = 남은 거리)에서
+ *   active: 지금 알릴 지점 (알림 거리 안에 들어왔고, 아직 지나치지 않음)
+ *   next  : 그다음 지점
+ */
+export function pickAlerts(upcoming: Upcoming[], speedKmh: number) {
+  const ahead = upcoming.filter((u) => u.distM > -15).sort((a, b) => a.distM - b.distM)
+  const activeIdx = ahead.findIndex((u) => u.distM <= alertDistance(u.point.type, speedKmh))
+  const active = activeIdx >= 0 ? ahead[activeIdx] : null
+  const next = active ? ahead.slice(activeIdx + 1).find((u) => u.distM > 0) ?? null : ahead.find((u) => u.distM > 0) ?? null
+  return { active, next }
+}
+
+/** 앞에 있는 단속카메라 중 1km 안에 있는 것의 제한속도 */
+export function upcomingLimit(upcoming: Upcoming[]) {
+  const cam = upcoming
+    .filter((u) => u.distM > -15 && u.distM < 1000 && u.point.attrs?.limitKmh)
+    .sort((a, b) => a.distM - b.distM)[0]
+  return cam?.point.attrs?.limitKmh ?? null
+}

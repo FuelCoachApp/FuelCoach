@@ -1,27 +1,128 @@
 // [프레임] 안심주행  |  주소: /drive/safe — 목적지 없이 코칭만 받으며 달리는 모드
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+//   (컴퓨터에서 확인: /drive/safe?sim=1 → 모의 주행)
+//
+// 주행 화면과 같은 방식으로 움직여요
+//   - 시작하면 넓게 보여 준 뒤 내 차를 따라가는 화면으로 자동 전환
+//   - 내 위치·속도를 실시간으로 반영
+//   - 진행 방향 앞쪽 코칭 지점에 가까워지면 주행 화면과 똑같은 코칭 카드가 떠요
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, Icon, IconTile } from '../../components/ui'
-import { LocateButton, NavArrow, SpeedSign } from '../../components/drive/DriveParts'
-import { MapView, type LocateState } from '../../components/map/MapView'
-import { mockNextCoaching, mockSpeed } from '../../mocks/data'
+import { BumpChip, CoachingCard, LocateButton, MutedBar, NavArrow, SpeedSign, useCoachVoice } from '../../components/drive/DriveParts'
+import { MapView } from '../../components/map/MapView'
+import { useRoute } from '../../hooks/useRoute'
+import { liveStatusText, useLivePosition } from '../../hooks/useLivePosition'
+import { useNearbyCoaching } from '../../hooks/useNearbyCoaching'
+import { angleDiff, bearingDeg, distanceM } from '../../lib/geo'
+import { alertText, nextHint, pickAlerts, upcomingLimit } from '../../lib/coaching'
+import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
+import { mockTrip } from '../../mocks/data'
+import '../12_Drive/DriveScreen.css'
 import './SafeDriveScreen.css'
+
+const INTRO_MS = 1500 // 넓게 보기 → 따라가기
+const AHEAD_DEG = 35 // 진행 방향에서 이 각도 안에 있어야 '앞'으로 봐요
 
 export function SafeDriveScreen() {
   const navigate = useNavigate()
-  const [locateTrigger, setLocateTrigger] = useState(0)
-  const [locateState, setLocateState] = useState<LocateState>('idle')
+  const [params] = useSearchParams()
+  const sim = params.get('sim') === '1'
+  const voice = voiceSettings.useValue()
+  const coach = useCoachVoice()
 
+  // 모의 주행은 목업 경로를 따라 달려요 (실제 주행은 GPS)
+  const { route: simRoute } = useRoute(sim ? mockTrip.origin : undefined, sim ? mockTrip.destination : undefined)
+  const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: simRoute?.path })
+  const nearby = useNearbyCoaching(live.pos)
+
+  /* ---------- 진행 방향 앞쪽 코칭 지점 ---------- */
+  const upcoming = useMemo(() => {
+    if (!live.pos || live.heading === null) return []
+    const here = live.pos
+    const heading = live.heading
+    return nearby.points
+      .map((p) => ({ point: p, distM: distanceM(here, [p.x, p.y]), dir: bearingDeg(here, [p.x, p.y]) }))
+      .filter((u) => angleDiff(u.dir, heading) <= AHEAD_DEG || u.distM < 25)
+      .map(({ point, distM }) => ({ point, distM }))
+  }, [live.pos, live.heading, nearby.points])
+  const { active, next } = pickAlerts(upcoming, live.speedKmh)
+  const [dismissedId, setDismissedId] = useState<string | null>(null)
+  const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null
+
+  /* ---------- 강조 · 음성 (주행 화면과 같아요) ---------- */
+  const [pulse, setPulse] = useState(false)
+  const alertId = coachAlert?.id ?? null
+  useEffect(() => {
+    if (!coachAlert) return
+    if (coachAlert.style === 'chip') {
+      if (voice.coachOn) ding(voice.coachVol)
+      return
+    }
+    setPulse(true)
+    const t = setTimeout(() => setPulse(false), 2600)
+    if (voice.coachOn) speak(coachAlert.voice, voice.coachVol, true)
+    return () => clearTimeout(t)
+    // 알림이 새로 뜰 때만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alertId])
+
+  /* ---------- 지도 화면: 넓게 → 따라가기 ---------- */
+  const [camera, setCamera] = useState<'intro' | 'follow' | 'free'>('intro')
+  const hasPos = !!live.pos
+  useEffect(() => {
+    if (camera !== 'intro' || !hasPos) return
+    const t = setTimeout(() => setCamera('follow'), INTRO_MS)
+    return () => clearTimeout(t)
+  }, [camera, hasPos])
+
+  /* ---------- 버튼 ---------- */
+  const [toast, setToast] = useState<string | null>(null)
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const handleLocate = async () => {
+    setCamera('follow')
+    const here = await live.refresh()
+    setToast(here ? '현재 위치를 새로 받았어요' : '위치를 받지 못했어요')
+    if (toastTimer.current) clearTimeout(toastTimer.current)
+    toastTimer.current = setTimeout(() => setToast(null), 2000)
+  }
   // TODO(기능): 목적지 검색 → 경로 안내로 전환 (주행 기록은 이어서)
   const handleSetDestination = () => navigate('/search')
-  // TODO(기능): 주행 종료 확인 → 기록 저장 → 리포트
-  const handleEnd = () => navigate('/report')
-  // 지도를 실시간 내 위치로 이동·추적
-  const handleLocate = () => setLocateTrigger((n) => n + 1)
+  // TODO(서버): 주행 기록 저장 → 리포트
+  const handleEnd = () => {
+    stopSpeaking()
+    navigate('/report')
+  }
+
+  /* ---------- 화면 배치 ---------- */
+  const top = (px: number) => `calc(env(safe-area-inset-top) + ${px}px)`
+  const slotTop = 80
+  const cardShown = coachAlert?.style === 'card'
+  const chipShown = coachAlert?.style === 'chip'
+  const mutedShown = !coach.on && !coachAlert
+  const speedTop = slotTop + (cardShown ? 112 : chipShown || mutedShown ? 58 : 0)
+
+  const liveText = liveStatusText(live.status)
+  const status = liveText
+    ? { text: liveText, warn: live.status !== 'locating' && live.status !== 'waiting-path', simLink: !sim && import.meta.env.DEV && live.status !== 'locating' }
+    : toast
+      ? { text: toast }
+      : nearby.error
+        ? { text: `코칭 지점을 못 불러왔어요 · ${nearby.error}`, warn: true }
+        : sim
+          ? { text: '모의 주행 중 · 실제 위치가 아니에요' }
+          : null
 
   return (
     <main className="screen screen--map">
-      <MapView myLocation locateTrigger={locateTrigger} onLocateStateChange={setLocateState}>
+      <MapView
+        emphasis={pulse ? 'coach' : 'none'}
+        markers={nearby.points}
+        fitRoute={false}
+        follow={camera !== 'free' && live.pos ? { center: live.pos, level: camera === 'intro' ? 5 : 3 } : null}
+        vehicle={live.pos ? { pos: live.pos, heading: live.heading, tone: 'mint' } : null}
+        onUserDrag={() => setCamera('free')}
+      >
+        {/* 그림 지도(카카오 키 없을 때)용 화살표 */}
         <span className="map-arrow" style={{ left: '50%', bottom: 140 }}>
           <NavArrow tone="mint" />
         </span>
@@ -31,20 +132,48 @@ export function SafeDriveScreen() {
         <div className="safe-card">
           <IconTile name="shield" size={40} bg="var(--green-card)" />
           <b>안심주행 중</b>
-        </div>
-        <div className="safe-card safe-card--row">
-          <span>다음 코칭</span>
-          <b>
-            {mockNextCoaching.label} <em>{mockNextCoaching.distance}</em>
-          </b>
+          {!coachAlert && next && <span className="safe-next">{nextHint(next.point, next.distM)}</span>}
         </div>
       </div>
 
-      <div style={{ position: 'absolute', left: 0, top: 'calc(env(safe-area-inset-top) + 154px)' }}>
-        <SpeedSign limit={mockSpeed.limit} current={mockSpeed.current} large />
-      </div>
+      {cardShown && coachAlert && (
+        <CoachingCard
+          distance={coachAlert.distance}
+          target={coachAlert.target}
+          message={coachAlert.message}
+          nextHint={next ? nextHint(next.point, next.distM) : null}
+          onSwipeUp={() => {
+            coach.mute()
+            setDismissedId(coachAlert.id)
+          }}
+          style={{ top: top(slotTop) }}
+        />
+      )}
+      {chipShown && coachAlert && (
+        <div className="bump-chip--live" style={{ top: top(slotTop) }}>
+          <BumpChip>띵 · {coachAlert.distance} {coachAlert.target}</BumpChip>
+        </div>
+      )}
+      {mutedShown && (
+        <div className="drive-muted" style={{ top: top(slotTop) }}>
+          <MutedBar onPullDown={coach.unmute} />
+        </div>
+      )}
 
-      <LocateButton onClick={handleLocate} state={locateState} style={{ right: 14, bottom: 'calc(104px + env(safe-area-inset-bottom))' }} />
+      {live.pos && (
+        <div style={{ position: 'absolute', left: 0, top: top(speedTop) }}>
+          <SpeedSign limit={upcomingLimit(upcoming)} current={live.speedKmh} large />
+        </div>
+      )}
+
+      <LocateButton onClick={handleLocate} style={{ right: 14, bottom: 'calc(104px + env(safe-area-inset-bottom))' }} />
+
+      {status && (
+        <div className={`drive-status ${status.warn ? 'drive-status--warn' : ''}`} style={{ bottom: 'calc(170px + env(safe-area-inset-bottom))' }} role="status">
+          {status.text}
+          {'simLink' in status && status.simLink && <Link to="/drive/safe?sim=1" replace>모의 주행으로 보기</Link>}
+        </div>
+      )}
 
       <footer className="safe-bar">
         <Button variant="outline" leading={<Icon name="search" size={18} strokeWidth={2.4} />} onClick={handleSetDestination} style={{ flex: 1 }}>

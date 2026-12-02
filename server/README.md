@@ -44,6 +44,7 @@ src/
 | `GET /api/auth/me` | 내 정보 `{ id, loginId, nickname, email }` (토큰 필요) |
 | `DELETE /api/auth/me` | 회원 탈퇴 `{ password }` (토큰 필요) → 계정 + 내 차량·즐겨찾기·경로·주행 기록 삭제 |
 | `GET /api/directions` | 길찾기 + 경로 위 코칭 지점 (토큰 필요) |
+| `GET /api/coaching-points/near?x=&y=&radius=` | 내 주변 코칭 지점 (안심주행용, 토큰 필요). `radius` 100~5000m (기본 2000) → `{ radius, points: [{ id, type, x, y, attrs }] }` |
 
 토큰이 필요한 주소는 요청 헤더에 `Authorization: Bearer 토큰` 을 붙여요. 없거나 만료되면 401이 와요.
 
@@ -86,6 +87,7 @@ node scripts/users.js reset beomjun01       # 비밀번호 다시 정하기
 | avoid |  | `toll,schoolzone` | `ferries`, `toll`, `motorway`, `schoolzone`, `uturn` |
 | fuel |  | `GASOLINE` | `GASOLINE`, `DIESEL`, `LPG`, `HYBRID` |
 | hipass |  | `true` | 하이패스 여부 |
+| carType |  | `1` | 차종 1~7 (카카오 `car_type`, 통행료 계산용. 임시 차량에서 고른 차종) |
 | alternatives |  | `true` | 대안 경로도 받기 |
 
 응답: `routes[]` 안에 `distance`(m), `duration`(초), `toll`(원), `path`(지도에 그릴 [경도, 위도] 배열), `roads`(도로별 교통 상황), `guides`(회전 안내), `coachingPoints`(경로 위 코칭 지점, 출발지에서 가까운 순서)

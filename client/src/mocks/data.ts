@@ -46,9 +46,10 @@ export const MODELS: Record<string, { value: string; label: string; avgKmL: numb
 }
 
 /* ---------- 주행할 차량 선택 ---------- */
+// fuel·hipass·carType 은 길찾기(통행료·유류비 계산)에 같이 보내요
 export const mockVehicles = [
-  { id: 'v1', name: '아반떼 CN7', tag: '본인 차량', spec: '하이브리드 · 휘발유 · 통행료 1종', lastUsed: '최근 운전 · 오늘', mine: true },
-  { id: 'v2', name: '쏘렌토 MQ4', tag: '가족 차', spec: '경유 · 통행료 1종', lastUsed: '최근 운전 · 11월 16일', mine: false },
+  { id: 'v1', name: '아반떼 CN7', tag: '본인 차량', spec: '하이브리드 · 휘발유 · 통행료 1종', lastUsed: '최근 운전 · 오늘', mine: true, fuel: 'HYBRID' as const, hipass: true, carType: 1 },
+  { id: 'v2', name: '쏘렌토 MQ4', tag: '가족 차', spec: '경유 · 통행료 1종', lastUsed: '최근 운전 · 11월 16일', mine: false, fuel: 'DIESEL' as const, hipass: false, carType: 1 },
 ]
 
 /* ---------- 즐겨찾기·장소 ---------- */

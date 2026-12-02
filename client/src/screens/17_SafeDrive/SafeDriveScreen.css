@@ -19,20 +19,6 @@
   background: rgba(30, 45, 58, 0.96);
   font-size: 17px;
 }
-.safe-card--row {
-  height: 48px;
-  justify-content: space-between;
-  font-size: 13px;
-  color: var(--text-2);
-}
-.safe-card--row b {
-  font-size: 16px;
-  color: var(--text);
-}
-.safe-card--row em {
-  font-style: normal;
-  color: var(--mint);
-}
 .safe-bar {
   position: absolute;
   left: 0;
@@ -43,4 +29,18 @@
   gap: 22px;
   padding: 18px 14px calc(26px + env(safe-area-inset-bottom));
   background: var(--surface);
+}
+/* '안심주행 중' 카드 오른쪽: 다음 코칭 (주행 화면 코칭 카드의 배지와 같은 모양) */
+.safe-next {
+  margin-left: auto;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--mint);
+  color: var(--on-mint);
+  font-size: 10.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
 }

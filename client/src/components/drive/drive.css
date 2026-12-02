@@ -10,7 +10,11 @@
   background: rgba(30, 45, 58, 0.96);
   border: 2px solid var(--lavender);
 }
-.nav-card--right {
+.nav-card--right,
+.nav-card--left,
+.nav-card--straight,
+.nav-card--uturn,
+.nav-card--arrive {
   border-color: #3e7d5a;
 }
 .nav-card__main {
@@ -28,7 +32,11 @@
   color: #fff;
   background: var(--lavender);
 }
-.nav-card--right .nav-card__tile {
+.nav-card--right .nav-card__tile,
+.nav-card--left .nav-card__tile,
+.nav-card--straight .nav-card__tile,
+.nav-card--uturn .nav-card__tile,
+.nav-card--arrive .nav-card__tile {
   background: #3e7d5a;
 }
 .nav-card__ic {
@@ -46,7 +54,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.nav-card--right .nav-card__title {
+.nav-card--right .nav-card__title,
+.nav-card--left .nav-card__title,
+.nav-card--straight .nav-card__title,
+.nav-card--uturn .nav-card__title,
+.nav-card--arrive .nav-card__title {
   font-size: 14px;
   font-weight: 500;
   color: var(--text-2);
@@ -94,7 +106,11 @@
 .lane--on {
   background: var(--lavender);
 }
-.nav-card--right .lane--on {
+.nav-card--right .lane--on,
+.nav-card--left .lane--on,
+.nav-card--straight .lane--on,
+.nav-card--uturn .lane--on,
+.nav-card--arrive .lane--on {
   background: #3e7d5a;
 }
 
@@ -360,4 +376,81 @@
 @keyframes locate-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.45; transform: scale(0.88); }
+}
+
+/* 실시간 주행: 안내 카드 위쪽에 자리를 비켜 줄 때 */
+.nav-card__lanes:empty {
+  display: none;
+}
+.nav-card__arrive {
+  font-size: 13px;
+  font-weight: 800;
+}
+.drive-bar__btn--busy svg {
+  animation: drive-spin 0.8s linear infinite;
+}
+@keyframes drive-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* 코칭 카드가 나타날 때 */
+.coach-card,
+.bump-chip--live {
+  animation: coach-in 0.35s ease-out;
+}
+@keyframes coach-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.bump-chip--live {
+  position: absolute;
+  left: 10px;
+  top: calc(env(safe-area-inset-top) + 132px);
+  z-index: 11;
+}
+/* 화면 위 상태 안내 (위치 찾는 중, 재탐색 중 등) */
+.drive-status {
+  position: absolute;
+  left: 50%;
+  bottom: calc(150px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 30;
+  max-width: calc(100% - 40px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(21, 33, 44, 0.94);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drive-status--warn {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+.drive-status a {
+  color: var(--mint);
+  margin-left: 6px;
+}
+/* 경로 전체 보기 → 주행 화면으로 넘어가기 전 안내 */
+.drive-overview-chip {
+  position: absolute;
+  left: 50%;
+  top: calc(env(safe-area-inset-top) + 140px);
+  transform: translateX(-50%);
+  z-index: 12;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--mint);
+  color: var(--on-mint);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
 }

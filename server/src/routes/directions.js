@@ -1,6 +1,7 @@
 // 길찾기: GET /api/directions?origin=경도,위도&destination=경도,위도
 // 선택: waypoints=경도,위도|경도,위도  priority=RECOMMEND|TIME|DISTANCE
 //       avoid=toll,schoolzone  fuel=GASOLINE  hipass=true  alternatives=true
+//       carType=1~7 (카카오 차종: 1 승용·소형, 2 중형 승합, 7 경차)
 const router = require('express').Router();
 const { getDirections } = require('../services/kakao');
 const { findCoachingPoints } = require('../services/coaching');
@@ -37,6 +38,12 @@ router.get('/', async (req, res) => {
   const avoid = q.avoid ? String(q.avoid).split(',').map((s) => s.trim()).filter(Boolean) : [];
   for (const a of avoid) pick(a, AVOIDS, null, 'avoid');
 
+  let carType = 1;
+  if (q.carType !== undefined && q.carType !== '') {
+    carType = Number(q.carType);
+    if (!Number.isInteger(carType) || carType < 1 || carType > 7) throw badRequest('carType은 1~7 사이 숫자예요.');
+  }
+
   const routes = await getDirections({
     origin: parsePoint(q.origin, 'origin'),
     destination: parsePoint(q.destination, 'destination'),
@@ -45,6 +52,7 @@ router.get('/', async (req, res) => {
     avoid,
     carFuel: pick(q.fuel, FUELS, 'GASOLINE', 'fuel'),
     carHipass: q.hipass === 'true',
+    carType,
     alternatives: q.alternatives === 'true',
   });
 

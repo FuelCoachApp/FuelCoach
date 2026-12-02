@@ -67,12 +67,14 @@
 | 즐겨찾기·최근 목적지 줄 | `handleOpenPlace` | 고른 장소를 목적지로 넘기기 → `/route` |
 | + 즐겨찾기 추가 | (바로 이동) | `/favorites` |
 
+> ✅ 즐겨찾기(장소·경로)는 `lib/favorites.ts` 가 서버(`/api/places`, `/api/saved-routes`)와 동기화하고, 저장하면 홈 · 즐겨찾기 관리에 바로 반영돼요.
+
 ### 즐겨찾기 관리 `FavoritesScreen.tsx`
 | 버튼 | 함수 | 할 일 |
 |---|---|---|
 | 편집 | `handleToggleEdit` | 순서 바꾸기(드래그), 삭제 버튼 보이기 |
 | ✏ 연필 | `handleEditRoute` | 경로 이름·경유지 수정 |
-| 경로 카드 | `handleOpenRoute` | 저장된 경로로 바로 안내 |
+| 경로 카드 | `handleOpenRoute` | ✅ 저장된 경로로 경로 추천 화면 열기 |
 | 장소 줄 | `handleOpenPlace` | 장소를 목적지로 안내 |
 | 등록하기 › | (바로 이동) | `/places/new` |
 
@@ -90,8 +92,8 @@
 ### 차량 선택 시트 `VehicleSelectScreen.tsx`
 | 버튼 | 함수 | 할 일 |
 |---|---|---|
-| 임시 차량으로 운전 | `handleTempVehicle` | 임시 차량 입력 시트 (기록 따로 저장) |
-| 이 차로 안내 시작 | `handleStart` | 고른 차량 id를 주행 세션에 저장 → `/drive` |
+| 임시 차량으로 운전 | `handleTempVehicle` | ✅ 동작함 — 차종·연료·하이패스 입력 시트 → '임시' 카드로 선택. 남은 일: **(서버)** 임시 차량 주행 기록은 따로 저장 |
+| 이 차로 안내 시작 | `handleStart` | ✅ 동작함 — 고른 차량을 주행 세션(`lib/driveSession.ts`)에 저장 → `/drive` |
 
 ### 출발 시간 추천 시트 `DepartureTimeScreen.tsx`
 | 버튼 | 함수 | 할 일 |
@@ -100,32 +102,45 @@
 
 > ⚠ 디자인의 '확인 필요' 그대로: 카카오 출발 시간 예측 API를 쓸 수 있을 때만 사용.
 
-### 주행 `DriveScreen.tsx` (+ 코칭 강조 `DriveCoachEmphasisScreen.tsx`, 길안내 강조 `DriveGuideEmphasisScreen.tsx`)
-| 버튼 | 함수 | 할 일 |
-|---|---|---|
-| ↻ 새로고침 | `handleReroute` | 현재 위치 기준으로 경로 다시 검색 |
-| ☰ 메뉴 | `handleMenu` | **(확인 필요)** 지금은 '다른 경로' 프레임(`/drive/routes`). '소리 설정'을 여는 버튼 위치는 아직 없음 |
-| (자동) | `emphasis` | 코칭 알림이 오면 `coach`, 회전 직전이면 `guide` 로 바꿔 지도 강조 |
-| 내 위치 | `handleLocate` | 지도를 내 위치·진행 방향으로 |
-| 코칭 카드 위로 밀기 | `voice.mute` | (동작함) 음소거 바로 바뀜 → 실제 TTS 끄기 연결 |
-| 당겨서 켜기 | `voice.unmute` | (동작함) → 실제 TTS 켜기 연결 |
-| (자동) | `handleArrive` | 목적지 30m 이내면 호출 → `/drive/arrive` |
-| 이 경로로 변경 | `handleChange` (`DriveRoutesSheetScreen.tsx`) | 고른 경로로 재탐색 |
-| 소리 설정 시트 | `DriveSoundSheetScreen.tsx` | **(데이터)** 설정 화면과 같은 값을 쓰도록 전역 상태로 옮기기 |
+### 주행 `DriveScreen.tsx` (+ 코칭 강조 · 길안내 강조 · 다른 경로 시트 · 세부설정 시트 프레임은 모두 이 화면을 다시 써요)
 
-> ☰ 메뉴 버튼은 '주행 (기본)' 프레임에는 없고 강조 프레임 2개에만 있어서, 시트로 들어가는 입구로 쓰려고 **모든 주행 상태에 넣었어요.**
+✅ 실제로 움직여요. 컴퓨터에서는 **`/drive?sim=1`** (모의 주행: 경로를 따라 40km/h로 달림)로 확인하세요.
+
+| 동작 | 어디 | 내용 |
+|---|---|---|
+| 화면 전환 | `camera` | 시작하면 경로 전체 2.5초 → 내 차를 따라가는 확대 화면으로 자동 전환. 지도를 끌면 멈추고, ◎ 내 위치 누르면 다시 따라가기 |
+| 현재 위치 | `hooks/useLivePosition.ts` | GPS `watchPosition` (모의 주행이면 경로를 따라 이동). 속도·진행 방향 계산 |
+| 코칭 알림 | `lib/coaching.ts` `pickAlerts` | 경로 위 코칭 지점에 **가까워져야** 떠요 (속도에 따라 150~300m 전). 지나가면 사라짐 |
+| 길안내 카드 | `lib/guidance.ts` | 카카오 길찾기 `guides` 로 다음 회전 · 남은 거리. 300m · 60m 전에 음성 |
+| ↻ 새로고침 | `handleRefresh` | 현재 위치 다시 받기 → 경로를 벗어났으면 재탐색 |
+| ☰ 세부설정 | `DriveMenuSheet` | 코칭 음성 · 길안내 음성 (켜기/볼륨), 경로 변경, 주행 종료(두 번 눌러 확인) |
+| 경로 변경 | `RouteChangeSheet` | 현재 위치에서 무료 도로 · 시간 우선 경로를 새로 찾아 비교 |
+| 경로 이탈 | (자동) | 50m 넘게 벗어난 상태가 이어지면 재탐색 (실제 GPS일 때만) |
+| 도착 | `finish(true)` | 목적지 30m 이내 → `/drive/arrive` (주행 시간·거리를 도착 화면에 넘김) |
+
+남은 일
+- **(지도)** 카카오 지도 JS는 지도 회전을 지원하지 않아요 → 지도는 북쪽 위 고정, 차 화살표가 진행 방향으로 돌아요
+- **(데이터)** 차로(lane) 정보가 길찾기 응답에 없어서 차로 표시는 숨겼어요
+- **(데이터)** 지금 DB에는 단속카메라만 들어 있어요. 어린이보호구역 · 급커브 · 신호 · 과속방지턱 데이터가 들어오면 `lib/coaching.ts` 의 규칙대로 바로 떠요
+- **(서버)** 주행 종료 시 주행 기록 저장 API
 
 ### 안심주행 `SafeDriveScreen.tsx`
+
+✅ 주행 화면과 같은 방식으로 움직여요. 컴퓨터에서는 **`/drive/safe?sim=1`**.
+
 | 버튼 | 함수 | 할 일 |
 |---|---|---|
+| (자동) 화면 전환 | `camera` | 넓게 1.5초 → 내 차 따라가기. 지도를 끌면 멈춤 |
+| (자동) 코칭 알림 | `hooks/useNearbyCoaching.ts` | 서버 `GET /api/coaching-points/near` 로 주변 2km 지점을 받아, **진행 방향 앞쪽**에 가까워지면 주행 화면과 **같은 코칭 카드** 표시 |
+| 내 위치 | `handleLocate` | ✅ 위치 새로 받기 + 따라가기 |
 | 목적지 설정 | `handleSetDestination` | 목적지 검색 → 경로 안내로 전환 |
-| 주행 종료 | `handleEnd` | 종료 확인 → 기록 저장 → 리포트 |
-| 내 위치 | `handleLocate` | 지도를 내 위치로 |
+| 주행 종료 | `handleEnd` | 기록 저장 → 리포트 |
 
 ### 도착 `ArriveScreen.tsx`
 | 버튼 | 함수 | 할 일 |
 |---|---|---|
 | 주행 종료 (원형 타이머) | `handleEnd` | 기록 저장 API → 리포트. 10초 카운트다운은 이미 동작 |
+| (표시) 주행 시간 · 거리 | `driveSession.summary` | ✅ 방금 끝난 주행 값. 절감 금액은 아직 목업 |
 | 계속 주행하기 | `handleContinue` | 안심주행으로 이어가기 |
 | (자동 이동) | `useCountdown` | 설정의 '자동 이동'이 꺼져 있으면 타이머 끄기 |
 
@@ -188,13 +203,13 @@
 | ★ 저장 | (바로 이동) | `/route/favorite` |
 | 출발 시간 비교 | (바로 이동) | `/drive/departure` |
 | 경로 카드 3개 | `setSelected` | (선택 동작함) |
-| 안내 시작 | `handleStart` | 고른 경로를 주행 세션에 넘기기 → `/drive/vehicle` |
+| 안내 시작 | `handleStart` | ✅ 동작함 — 목적지 · 경유지 · 경로 옵션을 주행 세션(`lib/driveSession.ts`)에 넣고 `/drive/vehicle` |
 | 지도 선 색 | — | **(지도)** 길찾기 결과의 구간별 정체 정보로 칠하기 |
 
 ### 이 경로 즐겨찾기 `29_RouteFavoriteSheet/RouteFavoriteSheetScreen.tsx`
 | 버튼 | 함수 | 할 일 |
 |---|---|---|
-| 저장 | `handleSave` | 이름 · 경유지 · 옵션을 경로 즐겨찾기로 저장 → 즐겨찾기 관리 · 홈에 표시 |
+| 저장 | `handleSave` | ✅ 동작함 — 이름 · 경유지 · 옵션을 경로 즐겨찾기로 저장 (서버 동기화) → 홈 · 즐겨찾기 관리에 바로 표시 |
 
 ### 주행 리포트 `30_Report/ReportScreen.tsx`
 | 버튼 | 함수 | 할 일 |

@@ -8,6 +8,7 @@ import { mockGasPrices, mockRouteOptions, mockRoutePoints, mockTrip } from '../.
 import { useRoute } from '../../hooks/useRoute'
 import { optionToRouteParams, type FavoriteRouteOption, type RouteWaypoint } from '../../lib/favorites'
 import { getActiveRoute, setActiveRoute } from '../../lib/routeSelection'
+import { updateDriveSession } from '../../lib/driveSession'
 import './RouteRecommendScreen.css'
 
 const ROUTE_DRAG_THRESHOLD = 6
@@ -196,8 +197,16 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
   }
   // TODO(기능): 주변 주유소 가격을 오피넷 API로 불러오기
   const handleToggleGas = () => setShowGas((v) => !v)
-  // TODO(기능): 고른 경로 정보를 주행 세션에 넘기기
-  const handleStart = () => navigate('/drive/vehicle')
+  // 고른 목적지 · 경유지 · 경로 옵션을 이번 주행 정보에 넣고 → 차량 선택
+  const handleStart = () => {
+    setActiveRoute({ dest, waypoints, option: selected })
+    updateDriveSession({
+      destination: { name: dest.name, area: dest.address ?? '', lngLat: [dest.x, dest.y] },
+      options: { priority: routeParams.priority, avoid: routeParams.avoid, waypoints: waypointCoords },
+      summary: null,
+    })
+    navigate('/drive/vehicle')
+  }
 
   return (
     <main ref={screenRef} className="screen screen--map route">

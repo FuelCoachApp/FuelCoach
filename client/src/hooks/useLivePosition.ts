@@ -1,0 +1,154 @@
+// 실시간 내 위치
+//   mode 'gps' : 휴대폰 GPS (navigator.geolocation.watchPosition) — 실제 주행
+//   mode 'sim' : 모의 주행 — 경로선을 따라 일정 속도로 움직여요. 컴퓨터에서 알림·화면 전환을 확인할 때 써요.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { bearingDeg, cumulative, distanceM, pointAlong, projectOnPath, type LngLat } from '../lib/geo'
+
+export type LiveStatus = 'locating' | 'ok' | 'denied' | 'unavailable' | 'error' | 'waiting-path' | 'finished'
+
+export type LivePosition = {
+  pos: LngLat | null
+  /** 진행 방향(도). 멈춰 있어 모르면 null */
+  heading: number | null
+  speedKmh: number
+  accuracyM: number | null
+  status: LiveStatus
+  /** 위치를 새로 받아요 (GPS 새로고침). 모의 주행이면 지금 위치를 그대로 돌려줘요 */
+  refresh: () => Promise<LngLat | null>
+}
+
+type Options = {
+  mode: 'gps' | 'sim'
+  /** 모의 주행이 따라갈 경로 */
+  simPath?: LngLat[]
+  /** 모의 주행 속도 (기본 40km/h) */
+  simSpeedKmh?: number
+  enabled?: boolean
+}
+
+const SIM_TICK_MS = 500
+
+export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = true }: Options): LivePosition {
+  const [pos, setPos] = useState<LngLat | null>(null)
+  const [heading, setHeading] = useState<number | null>(null)
+  const [speedKmh, setSpeedKmh] = useState(0)
+  const [accuracyM, setAccuracyM] = useState<number | null>(null)
+  const [status, setStatus] = useState<LiveStatus>(mode === 'sim' ? 'waiting-path' : 'locating')
+
+  const last = useRef<{ pos: LngLat; t: number } | null>(null)
+  const posRef = useRef<LngLat | null>(null)
+  posRef.current = pos
+
+  /** GPS 한 번 받은 값을 반영 */
+  const apply = useCallback((p: GeolocationPosition) => {
+    const here: LngLat = [p.coords.longitude, p.coords.latitude]
+    const now = p.timestamp || Date.now()
+    const prev = last.current
+    let kmh = p.coords.speed != null && p.coords.speed >= 0 ? p.coords.speed * 3.6 : NaN
+    let dir = p.coords.heading != null && !Number.isNaN(p.coords.heading) ? p.coords.heading : NaN
+    if (prev) {
+      const moved = distanceM(prev.pos, here)
+      const dt = (now - prev.t) / 1000
+      if (Number.isNaN(kmh) && dt > 0) kmh = (moved / dt) * 3.6
+      // 5m 넘게 움직였을 때만 방향을 새로 계산해요 (멈춰 있을 때 화살표가 흔들리지 않게)
+      if (Number.isNaN(dir) && moved > 5) dir = bearingDeg(prev.pos, here)
+    }
+    if (!prev || distanceM(prev.pos, here) > 5) last.current = { pos: here, t: now }
+    setPos(here)
+    setAccuracyM(p.coords.accuracy ?? null)
+    setSpeedKmh(Number.isNaN(kmh) ? 0 : Math.round(kmh))
+    if (!Number.isNaN(dir)) setHeading(dir)
+    setStatus('ok')
+  }, [])
+
+  const onError = useCallback((e: GeolocationPositionError) => {
+    setStatus(e.code === e.PERMISSION_DENIED ? 'denied' : e.code === e.POSITION_UNAVAILABLE ? 'unavailable' : 'error')
+  }, [])
+
+  /* ---------- GPS ---------- */
+  useEffect(() => {
+    if (!enabled || mode !== 'gps') return
+    if (!navigator.geolocation) {
+      setStatus('unavailable')
+      return
+    }
+    setStatus((s) => (s === 'ok' ? s : 'locating'))
+    const id = navigator.geolocation.watchPosition(apply, onError, {
+      enableHighAccuracy: true,
+      maximumAge: 1000,
+      timeout: 15000,
+    })
+    return () => navigator.geolocation.clearWatch(id)
+  }, [enabled, mode, apply, onError])
+
+  /* ---------- 모의 주행 ---------- */
+  const simAlong = useRef(0)
+  const simElapsed = useRef(0)
+  useEffect(() => {
+    if (!enabled || mode !== 'sim') return
+    if (!simPath || simPath.length < 2) {
+      setStatus('waiting-path')
+      return
+    }
+    const cum = cumulative(simPath)
+    const total = cum[cum.length - 1]
+    // 경로가 바뀌면(경로 변경·재탐색) 지금 위치에서 이어서 달려요
+    if (posRef.current) simAlong.current = projectOnPath(simPath, cum, posRef.current)?.alongM ?? 0
+    const step = () => {
+      simElapsed.current += SIM_TICK_MS / 1000
+      // 출발할 때 천천히 속도를 올려요
+      const kmh = Math.min(simSpeedKmh, 8 + simElapsed.current * 6)
+      simAlong.current = Math.min(total, simAlong.current + (kmh / 3.6) * (SIM_TICK_MS / 1000))
+      const { point, heading: dir } = pointAlong(simPath, cum, simAlong.current)
+      setPos(point)
+      setHeading(dir)
+      const done = simAlong.current >= total
+      setSpeedKmh(done ? 0 : Math.round(kmh))
+      setAccuracyM(5)
+      setStatus(done ? 'finished' : 'ok')
+      return done
+    }
+    step()
+    const id = setInterval(() => {
+      if (step()) clearInterval(id)
+    }, SIM_TICK_MS)
+    return () => clearInterval(id)
+  }, [enabled, mode, simPath, simSpeedKmh])
+
+  const refresh = useCallback((): Promise<LngLat | null> => {
+    if (mode === 'sim' || !navigator.geolocation) return Promise.resolve(posRef.current)
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          apply(p)
+          resolve([p.coords.longitude, p.coords.latitude])
+        },
+        (e) => {
+          onError(e)
+          resolve(posRef.current)
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 },
+      )
+    })
+  }, [mode, apply, onError])
+
+  return { pos, heading, speedKmh, accuracyM, status, refresh }
+}
+
+/** 위치 상태를 사람이 읽는 문장으로 */
+export function liveStatusText(status: LiveStatus) {
+  switch (status) {
+    case 'locating':
+      return '현재 위치를 찾는 중이에요…'
+    case 'denied':
+      return '위치 권한이 꺼져 있어요. 주소창 왼쪽 아이콘에서 위치를 허용해 주세요.'
+    case 'unavailable':
+      return '이 기기에서 위치를 받을 수 없어요.'
+    case 'error':
+      return '위치를 받지 못했어요. 잠시 뒤 새로고침을 눌러 주세요.'
+    case 'waiting-path':
+      return '모의 주행 경로를 불러오는 중이에요…'
+    default:
+      return ''
+  }
+}

@@ -172,3 +172,25 @@
   pointer-events: none;
   z-index: 2;
 }
+
+/* 내 차 화살표 (주행·안심주행) — 진행 방향(--heading)으로 돌아가요 */
+.map-car {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  transform: rotate(var(--heading, 0deg));
+  transition: transform 0.4s ease;
+  pointer-events: none;
+}
+.map-car::before {
+  content: '';
+  width: 34px;
+  height: 40px;
+  background: no-repeat center / contain
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 46'%3E%3Cpath d='M20 2 37 43 20 34 3 43Z' fill='%23fff' stroke='%23a5b4fc' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+}
+.map-car--mint::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 40'%3E%3Cpath d='M17 0 34 40 17 31 0 40Z' fill='%232cc7b4'/%3E%3C/svg%3E");
+}

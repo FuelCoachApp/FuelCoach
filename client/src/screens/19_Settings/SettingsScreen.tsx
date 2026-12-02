@@ -4,14 +4,12 @@ import { useNavigate } from 'react-router-dom'
 import { Card, Header, ListRow, Screen, Segmented, Slider, Toggle } from '../../components/ui'
 import './SettingsScreen.css'
 import { logout } from '../../lib/auth'
+import { updateVoice, voiceSettings } from '../../lib/voice'
 
 type Theme = 'system' | 'dark' | 'light'
 
 // TODO(데이터): 설정값을 기기(localStorage)나 서버에 저장하고, 앱 시작 시 불러오기
 const initialSettings = {
-  voice: true,
-  guideVolume: 70,
-  coachVolume: 85,
   keepScreenOn: true,
   autoReport: true,
   theme: 'dark' as Theme,
@@ -32,6 +30,8 @@ function SettingRow({ title, sub, checked, onChange }: { title: string; sub?: st
 export function SettingsScreen() {
   const navigate = useNavigate()
   const [s, setS] = useState(initialSettings)
+  // 음성 설정은 주행 화면 세부설정(☰)과 같은 값이에요 — 여기서 바꾸면 주행 화면에도 바로 반영돼요
+  const v = voiceSettings.useValue()
   const set = <K extends keyof typeof s>(k: K) => (v: (typeof s)[K]) => setS((p) => ({ ...p, [k]: v }))
 
   // TODO(기능): 약관·정책 웹페이지 열기
@@ -51,12 +51,12 @@ export function SettingsScreen() {
 
       <p className="section-label" style={{ margin: '4px 0 8px' }}>주행</p>
       <Card className="settings-card">
-        <SettingRow title="음성 안내" sub="길안내와 코칭을 소리로 들려줘요" checked={s.voice} onChange={set('voice')} />
+        <SettingRow title="음성 안내" sub="길안내와 코칭을 소리로 들려줘요" checked={v.coachOn || v.guideOn} onChange={(on) => updateVoice({ coachOn: on, guideOn: on })} />
         <div className="setting-row setting-row--slider">
-          <Slider label="길안내 볼륨" value={s.guideVolume} onChange={set('guideVolume')} />
+          <Slider label="길안내 볼륨" value={v.guideVol} onChange={(n) => updateVoice({ guideVol: n })} />
         </div>
         <div className="setting-row setting-row--slider">
-          <Slider label="코칭 음성 볼륨" value={s.coachVolume} onChange={set('coachVolume')} />
+          <Slider label="코칭 음성 볼륨" value={v.coachVol} onChange={(n) => updateVoice({ coachVol: n })} />
         </div>
         {/* TODO(기능): 켜두기 — Screen Wake Lock API 연결 */}
         <SettingRow title="주행 중 화면 켜두기" sub="꺼지면 위치를 받을 수 없어요" checked={s.keepScreenOn} onChange={set('keepScreenOn')} />

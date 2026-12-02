@@ -6,7 +6,7 @@ export type IconName =
   | 'back' | 'chevron' | 'chevronDown' | 'search' | 'star' | 'home' | 'chart' | 'user'
   | 'navigate' | 'locate' | 'refresh' | 'menu' | 'check' | 'pencil' | 'info' | 'shield'
   | 'car' | 'swap' | 'sound' | 'mute' | 'camera' | 'toll' | 'curve' | 'congestion'
-  | 'signal' | 'bump' | 'pin' | 'plus' | 'arrowUp' | 'turnRight'
+  | 'signal' | 'bump' | 'pin' | 'plus' | 'arrowUp' | 'turnRight' | 'turnLeft' | 'uturn' | 'flag'
   | 'gear' | 'clock' | 'close' | 'chevronUp' | 'fuel' | 'bars'
   | 'oil' | 'coolant' | 'battery' | 'brake' | 'engine' | 'tire'
   | 'trafficLight' | 'child' | 'intersection' | 'phoneOff' | 'hipass'
@@ -43,6 +43,9 @@ const PATHS: Record<IconName, ReactNode> = {
   plus: <path d="M12 6v12M6 12h12" />,
   arrowUp: <path d="M12 20V5M6 11l6-6 6 6" />,
   turnRight: <path d="M7 20v-7a4 4 0 0 1 4-4h7M15 5.5 18.5 9 15 12.5" />,
+  turnLeft: <path d="M17 20v-7a4 4 0 0 0-4-4H6M9 5.5 5.5 9 9 12.5" />,
+  uturn: <path d="M8 20V9a4 4 0 0 1 8 0v6M12.5 12 16 15.5 19.5 12" />,
+  flag: <path d="M6 21V4M6 4h11l-2.5 4L17 12H6" />,
   gear: <><circle cx="12" cy="12" r="3.2" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /><circle cx="12" cy="12" r="6.5" /></>,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
   close: <path d="M7 7l10 10M17 7 7 17" />,

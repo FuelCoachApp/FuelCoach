@@ -1,117 +1,349 @@
-// [프레임] 주행 (기본)  |  주소: /drive
-// 주행 프레임 5개가 이 화면을 바탕으로 써요.
-//   코칭 강조   → DriveCoachEmphasisScreen.tsx  (emphasis="coach")
-//   길안내 강조 → DriveGuideEmphasisScreen.tsx  (emphasis="guide")
-//   다른 경로   → DriveRoutesSheetScreen.tsx    (scene="turn" + 시트)
-//   소리 설정   → DriveSoundSheetScreen.tsx     (scene="turn" + 시트)
-import { useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+// [프레임] 주행 (기본)  |  주소: /drive   (컴퓨터에서 확인: /drive?sim=1 → 모의 주행)
+//
+// 실제 내비처럼 움직여요
+//   1) 안내 시작 → 경로 전체를 2.5초 보여 준 뒤, 내 차를 따라가는 주행 화면으로 자동 전환
+//   2) 내 위치를 실시간으로 받아서(GPS) 지도·남은 거리·도착 시각·속도를 계속 바꿔요
+//   3) 회전 안내와 코칭 알림은 그 지점에 가까워졌을 때만 떠요 (지나가면 사라져요)
+//   4) 경로에서 벗어나면 지금 위치에서 다시 찾아요
+//
+// 이 화면을 바탕으로 쓰는 프레임: 코칭 강조(13) · 길안내 강조(14) · 다른 경로(15) · 세부설정(16)
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  CoachingCard, DriveBottomBar, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
-import { MapView, type LocateState } from '../../components/map/MapView'
-import { mockDestination, mockGuidance, mockHipass, mockSpeed, mockTrip } from '../../mocks/data'
-import { useRoute } from '../../hooks/useRoute'
+import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
+import { MapView } from '../../components/map/MapView'
+import { useRoute, type RouteQuery } from '../../hooks/useRoute'
+import { liveStatusText, useLivePosition } from '../../hooks/useLivePosition'
+import { cumulative, distanceM, formatArrival, formatDistance, projectOnPath, type LngLat } from '../../lib/geo'
+import { alertText, nextHint, pickAlerts, upcomingLimit, type CoachPoint } from '../../lib/coaching'
+import { guideShort, guideTitle, guideVoice, guidesOnPath, nextGuides } from '../../lib/guidance'
+import { driveSession, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
+import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
+import { mockTrip } from '../../mocks/data'
 import './DriveScreen.css'
 
+export type DriveSheet = 'menu' | 'routes' | null
+
 export type DriveScreenProps = {
-  /** 지도 강조: coach = 코칭(초록), guide = 길안내(빨강) */
+  /** 디자인 확인용으로 지도 강조를 계속 켜 둘 때 (13·14번 프레임) */
   emphasis?: 'none' | 'coach' | 'guide'
-  /** ic = 천안IC 안내 + 코칭 카드 / turn = 우회전 안내(코칭 카드 없음) */
-  scene?: 'ic' | 'turn'
-  /** 위에 덮을 시트 */
-  children?: ReactNode
+  /** 처음부터 열어 둘 시트 (15·16번 프레임) */
+  initialSheet?: DriveSheet
 }
 
-export function DriveScreen({ emphasis = 'none', scene = 'ic', children }: DriveScreenProps) {
+const OVERVIEW_MS = 2500 // 경로 전체 보기 → 주행 화면 전환까지
+const FOLLOW_LEVEL = 3 // 주행 화면 확대 수준 (작을수록 가까이)
+const ARRIVE_M = 30 // 이 거리 안이면 도착
+const OFF_ROUTE_M = 50 // 경로선에서 이만큼 벗어나면 재탐색 후보
+
+export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = null }: DriveScreenProps) {
   const navigate = useNavigate()
-  const turnScene = scene === 'turn'
-  const guidance = turnScene ? mockGuidance.right : mockGuidance.ic
-  // TODO(데이터): 음소거 상태를 전역 상태로 옮기면 프레임을 오가도 유지돼요
-  const voice = useCoachVoice(true)
-  // 서버 길찾기: 경로선 + 경로 위 코칭 지점(단속카메라 등)
-  const { route, error: routeError } = useRoute(mockTrip.origin, mockTrip.destination)
+  const [params] = useSearchParams()
+  const sim = params.get('sim') === '1'
+  const session = driveSession.useValue()
+  const voice = voiceSettings.useValue()
+  const coach = useCoachVoice()
+  const dest = session.destination
+  const vehicle = session.vehicle
 
-  const [locateTrigger, setLocateTrigger] = useState(0)
-  const [locateState, setLocateState] = useState<LocateState>('idle')
+  /* ---------- 길찾기 요청 (처음 · 재탐색 때만 바뀌어요) ---------- */
+  const optsRef = useRef<RouteOptions>(session.options)
+  const [req, setReq] = useState<{ origin?: LngLat; nonce: number }>({ origin: sim ? mockTrip.origin : undefined, nonce: 0 })
+  const query: RouteQuery = useMemo(
+    () => ({ ...(vehicle ? { fuel: vehicle.fuel, hipass: vehicle.hipass, carType: vehicle.carType } : {}), ...optsRef.current }),
+    // 요청이 바뀔 때만 옵션을 다시 읽어요
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [req, vehicle],
+  )
+  const { route, error: routeError, loading: routeLoading, setRoute } = useRoute(req.origin, dest.lngLat, query, req.nonce)
+  const reroute = (from: LngLat) => setReq((r) => ({ origin: from, nonce: r.nonce + 1 }))
 
-  // TODO(기능): 현재 위치 기준으로 경로 다시 검색
-  const handleReroute = () => {}
-  // 지도를 실시간 내 위치로 이동·추적
-  const handleLocate = () => setLocateTrigger((n) => n + 1)
-  // TODO(확인 필요): 메뉴에서 '다른 경로'와 '소리 설정' 중 무엇을 열지 — 지금은 다른 경로
-  const handleMenu = () => navigate('/drive/routes')
-  // TODO(기능): 목적지에 가까워지면(예: 30m 이내) 이 함수를 불러 도착 화면으로 이동
-  const handleArrive = () => navigate('/drive/arrive')
-  void handleArrive
-  // TODO(기능): 코칭 알림이 오면 emphasis='coach', 회전 직전이면 emphasis='guide'로 바꿔 강조
+  /* ---------- 실시간 내 위치 ---------- */
+  const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: route?.path })
+  // 실제 주행: GPS를 처음 받으면 그 자리를 출발지로 길찾기
+  useEffect(() => {
+    if (!req.origin && live.pos) setReq((r) => ({ ...r, origin: live.pos! }))
+  }, [req.origin, live.pos])
 
-  // 화면 위쪽 여백 + px
+  /* ---------- 경로 위 거리 계산 ---------- */
+  const geo = useMemo(() => {
+    if (!route || route.path.length < 2) return null
+    const cum = cumulative(route.path)
+    const points: (CoachPoint & { alongM: number })[] = (route.coachingPoints ?? []).map((p) => ({
+      ...p,
+      id: String(p.id),
+      attrs: p.attrs as CoachPoint['attrs'],
+      alongM: projectOnPath(route.path, cum, [p.x, p.y])?.alongM ?? p.alongM,
+    }))
+    return { cum, total: cum[cum.length - 1], guides: guidesOnPath(route.guides ?? [], route.path, cum), points }
+  }, [route])
+
+  const prog = geo && route && live.pos ? projectOnPath(route.path, geo.cum, live.pos) : null
+  const myAlong = prog?.alongM ?? 0
+  const remainingM = geo ? Math.max(0, geo.total - myAlong) : 0
+  const remainingS = route && geo && geo.total > 0 ? route.duration * (remainingM / geo.total) : 0
+
+  /* ---------- 코칭 알림 (그 지점에 가까워졌을 때만) ---------- */
+  const upcoming = geo && prog ? geo.points.map((p) => ({ point: p, distM: p.alongM - myAlong })) : []
+  const { active, next } = pickAlerts(upcoming, live.speedKmh)
+  const [dismissedId, setDismissedId] = useState<string | null>(null)
+  const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null
+
+  /* ---------- 회전 안내 ---------- */
+  const { next: guide, after: afterGuide } = geo && prog ? nextGuides(geo.guides, myAlong) : { next: null, after: null }
+  const guideDist = guide ? guide.alongM - myAlong : 0
+
+  /* ---------- 지도 화면: 경로 전체 → 주행 화면(따라가기) ---------- */
+  const [camera, setCamera] = useState<'overview' | 'follow' | 'free'>('overview')
+  const hasRoute = !!route
+  useEffect(() => {
+    if (camera !== 'overview' || !hasRoute) return
+    const t = setTimeout(() => setCamera('follow'), OVERVIEW_MS)
+    return () => clearTimeout(t)
+  }, [camera, hasRoute])
+
+  /* ---------- 지도 강조 (알림이 뜰 때 천천히 두 번 깜빡) ---------- */
+  const [pulse, setPulse] = useState<'none' | 'coach' | 'guide'>('none')
+  const pulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const firePulse = (kind: 'coach' | 'guide') => {
+    setPulse(kind)
+    if (pulseTimer.current) clearTimeout(pulseTimer.current)
+    pulseTimer.current = setTimeout(() => setPulse('none'), 2600)
+  }
+  useEffect(() => () => {
+    if (pulseTimer.current) clearTimeout(pulseTimer.current)
+  }, [])
+
+  // 새 코칭 알림이 뜨는 순간: 강조 + 음성(또는 '띵')
+  const alertId = coachAlert?.id ?? null
+  useEffect(() => {
+    if (!coachAlert) return
+    if (coachAlert.style === 'chip') {
+      if (voice.coachOn) ding(voice.coachVol)
+      return
+    }
+    firePulse('coach')
+    if (voice.coachOn) speak(coachAlert.voice, voice.coachVol, true)
+    // 알림이 새로 뜰 때만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alertId])
+
+  // 회전 안내: 300m 앞, 60m 앞에서 한 번씩 읽어요
+  const spoken = useRef(new Set<string>())
+  useEffect(() => {
+    if (!guide || !prog || guide.turn === 'straight') return
+    const stage = guideDist <= 60 ? 'near' : guideDist <= 300 ? 'far' : null
+    if (!stage) return
+    const key = `${guide.x},${guide.y}:${stage}`
+    if (spoken.current.has(key)) return
+    spoken.current.add(key)
+    if (stage === 'near' && guide.turn !== 'arrive') firePulse('guide')
+    if (voice.guideOn) speak(guideVoice(guide, guideDist), voice.guideVol)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guide, Math.round(guideDist / 10)])
+
+  /* ---------- 경로 이탈 → 재탐색 (실제 주행) ---------- */
+  const offCount = useRef(0)
+  const offset = prog?.offsetM ?? 0
+  useEffect(() => {
+    if (sim || !prog || routeLoading) return
+    offCount.current = offset > OFF_ROUTE_M ? offCount.current + 1 : 0
+    if (offCount.current >= 3 && live.pos) {
+      offCount.current = 0
+      reroute(live.pos)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offset])
+
+  /* ---------- 주행 기록 · 도착 ---------- */
+  const startedAt = useRef(Date.now())
+  const traveled = useRef(0)
+  const lastPos = useRef<LngLat | null>(null)
+  useEffect(() => {
+    if (!live.pos) return
+    if (lastPos.current) traveled.current += distanceM(lastPos.current, live.pos)
+    lastPos.current = live.pos
+  }, [live.pos])
+
+  const finished = useRef(false)
+  const finish = (arrived: boolean) => {
+    if (finished.current) return
+    finished.current = true
+    if (!arrived) stopSpeaking()
+    // TODO(서버): 주행 기록 저장 API(/api/trips)가 생기면 여기서 보내기
+    updateDriveSession({
+      summary: {
+        destName: dest.name,
+        distanceM: Math.round(traveled.current),
+        durationS: Math.round((Date.now() - startedAt.current) / 1000),
+        arrivedAt: Date.now(),
+        arrived,
+      },
+    })
+    navigate(arrived ? '/drive/arrive' : '/report', { replace: true })
+  }
+  useEffect(() => {
+    if (!geo || !prog || remainingM > ARRIVE_M) return
+    finish(true)
+    if (voice.guideOn) speak('목적지에 도착했어요. 안내를 마칠게요', voice.guideVol, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [remainingM <= ARRIVE_M && !!prog])
+
+  /* ---------- 버튼 ---------- */
+  const [toast, setToast] = useState<string | null>(null)
+  const showToast = (text: string) => {
+    setToast(text)
+    setTimeout(() => setToast((t) => (t === text ? null : t)), 2200)
+  }
+
+  // ↻ 위치 새로고침: GPS를 새로 받고 내 차로 화면을 다시 맞춰요. 경로를 크게 벗어났거나 길찾기가 실패했으면 다시 찾아요
+  const [refreshing, setRefreshing] = useState(false)
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    const here = await live.refresh()
+    setRefreshing(false)
+    setCamera('follow')
+    if (!here) return showToast('위치를 받지 못했어요')
+    const off = route && geo ? projectOnPath(route.path, geo.cum, here)?.offsetM ?? 0 : Infinity
+    if (!sim && (routeError || off > OFF_ROUTE_M)) {
+      reroute(here)
+      showToast('현재 위치에서 경로를 다시 찾아요')
+    } else if (routeError) {
+      setReq((r) => ({ ...r, nonce: r.nonce + 1 }))
+    } else {
+      showToast('현재 위치를 새로 받았어요')
+    }
+  }
+  const handleLocate = () => setCamera('follow')
+
+  const [sheet, setSheet] = useState<DriveSheet>(initialSheet)
+
+  /* ---------- 화면 배치 (안내 카드 높이에 맞춰 아래 요소를 내려요) ---------- */
   const top = (px: number) => `calc(env(safe-area-inset-top) + ${px}px)`
-  const speedTop = turnScene ? 140 : 276
+  const navVisible = !!guide
+  const slotTop = navVisible ? 86 : 10
+  const cardShown = coachAlert && coachAlert.style === 'card'
+  const chipShown = coachAlert && coachAlert.style === 'chip'
+  const mutedShown = !coach.on && !coachAlert
+  const speedTop = slotTop + (cardShown ? 112 : chipShown || mutedShown ? 58 : 0)
+  const showHipass = !!(vehicle?.hipass && route && route.toll > 0 && guide?.turn === 'ic' && guideDist < 2000)
+
+  /* ---------- 화면 아래 상태 안내 ---------- */
+  const liveText = liveStatusText(live.status)
+  let status: { text: string; warn?: boolean; simLink?: boolean } | null = null
+  if (liveText) status = { text: liveText, warn: live.status !== 'locating' && live.status !== 'waiting-path', simLink: !sim && import.meta.env.DEV && live.status !== 'locating' }
+  else if (routeError) status = { text: `경로를 못 불러왔어요 · ${routeError}`, warn: true }
+  else if (routeLoading) status = { text: route ? '경로를 다시 찾는 중이에요…' : '경로를 찾는 중이에요…' }
+  else if (toast) status = { text: toast }
+  else if (sim) status = { text: '모의 주행 중 · 실제 위치가 아니에요' }
+
+  const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : pulse
 
   return (
     <main className="screen screen--map">
       <MapView
         emphasis={emphasis}
         path={route?.path}
-        markers={route?.coachingPoints}
-        myLocation
-        locateTrigger={locateTrigger}
-        onLocateStateChange={setLocateState}
+        markers={geo?.points}
+        fitRoute={camera === 'overview'}
+        follow={camera === 'follow' && live.pos ? { center: live.pos, level: FOLLOW_LEVEL } : null}
+        vehicle={live.pos ? { pos: live.pos, heading: live.heading } : null}
+        onUserDrag={() => setCamera('free')}
       >
-        {/* 경로 선 + 내 차 화살표 */}
-        <span className="map-route" style={{ left: '50%', top: top(170), bottom: 200 }} />
+        {/* 그림 지도(카카오 키 없을 때)용 내 차 화살표 */}
         <span className="map-arrow" style={{ left: '50%', bottom: 132 }}>
           <NavArrow />
         </span>
       </MapView>
 
-      <NavCard {...guidance} />
+      {guide && (
+        <NavCard
+          maneuver={guide.turn}
+          title={guideTitle(guide)}
+          toll={guide.turn === 'ic' && route && route.toll > 0 ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
+          distance={formatDistance(guideDist)}
+          next={afterGuide ? guideShort(afterGuide, guide.alongM) : null}
+        />
+      )}
 
-      {!turnScene &&
-        (voice.on ? (
-          <CoachingCard
-            distance="300m"
-            target="앞 단속카메라"
-            message="지금 가속 페달에서 발을 떼세요"
-            nextHint="다음 코칭 · 교차로 800m"
-            onSwipeUp={voice.mute}
-          />
-        ) : (
-          <div className="drive-muted">
-            <MutedBar onPullDown={voice.unmute} />
-          </div>
-        ))}
-
-      <div style={{ position: 'absolute', top: top(speedTop), left: 0 }}>
-        <SpeedSign limit={mockSpeed.limit} current={mockSpeed.current} />
-      </div>
-      {!turnScene && (
-        <div style={{ position: 'absolute', left: 122, top: top(speedTop + 23) }}>
-          <HipassChip label={mockHipass.label} fee={mockHipass.fee} />
+      {cardShown && (
+        <CoachingCard
+          distance={coachAlert.distance}
+          target={coachAlert.target}
+          message={coachAlert.message}
+          nextHint={next ? nextHint(next.point, next.distM) : null}
+          onSwipeUp={() => {
+            coach.mute()
+            setDismissedId(coachAlert.id)
+          }}
+          style={{ top: top(slotTop) }}
+        />
+      )}
+      {chipShown && (
+        <div className="bump-chip--live" style={{ top: top(slotTop) }}>
+          <BumpChip>띵 · {coachAlert.distance} {coachAlert.target}</BumpChip>
+        </div>
+      )}
+      {mutedShown && (
+        <div className="drive-muted" style={{ top: top(slotTop) }}>
+          <MutedBar onPullDown={coach.unmute} />
         </div>
       )}
 
-      <LocateButton onClick={handleLocate} state={locateState} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
+      {live.pos && (
+        <div style={{ position: 'absolute', top: top(speedTop), left: 0 }}>
+          <SpeedSign limit={upcomingLimit(upcoming)} current={live.speedKmh} />
+        </div>
+      )}
+      {showHipass && guide && route && (
+        <div style={{ position: 'absolute', left: 122, top: top(speedTop + 23) }}>
+          <HipassChip label={guide.name} fee={`${route.toll.toLocaleString('ko-KR')}원`} />
+        </div>
+      )}
 
-      {routeError && (
-        <div className="map__notice" style={{ top: 'auto', bottom: 'calc(150px + env(safe-area-inset-bottom))', transform: 'translateX(-50%)', zIndex: 30 }}>
-          경로를 못 불러왔어요 · {routeError}
+      {camera === 'overview' && route && (
+        <button className="drive-overview-chip" onClick={() => setCamera('follow')}>
+          경로 전체 · 잠시 후 주행 화면으로 바뀌어요
+        </button>
+      )}
+
+      <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
+
+      {status && (
+        <div className={`drive-status ${status.warn ? 'drive-status--warn' : ''}`} role="status">
+          {status.text}
+          {status.simLink && <Link to="/drive?sim=1" replace>모의 주행으로 보기</Link>}
         </div>
       )}
 
       <DriveBottomBar
-        destName={mockDestination.name}
-        destArea={mockDestination.area}
-        arrive={mockDestination.arrive}
-        remainKm={mockDestination.remainKm}
-        onRefresh={handleReroute}
-        onMenu={handleMenu}
+        destName={dest.name}
+        destArea={dest.area}
+        arrive={route ? formatArrival(remainingS) : '--:--'}
+        remainKm={route ? (remainingM / 1000).toFixed(1) : '-'}
+        onRefresh={handleRefresh}
+        refreshing={refreshing}
+        onMenu={() => setSheet('menu')}
       />
 
-      {/* 시트 프레임(다른 경로 · 소리 설정)에서 위에 덮는 자리 */}
-      {children}
+      {sheet === 'menu' && <DriveMenuSheet onClose={() => setSheet(null)} onChangeRoute={() => setSheet('routes')} onEnd={() => finish(false)} />}
+      {sheet === 'routes' && (
+        <RouteChangeSheet
+          from={live.pos}
+          destination={dest.lngLat}
+          current={{ remainingM, remainingS, toll: route?.toll ?? 0 }}
+          base={vehicle ? { fuel: vehicle.fuel, hipass: vehicle.hipass, carType: vehicle.carType } : {}}
+          onPick={(r, opts) => {
+            optsRef.current = opts // 다음 재탐색에도 이 옵션을 써요
+            setRoute(r)
+            setSheet(null)
+            showToast('경로를 바꿨어요')
+          }}
+          onClose={() => setSheet(null)}
+        />
+      )}
     </main>
   )
 }

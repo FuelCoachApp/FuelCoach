@@ -1,7 +1,9 @@
 // 주행 화면 전용 부품: 길안내 카드, 코칭 카드, 속도 표지판, 하단 바 등
-import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { updateVoice, voiceSettings } from '../../lib/voice'
 import { Icon, type IconName } from '../ui'
 import type { Maneuver } from '../../mocks/data'
+import type { Turn } from '../../lib/guidance'
 import './drive.css'
 
 /** 위·아래로 미는 동작을 감지해요. 손가락이 카드 밖으로 나가도 끝까지 따라가요 */
@@ -26,20 +28,29 @@ function useVerticalSwipe(direction: 'up' | 'down', threshold: number, onSwipe?:
 /* ---------------- 길안내 카드 (화면 맨 위) ---------------- */
 type Lane = 'up' | 'right'
 type NavCardProps = {
-  maneuver: Maneuver
+  maneuver: Maneuver | Turn
   title: string
   toll?: string
   distance: string
-  next: string
-  lanes: readonly Lane[]
-  activeLanes: number[]
+  /** '다음' 칸 (우회전 1.2km). 없으면 숨겨요 */
+  next?: string | null
+  /** 차선 안내 — 카카오 길찾기는 차선 정보를 주지 않아서 실제 주행에서는 비어 있어요 */
+  lanes?: readonly Lane[]
+  activeLanes?: number[]
 }
-export function NavCard({ maneuver, title, toll, distance, next, lanes, activeLanes }: NavCardProps) {
+const TURN_ICON: Record<Exclude<Maneuver | Turn, 'ic'>, IconName> = {
+  right: 'turnRight',
+  left: 'turnLeft',
+  straight: 'arrowUp',
+  uturn: 'uturn',
+  arrive: 'flag',
+}
+export function NavCard({ maneuver, title, toll, distance, next, lanes = [], activeLanes = [] }: NavCardProps) {
   return (
     <section className={`nav-card nav-card--${maneuver}`} aria-label="길안내">
       <div className="nav-card__main">
         <div className="nav-card__tile">
-          {maneuver === 'ic' ? <span className="nav-card__ic">IC</span> : <Icon name="turnRight" size={28} strokeWidth={2.6} />}
+          {maneuver === 'ic' ? <span className="nav-card__ic">IC</span> : <Icon name={TURN_ICON[maneuver]} size={28} strokeWidth={2.6} />}
         </div>
         <div className="nav-card__text">
           <div className="nav-card__title">
@@ -48,10 +59,12 @@ export function NavCard({ maneuver, title, toll, distance, next, lanes, activeLa
           </div>
           <div className="nav-card__distance">{distance}</div>
         </div>
-        <div className="nav-card__next">
-          <span>다음</span>
-          <b>{next}</b>
-        </div>
+        {next && (
+          <div className="nav-card__next">
+            <span>다음</span>
+            <b>{next}</b>
+          </div>
+        )}
       </div>
       <div className="nav-card__lanes" aria-label="차선 안내">
         {lanes.map((l, i) => (
@@ -69,14 +82,15 @@ type CoachingCardProps = {
   distance: string
   target: string
   message: string
-  nextHint?: string
+  nextHint?: string | null
   /** 위로 스와이프했을 때 호출 → 코칭 음성 끄기 */
   onSwipeUp?: () => void
+  style?: CSSProperties
 }
-export function CoachingCard({ distance, target, message, nextHint, onSwipeUp }: CoachingCardProps) {
+export function CoachingCard({ distance, target, message, nextHint, onSwipeUp, style }: CoachingCardProps) {
   const swipe = useVerticalSwipe('up', 40, onSwipeUp)
   return (
-    <section className="coach-card" aria-label="탄력주행 코칭 (위로 밀면 음성 끄기)" {...swipe}>
+    <section className="coach-card" aria-label="탄력주행 코칭 (위로 밀면 음성 끄기)" aria-live="polite" style={style} {...swipe}>
       <div className="coach-card__top">
         <span className="coach-card__badge">탄력주행 코칭</span>
         {nextHint && <span className="coach-card__badge">{nextHint}</span>}
@@ -123,9 +137,9 @@ export function StartHint({ children }: { children: ReactNode }) {
   )
 }
 
-export function BumpChip({ children }: { children: ReactNode }) {
+export function BumpChip({ children, live }: { children: ReactNode; live?: boolean }) {
   return (
-    <div className="bump-chip">
+    <div className={`bump-chip ${live ? 'bump-chip--live' : ''}`} role={live ? 'status' : undefined}>
       <Icon name="bump" size={18} />
       {children}
     </div>
@@ -148,10 +162,11 @@ export function MutedBar({ onPullDown }: { onPullDown?: () => void }) {
 }
 
 /* ---------------- 속도 표지판 ---------------- */
-export function SpeedSign({ limit, current, large }: { limit: number; current: number; large?: boolean }) {
+/** limit 이 없으면(모르는 구간) 제한속도 표지판은 숨기고 현재 속도만 보여요 */
+export function SpeedSign({ limit, current, large }: { limit?: number | null; current: number; large?: boolean }) {
   return (
     <div className="speed">
-      <div className="speed__limit" aria-label={`제한속도 ${limit}`}>{limit}</div>
+      {limit ? <div className="speed__limit" aria-label={`제한속도 ${limit}`}>{limit}</div> : null}
       <div className={`speed__current ${large ? 'speed__current--lg' : ''}`} aria-label={`현재 속도 ${current}km/h`}>{current}</div>
     </div>
   )
@@ -171,15 +186,17 @@ type BottomBarProps = {
   destName: string
   destArea: string
   arrive: string
-  remainKm: number
+  remainKm: number | string
   onRefresh?: () => void
+  /** 새로고침 중이면 아이콘이 돌아가요 */
+  refreshing?: boolean
   onMenu?: () => void
 }
-export function DriveBottomBar({ destName, destArea, arrive, remainKm, onRefresh, onMenu }: BottomBarProps) {
+export function DriveBottomBar({ destName, destArea, arrive, remainKm, onRefresh, refreshing, onMenu }: BottomBarProps) {
   // TODO(기능): 목적지 ↔ 현재 위치(도로명)를 몇 초마다 번갈아 보여주기
   return (
     <footer className="drive-bar">
-      <button className="drive-bar__btn" onClick={onRefresh} aria-label="경로 새로고침">
+      <button className={`drive-bar__btn ${refreshing ? 'drive-bar__btn--busy' : ''}`} onClick={onRefresh} aria-label="현재 위치 새로고침">
         <Icon name="refresh" size={28} strokeWidth={2.2} />
       </button>
       <div className="drive-bar__center">
@@ -192,7 +209,7 @@ export function DriveBottomBar({ destName, destArea, arrive, remainKm, onRefresh
         </div>
       </div>
       {onMenu ? (
-        <button className="drive-bar__btn" onClick={onMenu} aria-label="경로 메뉴">
+        <button className="drive-bar__btn" onClick={onMenu} aria-label="주행 세부설정">
           <Icon name="menu" size={28} strokeWidth={2.2} />
         </button>
       ) : (
@@ -239,9 +256,8 @@ export function NavArrow({ tone = 'lavender' }: { tone?: 'lavender' | 'mint' }) 
   )
 }
 
-/** 코칭 음성 켜고 끄기 상태 (스와이프·버튼 공용) */
-export function useCoachVoice(initial = true) {
-  const [on, setOn] = useState(initial)
-  // TODO(기능): 실제 음성 출력(TTS) 켜기·끄기 연결
-  return { on, mute: () => setOn(false), unmute: () => setOn(true), setOn }
+/** 코칭 음성 켜고 끄기 상태 (스와이프·버튼·세부설정·설정 화면이 같은 값을 써요) */
+export function useCoachVoice() {
+  const v = voiceSettings.useValue()
+  return { on: v.coachOn, mute: () => updateVoice({ coachOn: false }), unmute: () => updateVoice({ coachOn: true }) }
 }

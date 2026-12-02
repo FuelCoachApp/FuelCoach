@@ -97,6 +97,14 @@ type Props = {
   centerPin?: boolean
   /** 지도를 움직일 때마다 가운데 좌표 [경도, 위도] 를 알려 줘요 */
   onCenterChange?: (center: LngLat) => void
+  /** 경로가 바뀌면 경로 전체가 보이게 화면을 맞출지 (기본 true). 주행 중 따라가기에서는 false */
+  fitRoute?: boolean
+  /** 따라가기: 이 좌표가 바뀔 때마다 지도를 부드럽게 옮겨요 (주행 중 내 차 위치) */
+  follow?: { center: LngLat; level?: number } | null
+  /** 내 차 화살표 (heading: 진행 방향, 0 = 북쪽) */
+  vehicle?: { pos: LngLat; heading: number | null; tone?: 'lavender' | 'mint' } | null
+  /** 사람이 지도를 손으로 끌기 시작하면 (따라가기를 잠깐 멈출 때) */
+  onUserDrag?: () => void
   /** 지도 위에 얹을 것. 버튼 같은 건 그대로 보이고,
    *  그림 지도 전용 표시물(.map-route .map-arrow .map-dot .map-pin .route__stage)은 실제 지도에서 숨겨요 (map.css) */
   children?: ReactNode
@@ -124,7 +132,8 @@ type MapState = 'loading' | 'ready' | 'fallback'
 
 export function MapView({
   emphasis = 'none', dimmed, parks, plain, center, level = 4, path, markers, roads, traffic, fitPadding = ROUTE_PADDING,
-  myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, onCenterChange, children,
+  myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, onCenterChange,
+  fitRoute = true, follow, vehicle, onUserDrag, children,
 }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<any>(null)
@@ -212,6 +221,8 @@ export function MapView({
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
     }
   }, [])
+  const onUserDragRef = useRef(onUserDrag)
+  onUserDragRef.current = onUserDrag
 
   // 1) 지도 만들기
   useEffect(() => {
@@ -232,6 +243,7 @@ export function MapView({
             followingRef.current = false
             onLocateStateChangeRef.current?.('idle')
           }
+          onUserDragRef.current?.()
         })
         setState('ready')
       })
@@ -292,9 +304,6 @@ export function MapView({
         drawn.push(line)
       }
 
-      const bounds = new kakao.maps.LatLngBounds()
-      points.forEach((p: any) => bounds.extend(p))
-      map.setBounds(bounds, ...fitPadding)
     }
 
     for (const m of markers ?? []) {
@@ -313,9 +322,70 @@ export function MapView({
     }
 
     return () => drawn.forEach((o) => o.setMap(null))
+  }, [state, path, markers, roads, traffic])
+
+  // 3-1) 경로 전체가 보이게 화면 맞추기 (경로가 바뀌었거나, 따라가기에서 전체 보기로 돌아올 때)
+  useEffect(() => {
+    const map = mapRef.current
+    if (state !== 'ready' || !map || !fitRoute || !path || path.length < 2) return
+    const { kakao } = window
+    const bounds = new kakao.maps.LatLngBounds()
+    path.forEach(([x, y]) => bounds.extend(new kakao.maps.LatLng(y, x)))
+    map.setBounds(bounds, ...fitPadding)
     // fitPadding 은 숫자 4개라 내용으로 비교해요
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, path, markers, roads, traffic, fitPadding.join(',')])
+  }, [state, path, fitRoute, fitPadding.join(',')])
+
+  // 3-2) 내 차 화살표 — 한 번 만들고 위치·방향만 바꿔요
+  const vehicleRef = useRef<{ overlay: any; el: HTMLDivElement } | null>(null)
+  const vx = vehicle?.pos[0]
+  const vy = vehicle?.pos[1]
+  const vHeading = vehicle?.heading ?? 0
+  const vTone = vehicle?.tone ?? 'lavender'
+  useEffect(() => {
+    const map = mapRef.current
+    if (state !== 'ready' || !map || vx === undefined || vy === undefined) return
+    const { kakao } = window
+    const here = new kakao.maps.LatLng(vy, vx)
+    if (!vehicleRef.current) {
+      const el = document.createElement('div')
+      el.className = 'map-car'
+      el.setAttribute('aria-label', '내 차 위치')
+      const overlay = new kakao.maps.CustomOverlay({ position: here, content: el, xAnchor: 0.5, yAnchor: 0.5, zIndex: 5 })
+      overlay.setMap(map)
+      vehicleRef.current = { overlay, el }
+    }
+    const { overlay, el } = vehicleRef.current
+    el.className = `map-car map-car--${vTone}`
+    el.style.setProperty('--heading', `${vHeading}deg`)
+    overlay.setPosition(here)
+  }, [state, vx, vy, vHeading, vTone])
+  useEffect(
+    () => () => {
+      vehicleRef.current?.overlay.setMap(null)
+      vehicleRef.current = null
+    },
+    [],
+  )
+
+  // 3-3) 따라가기 — 내 차가 움직이면 지도도 같이 움직여요
+  const fx = follow?.center[0]
+  const fy = follow?.center[1]
+  const fLevel = follow?.level
+  useEffect(() => {
+    const map = mapRef.current
+    if (state !== 'ready' || !map || fx === undefined || fy === undefined) return
+    const { kakao } = window
+    const here = new kakao.maps.LatLng(fy, fx)
+    if (fLevel && map.getLevel() !== fLevel) {
+      // 확대 수준이 바뀌면(경로 전체 → 주행 화면) 내 차를 기준으로 부드럽게 확대해요
+      map.setLevel(fLevel, { animate: { duration: 700 }, anchor: here })
+      setTimeout(() => mapRef.current?.panTo(here), 720)
+    } else {
+      map.panTo(here)
+    }
+  }, [state, fx, fy, fLevel])
+
 
   // 4) 실시간 내 위치 추적 (watchPosition)
   const shouldWatch = !plain && (Boolean(myLocation) || locateTrigger > 0)

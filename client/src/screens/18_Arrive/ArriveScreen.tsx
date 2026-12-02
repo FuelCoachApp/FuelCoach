@@ -4,6 +4,8 @@ import { BottomSheet, Button, Icon } from '../../components/ui'
 import { MapView } from '../../components/map/MapView'
 import { useCountdown } from '../../hooks/useCountdown'
 import { mockDestination, mockTripSummary } from '../../mocks/data'
+import { driveSession } from '../../lib/driveSession'
+import { formatArrival, formatDistance } from '../../lib/geo'
 import './ArriveScreen.css'
 
 const AUTO_SECONDS = 10
@@ -27,6 +29,14 @@ function CountdownRing({ left, total }: { left: number; total: number }) {
 
 export function ArriveScreen() {
   const navigate = useNavigate()
+  // 방금 끝난 주행 요약 (주행 화면이 남겨 둔 값). 없으면(이 화면만 바로 열면) 목업
+  const { destination, summary } = driveSession.useValue()
+  const destName = summary?.destName ?? mockDestination.name
+  const destArea = summary ? destination.area : mockDestination.area
+  const arrivedAt = summary ? formatArrival(0, new Date(summary.arrivedAt)) : mockDestination.arrive
+  const duration = summary ? `${Math.max(1, Math.round(summary.durationS / 60))}분` : mockTripSummary.duration
+  const distance = summary ? formatDistance(summary.distanceM) : mockTripSummary.distance
+  // TODO(데이터): 절감 금액은 주행 기록 계산(서버)이 생기면 바꾸기
   // TODO(기능): 설정의 '도착하면 리포트로 자동 이동'이 꺼져 있으면 타이머를 돌리지 않기
   const goReport = () => navigate('/report')
   const timer = useCountdown(AUTO_SECONDS, true, goReport)
@@ -49,13 +59,13 @@ export function ArriveScreen() {
           <div>
             <h2>목적지에 도착했어요</h2>
             <p>
-              <b>{mockDestination.name}</b> {mockDestination.area} · {mockDestination.arrive}
+              <b>{destName}</b> {destArea} · {arrivedAt}
             </p>
           </div>
         </div>
         <div className="stat-tiles">
-          <div className="stat-tile"><span>주행 시간</span><b>{mockTripSummary.duration}</b></div>
-          <div className="stat-tile"><span>거리</span><b>{mockTripSummary.distance}</b></div>
+          <div className="stat-tile"><span>주행 시간</span><b>{duration}</b></div>
+          <div className="stat-tile"><span>거리</span><b>{distance}</b></div>
           <div className="stat-tile"><span>절감금액 (추정)</span><b>{mockTripSummary.saving}</b></div>
         </div>
         <p className="hint" style={{ margin: '16px 0 14px' }}>안전한 곳에 멈춘 뒤 확인하세요. 10초 뒤 리포트로 넘어가요.</p>
