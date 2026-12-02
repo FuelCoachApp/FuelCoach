@@ -213,7 +213,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     }
     updateDriveSession({ summary })
     // 주행 기록 저장 → 서버가 절감 연료·금액을 계산 → 도착 화면 · 나의 정보에 바로 반영
-    saveTrip({
+    // 모의 주행(?sim=1)은 확인용이라 기록·점수에 넣지 않아요
+    if (!sim) saveTrip({
       startedAt: startedAt.current,
       endedAt,
       vehicleId: vehicle?.id,
@@ -280,7 +281,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   else if (routeError) status = { text: `경로를 못 불러왔어요 · ${routeError}`, warn: true }
   else if (routeLoading) status = { text: route ? '경로를 다시 찾는 중이에요…' : '경로를 찾는 중이에요…' }
   else if (toast) status = { text: toast }
-  else if (sim) status = { text: '모의 주행 중 · 실제 위치가 아니에요' }
+  else if (sim) status = { text: '모의 주행 중 · 기록에 남지 않아요' }
 
   // 단속카메라 알림 중 제한속도를 넘으면, 속도를 줄일 때까지 빨갛게 계속 깜빡여요
   const cameraLimit = active?.point.type === 'CAMERA' && coachAlert ? Number(active.point.attrs?.limitKmh) || null : null

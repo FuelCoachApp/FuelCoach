@@ -136,7 +136,8 @@ export function SafeDriveScreen() {
   const handleEnd = () => {
     stopSpeaking()
     const endedAt = Date.now()
-    if (traveled.current > 0) {
+    // 모의 주행(?sim=1)은 확인용이라 기록·점수에 넣지 않아요
+    if (!sim && traveled.current > 0) {
       const car = getDefaultVehicle()
       saveTrip({
         startedAt: startedAt.current,
@@ -168,7 +169,7 @@ export function SafeDriveScreen() {
       : nearby.error
         ? { text: `코칭 지점을 못 불러왔어요 · ${nearby.error}`, warn: true }
         : sim
-          ? { text: '모의 주행 중 · 실제 위치가 아니에요' }
+          ? { text: '모의 주행 중 · 기록에 남지 않아요' }
           : null
 
   return (
