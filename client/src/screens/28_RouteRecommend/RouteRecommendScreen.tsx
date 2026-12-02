@@ -1,17 +1,28 @@
 // [프레임] 경로 추천  |  주소: /route
-// 위: 출발·경유·도착 / 가운데: 지도(경로 색 = 원활·서행·정체, 주변 주유소 가격) / 아래: 경로 3개 + 안내 시작
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+// 위: 출발·경유·도착 / 가운데: 지도(경로 색 = 원활·서행·정체, 실시간 주변 주유소) / 아래: 경로 3개 + 안내 시작
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Icon } from '../../components/ui'
-import { getLastKnownLocation, MapView, type LngLat } from '../../components/map/MapView'
+import {
+  getLastKnownLocation,
+  MapView,
+  type LngLat,
+  type MapGasStation,
+  type MapRoutePoint,
+} from '../../components/map/MapView'
 import { mockGasPrices, mockRouteOptions, mockRoutePoints, mockTrip } from '../../mocks/data'
-import { useRoute } from '../../hooks/useRoute'
-import { optionToRouteParams, type FavoriteRouteOption, type RouteWaypoint } from '../../lib/favorites'
-import { getActiveRoute, setActiveRoute } from '../../lib/routeSelection'
+import { useRouteOptions, type RouteOptionId, type RouteResult } from '../../hooks/useRoute'
+import { apiFetch } from '../../lib/auth'
+import type { FavoriteRouteOption, RouteWaypoint } from '../../lib/favorites'
+import { shortAddress } from '../../lib/recentSearch'
+import { getActiveRoute, setActiveRoute, subscribeActiveRoute } from '../../lib/routeSelection'
 import './RouteRecommendScreen.css'
 
 const ROUTE_DRAG_THRESHOLD = 6
 const ROUTE_FLICK_VELOCITY = 0.35
+const DEFAULT_AVG_FUEL_WON = 1680 // 휘발유 참고 유가 (원/L)
+const DEFAULT_KM_PER_L = 13.5 // 평균 연비 (km/L)
+const MAX_WAYPOINTS = 3
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 
 const FALLBACK_DEST = {
@@ -21,15 +32,79 @@ const FALLBACK_DEST = {
   y: mockTrip.destination[1],
 }
 
+const OPTION_META: { id: RouteOptionId; label: string }[] = [
+  { id: 'rec', label: '추천' },
+  { id: 'fast', label: '최소 시간' },
+  { id: 'short', label: '최단 거리' },
+]
+
+function formatArrivalTime(durationSec: number): string {
+  const eta = new Date(Date.now() + durationSec * 1000)
+  const h24 = eta.getHours()
+  const period = h24 < 12 ? '오전' : '오후'
+  const h12 = h24 % 12 || 12
+  const m = String(eta.getMinutes()).padStart(2, '0')
+  return `${period} ${h12}:${m} 도착`
+}
+
+function formatRouteCard(id: RouteOptionId, label: string, route: RouteResult | undefined, avgFuelWon: number, loading: boolean) {
+  if (!route) {
+    const fallback = mockRouteOptions.find((o) => o.id === id)
+    if (loading) {
+      return {
+        id,
+        label,
+        arrive: '경로 계산 중...',
+        detail: '실시간 교통 정보를 불러오고 있어요',
+        cost: '계산 중',
+        costSub: '기름값 + 통행료',
+      }
+    }
+    return {
+      id,
+      label,
+      arrive: fallback?.arrive ?? '도착 예정',
+      detail: fallback?.detail ?? '경로 정보를 불러오지 못했어요',
+      cost: fallback?.cost ?? '약 0원',
+      costSub: fallback?.costSub ?? '0 + 0',
+    }
+  }
+  const minutes = Math.max(1, Math.round(route.duration / 60))
+  const km = (route.distance / 1000).toFixed(1)
+  const fuelWon = Math.max(10, Math.round(((route.distance / 1000) / DEFAULT_KM_PER_L) * avgFuelWon / 10) * 10)
+  const tollWon = Math.max(0, Math.round(route.toll || 0))
+  const totalWon = fuelWon + tollWon
+  return {
+    id,
+    label,
+    arrive: formatArrivalTime(route.duration),
+    detail: `${minutes}분 · ${km}km · 코칭 ${route.coachingPoints.length}곳`,
+    cost: `약 ${totalWon.toLocaleString()}원`,
+    costSub: `${fuelWon.toLocaleString()} + ${tollWon.toLocaleString()}`,
+  }
+}
+
+function formatStationDist(m: number) {
+  return m < 1000 ? `${m}m` : `${(m / 1000).toFixed(1)}km`
+}
+
 /** children: 위에 덮을 시트 (경로 즐겨찾기 프레임에서 사용) */
 export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
   const navigate = useNavigate()
-  const active = getActiveRoute()
-  const dest = active?.dest ?? FALLBACK_DEST
-  const [selected, setSelected] = useState<FavoriteRouteOption>(active?.option ?? 'rec')
-  const [showGas, setShowGas] = useState(true)
-  const [waypoints, setWaypoints] = useState<RouteWaypoint[]>(active?.waypoints ?? [])
+  const [activeSelection, setActiveSelection] = useState(() => getActiveRoute())
+  const dest = activeSelection?.dest ?? FALLBACK_DEST
+  const [selected, setSelected] = useState<FavoriteRouteOption>(() => activeSelection?.option ?? 'rec')
+  const [waypoints, setWaypoints] = useState<RouteWaypoint[]>(() => activeSelection?.waypoints ?? [])
   const [origin] = useState<LngLat>(() => getLastKnownLocation() ?? mockTrip.origin)
+
+  // 실시간 주변 주유소 상태
+  const [showGas, setShowGas] = useState(false)
+  const [gasStations, setGasStations] = useState<MapGasStation[]>([])
+  const [selectedGasId, setSelectedGasId] = useState<string | null>(null)
+  const [gasLoading, setGasLoading] = useState(false)
+  const [gasError, setGasError] = useState<string | null>(null)
+  const [avgFuelWon, setAvgFuelWon] = useState(DEFAULT_AVG_FUEL_WON)
+
   const [collapsed, setCollapsed] = useState(false)
   const [dragHeight, setDragHeight] = useState<number | null>(null)
   const [screenHeight, setScreenHeight] = useState(() =>
@@ -53,17 +128,106 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
     dragging: boolean
   } | null>(null)
 
-  const routeParams = optionToRouteParams(selected)
-  const waypointCoords = waypoints
-    .filter((w): w is RouteWaypoint & { x: number; y: number } => Number.isFinite(w.x) && Number.isFinite(w.y))
-    .map((w): LngLat => [w.x, w.y])
+  // 검색 화면(/search)에서 경유지를 고르고 돌아오면 즉시 반영해요
+  useEffect(() => {
+    const syncSelection = () => {
+      const latest = getActiveRoute()
+      if (!latest) return
+      setActiveSelection(latest)
+      setWaypoints(latest.waypoints ?? [])
+      if (latest.option) setSelected(latest.option)
+    }
+    syncSelection()
+    return subscribeActiveRoute(syncSelection)
+  }, [])
 
-  // 서버 길찾기: 경로선(정체 색) + 경로 위 코칭 지점
-  const { route, error: routeError } = useRoute(origin, [dest.x, dest.y], {
-    waypoints: waypointCoords,
-    priority: routeParams.priority,
-    avoid: routeParams.avoid,
-  })
+  const waypointCoords = useMemo(
+    () =>
+      waypoints
+        .filter((w): w is RouteWaypoint & { x: number; y: number } => Number.isFinite(w.x) && Number.isFinite(w.y))
+        .map((w): LngLat => [w.x, w.y]),
+    [waypoints],
+  )
+
+  // 추천·최소시간·최단거리(+무료도로) 경로를 병렬로 불러와 카드 선택 시 지도에 즉시 전환해요
+  const { routes, error: routeError, loading: routeLoading } = useRouteOptions(
+    origin,
+    [dest.x, dest.y],
+    waypointCoords,
+    selected === 'free',
+  )
+
+  const activeRoute = routes[selected] ?? routes.rec ?? routes.fast ?? routes.short ?? null
+
+  // 선택되지 않은 대안 경로들 (지도 아래에 흐리게 표시)
+  const altPaths = useMemo(() => {
+    const list: LngLat[][] = []
+    for (const [id, r] of Object.entries(routes)) {
+      if (id === selected || !r?.path?.length) continue
+      list.push(r.path)
+    }
+    return list
+  }, [routes, selected])
+
+  // 출발·경유·도착 마커
+  const routePoints = useMemo<MapRoutePoint[]>(() => {
+    const pts: MapRoutePoint[] = [
+      { x: origin[0], y: origin[1], kind: 'start', label: '출발' },
+      ...waypoints
+        .filter((w): w is RouteWaypoint & { x: number; y: number } => Number.isFinite(w.x) && Number.isFinite(w.y))
+        .map((w, idx): MapRoutePoint => ({ x: w.x, y: w.y, kind: 'via', label: waypoints.length > 1 ? `경유 ${idx + 1}` : '경유' })),
+      { x: dest.x, y: dest.y, kind: 'end', label: '도착' },
+    ]
+    return pts
+  }, [origin, waypoints, dest.x, dest.y])
+
+  // 주변 주유소 검색 중심점: 현재 선택 경로의 중간 지점 (없으면 출발·도착 중간)
+  const gasSearchCenter = useMemo<LngLat>(() => {
+    if (activeRoute?.path?.length) {
+      return activeRoute.path[Math.floor(activeRoute.path.length / 2)]
+    }
+    return [(origin[0] + dest.x) / 2, (origin[1] + dest.y) / 2]
+  }, [activeRoute, origin, dest.x, dest.y])
+
+  const gasCenterKey = `${gasSearchCenter[0].toFixed(4)},${gasSearchCenter[1].toFixed(4)}`
+
+  // 주변 주유소 ON 일 때 실시간 조회
+  useEffect(() => {
+    if (!showGas) {
+      setGasStations([])
+      setSelectedGasId(null)
+      setGasError(null)
+      setGasLoading(false)
+      return
+    }
+    const ctrl = new AbortController()
+    setGasLoading(true)
+    setGasError(null)
+    apiFetch(`/api/places/gas-stations?x=${gasSearchCenter[0]}&y=${gasSearchCenter[1]}&radius=3500`, {
+      signal: ctrl.signal,
+    })
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(body.message || `주유소 정보를 불러오지 못했어요. (HTTP ${res.status})`)
+        const list = (body as { stations?: MapGasStation[]; avgFuelWon?: number }).stations ?? []
+        setGasStations(list)
+        if (typeof body.avgFuelWon === 'number') setAvgFuelWon(body.avgFuelWon)
+        setSelectedGasId((prev) => (prev && list.some((s) => s.id === prev) ? prev : list[0]?.id ?? null))
+      })
+      .catch((err: Error) => {
+        if (err.name === 'AbortError') return
+        setGasStations([])
+        setSelectedGasId(null)
+        setGasError(err.message === 'Failed to fetch' ? '서버에 연결하지 못했어요.' : err.message)
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setGasLoading(false)
+      })
+    return () => ctrl.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showGas, gasCenterKey])
+
+  const selectedStation = gasStations.find((s) => s.id === selectedGasId) ?? null
 
   useEffect(() => {
     const screenEl = screenRef.current
@@ -178,26 +342,56 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
   }
 
   const handleAddVia = () => {
+    if (waypoints.length >= MAX_WAYPOINTS) return
     setActiveRoute({ dest, waypoints, option: selected })
     navigate('/search', { state: { mode: 'pick-via' } })
   }
+
+  const handleAddStationAsVia = (station: MapGasStation) => {
+    if (waypoints.length >= MAX_WAYPOINTS) return
+    const nextWaypoints: RouteWaypoint[] = [
+      ...waypoints.filter((w) => w.name !== station.name),
+      { name: station.name, address: station.address, x: station.x, y: station.y },
+    ].slice(0, MAX_WAYPOINTS)
+    setWaypoints(nextWaypoints)
+    setActiveRoute({ dest, waypoints: nextWaypoints, option: selected })
+  }
+
   const handleRemoveVia = (idx: number) => {
     const next = waypoints.filter((_, i) => i !== idx)
     setWaypoints(next)
     setActiveRoute({ dest, waypoints: next, option: selected })
   }
+
   const handleOpenFavoriteSheet = () => {
     setActiveRoute({ dest, waypoints, option: selected })
     navigate('/route/favorite')
   }
+
   const handleSelectOption = (opt: FavoriteRouteOption) => {
     setSelected(opt)
     setActiveRoute({ dest, waypoints, option: opt })
   }
-  // TODO(기능): 주변 주유소 가격을 오피넷 API로 불러오기
+
   const handleToggleGas = () => setShowGas((v) => !v)
+
+  const handleCycleStation = () => {
+    if (gasStations.length <= 1) return
+    const idx = gasStations.findIndex((s) => s.id === selectedGasId)
+    const next = gasStations[(idx + 1) % gasStations.length]
+    setSelectedGasId(next.id)
+  }
+
   // TODO(기능): 고른 경로 정보를 주행 세션에 넘기기
   const handleStart = () => navigate('/drive/vehicle')
+
+  const displayedOptions = selected === 'free'
+    ? [...OPTION_META, { id: 'free' as RouteOptionId, label: '무료 도로' }]
+    : OPTION_META
+
+  const routeCards = displayedOptions.map((meta) =>
+    formatRouteCard(meta.id, meta.label, routes[meta.id], avgFuelWon, routeLoading),
+  )
 
   return (
     <main ref={screenRef} className="screen screen--map route">
@@ -213,15 +407,15 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
           {waypoints.map((w, i) => (
             <div key={`${w.name}-${i}`} className="route__point">
               <span className="route__dot route__dot--via" />
-              {w.name} (경유)
-              <button className="route__remove" onClick={() => handleRemoveVia(i)} aria-label="경유지 빼기">
+              <span className="route__point-text">{w.name} (경유)</span>
+              <button type="button" className="route__remove" onClick={() => handleRemoveVia(i)} aria-label="경유지 빼기">
                 <Icon name="close" size={14} strokeWidth={2.4} />
               </button>
             </div>
           ))}
           <div className="route__point">
             <span className="route__dot route__dot--end" />
-            {dest.name}
+            <span className="route__point-text">{dest.name}</span>
           </div>
         </div>
         <button className="route__square route__save" onClick={handleOpenFavoriteSheet} aria-label="이 경로 즐겨찾기">
@@ -231,7 +425,14 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
       </div>
 
       <div className="route__sub">
-        <button className="route__add" onClick={handleAddVia}>+ 경유지 추가</button>
+        <button
+          type="button"
+          className="route__add"
+          onClick={handleAddVia}
+          disabled={waypoints.length >= MAX_WAYPOINTS}
+        >
+          {waypoints.length >= MAX_WAYPOINTS ? '경유지 최대 3곳' : '+ 경유지 추가'}
+        </button>
         <div className="route__legend" aria-label="경로 색 안내">
           <span className="route__legend--smooth">원활</span>
           <span className="route__legend--slow">서행</span>
@@ -240,7 +441,18 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
       </div>
 
       <div className="route__map">
-        <MapView path={route?.path} roads={route?.roads} traffic markers={route?.coachingPoints} fitPadding={[56, 28, 24, 28]}>
+        <MapView
+          path={activeRoute?.path}
+          altPaths={altPaths}
+          routePoints={routePoints}
+          roads={activeRoute?.roads}
+          traffic
+          markers={activeRoute?.coachingPoints}
+          gasStations={showGas ? gasStations : undefined}
+          selectedGasStationId={selectedGasId}
+          onGasStationClick={(station) => setSelectedGasId(station.id)}
+          fitPadding={[56, 28, 28, 28]}
+        >
           {/* 그림 지도용 표시물 — 실제 지도가 뜨면 숨겨지고, 위 path·roads 로 그려요 */}
           <div className="route__stage">
             <svg viewBox="0 0 390 166" width="390" height="166" aria-hidden>
@@ -259,10 +471,72 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
             ))}
           </div>
           {routeError && <div className="map__notice">경로를 못 불러왔어요 · {routeError}</div>}
-          <button className={`route__gas-toggle ${showGas ? '' : 'route__gas-toggle--off'}`} onClick={handleToggleGas} aria-pressed={showGas}>
+          <button
+            type="button"
+            className={`route__gas-toggle ${showGas ? '' : 'route__gas-toggle--off'}`}
+            onClick={handleToggleGas}
+            aria-pressed={showGas}
+          >
             <Icon name="fuel" size={17} />
-            주변 주유소 {showGas ? 'ON' : 'OFF'}
+            {gasLoading
+              ? '주변 주유소 찾는 중...'
+              : showGas
+                ? `주변 주유소 ON (${gasStations.length})`
+                : '주변 주유소 OFF'}
           </button>
+
+          {showGas && gasError && (
+            <div className="route__gas-card route__gas-card--empty" role="status">
+              <span>{gasError}</span>
+            </div>
+          )}
+
+          {showGas && !gasLoading && !gasError && gasStations.length === 0 && (
+            <div className="route__gas-card route__gas-card--empty" role="status">
+              <span>경로 주변 3.5km 안에 주유소가 없어요.</span>
+            </div>
+          )}
+
+          {showGas && selectedStation && (
+            <div className="route__gas-card" role="region" aria-label="선택한 주변 주유소 정보">
+              <div className="route__gas-card-head">
+                <span className="route__gas-brand">{selectedStation.brand}</span>
+                {selectedStation.isLpg && <span className="route__gas-tag">LPG</span>}
+                <span className="route__gas-dist">{formatStationDist(selectedStation.distance)}</span>
+                <button
+                  type="button"
+                  className="route__gas-close"
+                  onClick={() => setSelectedGasId(null)}
+                  aria-label="주유소 정보 닫기"
+                >
+                  <Icon name="close" size={14} strokeWidth={2.4} />
+                </button>
+              </div>
+              <b className="route__gas-name">{selectedStation.name}</b>
+              <p className="route__gas-meta">
+                {shortAddress(selectedStation.address) || '주소 정보 없음'}
+                {selectedStation.phone ? ` · ${selectedStation.phone}` : ''}
+              </p>
+              <div className="route__gas-foot">
+                <span className="route__gas-avg">평균 휘발유 약 {avgFuelWon.toLocaleString()}원/L</span>
+                <div className="route__gas-actions">
+                  {gasStations.length > 1 && (
+                    <button type="button" className="route__gas-btn" onClick={handleCycleStation}>
+                      다음 ({gasStations.findIndex((s) => s.id === selectedStation.id) + 1}/{gasStations.length})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="route__gas-btn route__gas-btn--mint"
+                    disabled={waypoints.length >= MAX_WAYPOINTS}
+                    onClick={() => handleAddStationAsVia(selectedStation)}
+                  >
+                    + 경유지
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </MapView>
       </div>
 
@@ -297,11 +571,17 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
             <span>총 이동 비용 (기름값 + 통행료)</span>
           </div>
           <div role="radiogroup">
-            {mockRouteOptions.map((o) => {
-              const optId = o.id as FavoriteRouteOption
-              const on = optId === selected
+            {routeCards.map((o) => {
+              const on = o.id === selected
               return (
-                <button key={o.id} role="radio" aria-checked={on} className={`route-opt ${on ? 'route-opt--on' : ''}`} onClick={() => handleSelectOption(optId)}>
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  className={`route-opt ${on ? 'route-opt--on' : ''}`}
+                  onClick={() => handleSelectOption(o.id)}
+                >
                   <div>
                     <div className="route-opt__title">
                       <small>{o.label}</small>

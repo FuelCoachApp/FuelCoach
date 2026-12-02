@@ -94,7 +94,7 @@ export function SearchScreen() {
         ].slice(0, 3)
         setActiveRoute({ ...current, waypoints: nextWaypoints })
       }
-      navigate('/route', { replace: true })
+      navigate(-1)
       return
     }
 

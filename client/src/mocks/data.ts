@@ -165,7 +165,7 @@ export const mockGasPrices = [
   { id: 'g2', price: '1,659', left: '60%', top: '48%' },
 ]
 export const mockRouteOptions = [
-  { id: 'rec', label: '추천', arrive: '오후 2:14 도착', detail: '12분 · 5.8km · 코칭 5곳', cost: '통행료 1,200', costSub: '기름값  5,323' },
+  { id: 'rec', label: '추천', arrive: '오후 2:14 도착', detail: '12분 · 5.8km · 코칭 5곳', cost: '약 1,960원', costSub: '760 + 1,200' },
   { id: 'fast', label: '최소 시간', arrive: '오후 2:13 도착', detail: '11분 · 6.4km · 코칭 3곳', cost: '약 2,040원', costSub: '840 + 1,200' },
   { id: 'short', label: '최단 거리', arrive: '오후 2:15 도착', detail: '13분 · 5.2km · 코칭 6곳', cost: '약 720원', costSub: '720 + 0' },
 ]

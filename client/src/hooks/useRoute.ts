@@ -84,3 +84,83 @@ export function useRoute(origin?: LngLat, destination?: LngLat, options?: UseRou
 
   return { route, error, loading }
 }
+
+export type RouteOptionId = 'rec' | 'fast' | 'short' | 'free'
+
+const OPTION_PARAMS: Record<RouteOptionId, { priority: 'RECOMMEND' | 'TIME' | 'DISTANCE'; avoid?: string[]; alternatives?: boolean }> = {
+  rec: { priority: 'RECOMMEND', alternatives: true },
+  fast: { priority: 'TIME' },
+  short: { priority: 'DISTANCE' },
+  free: { priority: 'RECOMMEND', avoid: ['toll'] },
+}
+
+/** 추천·최소시간·최단거리(+무료도로) 경로를 한꺼번에 불러와 옵션 전환 시 지도에 즉시 반영해요 */
+export function useRouteOptions(
+  origin?: LngLat,
+  destination?: LngLat,
+  waypoints: LngLat[] = [],
+  includeFree = false,
+) {
+  const [routes, setRoutes] = useState<Partial<Record<RouteOptionId, RouteResult>>>({})
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  const waypointsParam = waypoints.length ? waypoints.map((w) => w.join(',')).join('|') : ''
+  const key =
+    origin && destination
+      ? `${origin.join(',')}|${destination.join(',')}|${waypointsParam}|${includeFree ? '1' : '0'}`
+      : ''
+
+  useEffect(() => {
+    if (!origin || !destination) return
+    const ctrl = new AbortController()
+    setLoading(true)
+    setError(null)
+
+    const optionIds: RouteOptionId[] = includeFree ? ['rec', 'fast', 'short', 'free'] : ['rec', 'fast', 'short']
+
+    const fetchOne = async (id: RouteOptionId): Promise<[RouteOptionId, RouteResult | null]> => {
+      const cfg = OPTION_PARAMS[id]
+      const qs = new URLSearchParams({
+        origin: origin.join(','),
+        destination: destination.join(','),
+        priority: cfg.priority,
+      })
+      if (waypointsParam) qs.set('waypoints', waypointsParam)
+      if (cfg.avoid?.length) qs.set('avoid', cfg.avoid.join(','))
+      if (cfg.alternatives) qs.set('alternatives', 'true')
+
+      const res = await apiFetch(`/api/directions?${qs}`, { signal: ctrl.signal })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(body.message || `서버 오류 (HTTP ${res.status})`)
+      const list = (body as { routes?: RouteResult[] }).routes ?? []
+      return [id, list[0] ?? null]
+    }
+
+    Promise.allSettled(optionIds.map(fetchOne))
+      .then((results) => {
+        if (ctrl.signal.aborted) return
+        const next: Partial<Record<RouteOptionId, RouteResult>> = {}
+        let firstError: string | null = null
+        for (const r of results) {
+          if (r.status === 'fulfilled') {
+            const [id, route] = r.value
+            if (route) next[id] = route
+          } else if (r.reason?.name !== 'AbortError' && !firstError) {
+            const msg = String(r.reason?.message || '경로를 불러오지 못했어요.')
+            firstError = msg === 'Failed to fetch' ? '서버에 연결하지 못했어요. server 폴더에서 npm run dev 를 켜 주세요.' : msg
+          }
+        }
+        setRoutes(next)
+        if (Object.keys(next).length === 0 && firstError) setError(firstError)
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setLoading(false)
+      })
+
+    return () => ctrl.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  return { routes, error, loading }
+}
