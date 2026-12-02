@@ -48,7 +48,13 @@ const hashCode = (email, code) => crypto.createHash('sha256').update(`${email}:$
 const sameHash = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 function publicUser(user) {
-  return { id: String(user._id), loginId: user.loginId, nickname: user.nickname || user.loginId, email: user.email || '' };
+  return {
+    id: String(user._id),
+    loginId: user.loginId,
+    nickname: user.nickname || user.loginId,
+    email: user.email || '',
+    fuelPriceWon: user.fuelPriceWon ?? null, // 절감 금액 계산 기준 유가 (없으면 기본값)
+  };
 }
 
 function issueToken(user, remember = false) {
@@ -304,7 +310,84 @@ router.get('/me', requireAuth, async (req, res) => {
   if (!user) throw httpError(401, 'UNAUTHORIZED', '계정을 찾을 수 없어요. 다시 로그인해 주세요.');
   res.json({ user: publicUser(user) });
 });
+/* ---------- 프로필 수정 (닉네임 · 기준 유가) ---------- */
+// 바꿀 것만 보내요. 예) { nickname: '연비왕' } 또는 { fuelPriceWon: 1650 }
+// fuelPriceWon 에 null 을 보내면 직접 정한 값을 지우고 기본값으로 돌아가요.
+router.patch('/me', requireAuth, async (req, res) => {
+  const b = req.body || {};
+  const set = {};
 
+  if (b.nickname !== undefined) {
+    const nickname = str(b.nickname);
+    fail('nickname', nickname);
+    if (await User.exists({ nickname, _id: { $ne: req.user.id } })) {
+      throw httpError(409, 'NICKNAME_TAKEN', '이미 사용 중인 닉네임이에요.', 'nickname');
+    }
+    set.nickname = nickname;
+  }
+
+  if (b.fuelPriceWon !== undefined) {
+    if (b.fuelPriceWon === null) {
+      set.fuelPriceWon = null;
+    } else {
+      const won = Number(b.fuelPriceWon);
+      if (!Number.isInteger(won) || won < 500 || won > 5000) {
+        throw httpError(400, 'BAD_REQUEST', '기준 유가는 500~5,000원 사이 숫자로 입력해 주세요.', 'fuelPriceWon');
+      }
+      set.fuelPriceWon = won;
+    }
+  }
+
+  if (Object.keys(set).length === 0) throw httpError(400, 'BAD_REQUEST', '바꿀 내용을 보내 주세요.');
+
+  try {
+    await User.updateOne({ _id: req.user.id }, { $set: set }, { runValidators: true });
+  } catch (err) {
+    // 거의 동시에 같은 닉네임으로 바꾼 경우
+    if (err && err.code === 11000) throw httpError(409, 'NICKNAME_TAKEN', '이미 사용 중인 닉네임이에요.', 'nickname');
+    throw err;
+  }
+  const user = await User.findById(req.user.id);
+  if (!user) throw httpError(401, 'UNAUTHORIZED', '계정을 찾을 수 없어요. 다시 로그인해 주세요.');
+  res.json({ user: publicUser(user) });
+});
+
+/* ---------- 비밀번호 변경 (로그인한 상태에서 지금 비밀번호를 확인하고 바꿔요) ---------- */
+// 비밀번호를 잊었을 때는 위의 '비밀번호 찾기'(이메일 인증)를 써요.
+router.patch('/password', requireAuth, async (req, res) => {
+  const currentPassword = String(req.body?.currentPassword ?? '');
+  const newPassword = String(req.body?.newPassword ?? '');
+  if (!currentPassword) throw httpError(400, 'BAD_REQUEST', '지금 비밀번호를 입력해 주세요.', 'currentPassword');
+
+  // 새 비밀번호 규칙 (회원가입과 같아요: 영문+숫자 8자 이상)
+  const rule = check('password', newPassword);
+  if (rule) throw httpError(400, 'BAD_REQUEST', rule, 'newPassword');
+
+  // 지금 비밀번호를 5번 틀리면 1분 동안 막아요 (탈퇴와 같은 방식)
+  const key = `change-pw|${req.user.id}`;
+  const record = fails.get(key);
+  if (record && record.until > Date.now()) {
+    const sec = Math.ceil((record.until - Date.now()) / 1000);
+    throw httpError(429, 'TOO_MANY_ATTEMPTS', `비밀번호를 여러 번 틀렸어요. ${sec}초 뒤에 다시 시도해 주세요.`, 'currentPassword');
+  }
+
+  const user = await User.findById(req.user.id).select('+passwordHash');
+  if (!user) throw httpError(401, 'UNAUTHORIZED', '계정을 찾을 수 없어요. 다시 로그인해 주세요.');
+  if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
+    const count = (record ? record.count : 0) + 1;
+    fails.set(key, count >= MAX_FAILS ? { count: 0, until: Date.now() + LOCK_MS } : { count, until: 0 });
+    throw httpError(400, 'WRONG_PASSWORD', '지금 비밀번호가 맞지 않아요.', 'currentPassword');
+  }
+  fails.delete(key);
+
+  if (await bcrypt.compare(newPassword, user.passwordHash)) {
+    throw httpError(400, 'SAME_PASSWORD', '지금 비밀번호와 다른 비밀번호로 정해 주세요.', 'newPassword');
+  }
+
+  await User.updateOne({ _id: user._id }, { $set: { passwordHash: await bcrypt.hash(newPassword, 10) } });
+  console.log(`[회원] 비밀번호 변경: ${user.loginId}`);
+  res.json({ ok: true });
+});
 /* ---------- 회원 탈퇴 ---------- */
 // 비밀번호를 한 번 더 확인하고, 계정과 그 사람의 데이터(차량·즐겨찾기·경로·주행 기록)를 모두 지워요.
 router.delete('/me', requireAuth, async (req, res) => {

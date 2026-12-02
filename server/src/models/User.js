@@ -21,6 +21,8 @@ const userSchema = new Schema(
     // 닉네임은 겹치면 안 돼요 (회원가입 '중복 확인')
     nickname: { type: String, trim: true, minlength: 2, maxlength: 20, unique: true, sparse: true },
     lastLoginAt: Date,
+        // 절감 금액 계산에 쓰는 기준 유가(원/L). 비어 있으면 기본값(전국 평균 또는 1,700원)을 써요.
+    fuelPriceWon: { type: Number, min: 500, max: 5000, default: null },
     settings: {
       voiceOn: { type: Boolean, default: true },
       volume: { type: Number, min: 0, max: 100, default: 80 },
