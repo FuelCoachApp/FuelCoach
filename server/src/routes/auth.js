@@ -6,6 +6,11 @@
 //   POST /api/auth/signup       { nickname, loginId, password, email, agreements }  → { token, user }  (이메일 인증을 마쳐야 해요)
 //   POST /api/auth/login        { loginId, password, remember }                           → { token, user, remember }
 //                               remember(자동 로그인)가 true 면 30일, 아니면 1일짜리 토큰
+//   POST /api/auth/find-id/send      { email }            아이디 찾기 인증번호 보내기 (가입된 이메일만) → { ok, expiresIn, devMode }
+//   POST /api/auth/find-id/verify    { email, code }      인증번호 확인 → { loginId, joinedAt }
+//   POST /api/auth/password/send     { email }            비밀번호 찾기 인증번호 보내기 → { ok, expiresIn, devMode }
+//   POST /api/auth/password/verify   { email, code }      인증번호 확인 → { ok, validFor, loginId } (10분 안에 reset)
+//   POST /api/auth/password/reset    { email, password }  새 비밀번호로 바꾸기 → { ok }
 //   GET  /api/auth/me           (토큰 필요)                                               → { user }
 //   DELETE /api/auth/me         { password } (토큰 필요)  회원 탈퇴 → 계정과 내 데이터 삭제   → { ok }
 const crypto = require('node:crypto');
@@ -28,6 +33,7 @@ const CODE_TTL_MS = 3 * 60 * 1000; // 인증번호 유효 시간 3분 (화면 �
 const RESEND_WAIT_MS = 30 * 1000; // 다시 보내기까지 기다리는 시간
 const MAX_CODE_ATTEMPTS = 5;
 const VERIFIED_VALID_MS = 30 * 60 * 1000; // 인증을 마친 뒤 가입까지 기다려 주는 시간
+const RESET_VALID_MS = 10 * 60 * 1000; // 인증을 마친 뒤 새 비밀번호를 정할 때까지 기다려 주는 시간
 
 // 없는 아이디여도 비밀번호 비교를 한 번 해서, 응답 시간으로 아이디 존재 여부를 알 수 없게 해요.
 const DUMMY_HASH = bcrypt.hashSync('dummy-password-for-timing', 10);
@@ -72,12 +78,9 @@ router.get('/check-login-id', async (req, res) => {
   res.json({ available: !taken });
 });
 
-/* ---------- 이메일 인증번호 보내기 ---------- */
-router.post('/email/send', async (req, res) => {
-  const email = str(req.body?.email).toLowerCase();
-  fail('email', email);
-  if (await User.exists({ email })) throw httpError(409, 'EMAIL_TAKEN', '이미 가입된 이메일이에요.', 'email');
-
+/* ---------- 이메일 인증번호 (회원가입·아이디 찾기·비밀번호 찾기가 함께 써요) ---------- */
+// 인증번호를 만들어 저장하고 메일로 보내요.
+async function issueCode(email, purpose) {
   const prev = await EmailVerification.findOne({ email });
   if (prev && Date.now() - prev.sentAt.getTime() < RESEND_WAIT_MS) {
     const sec = Math.ceil((RESEND_WAIT_MS - (Date.now() - prev.sentAt.getTime())) / 1000);
@@ -88,31 +91,28 @@ router.post('/email/send', async (req, res) => {
   const now = new Date();
   await EmailVerification.findOneAndUpdate(
     { email },
-    { email, codeHash: hashCode(email, code), sentAt: now, expiresAt: new Date(now.getTime() + CODE_TTL_MS), attempts: 0, verifiedAt: null },
+    { email, purpose, codeHash: hashCode(email, code), sentAt: now, expiresAt: new Date(now.getTime() + CODE_TTL_MS), attempts: 0, verifiedAt: null },
     { upsert: true },
   );
   try {
-    await sendVerificationCode(email, code);
+    await sendVerificationCode(email, code, purpose);
   } catch (err) {
     console.error(`[메일] 보내기 실패: ${err.message}`);
     await EmailVerification.deleteOne({ email });
     throw httpError(502, 'MAIL_FAILED', '인증 메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.', 'email');
   }
-  res.json({ ok: true, expiresIn: CODE_TTL_MS / 1000, devMode: !mailEnabled });
-});
+  return { ok: true, expiresIn: CODE_TTL_MS / 1000, devMode: !mailEnabled };
+}
 
-/* ---------- 인증번호 확인 ('확인' 버튼) ---------- */
-router.post('/email/verify', async (req, res) => {
-  const email = str(req.body?.email).toLowerCase();
-  const code = str(req.body?.code);
-  fail('email', email);
+// 인증번호가 맞는지 확인해요. 맞으면 validMs 동안 '인증 완료' 상태로 둬요.
+async function confirmCode(email, code, purpose, validMs) {
   if (!/^\d{6}$/.test(code)) throw httpError(400, 'BAD_REQUEST', '인증번호 6자리를 입력해 주세요.', 'code');
 
   const v = await EmailVerification.findOne({ email });
-  if (!v || v.expiresAt.getTime() < Date.now()) {
+  if (!v || (v.purpose || 'signup') !== purpose || v.expiresAt.getTime() < Date.now()) {
     throw httpError(400, 'CODE_EXPIRED', '인증번호가 없거나 만료됐어요. 인증번호를 다시 받아 주세요.', 'code');
   }
-  if (v.verifiedAt) return res.json({ ok: true, validFor: Math.round((v.expiresAt.getTime() - Date.now()) / 1000) });
+  if (v.verifiedAt) return Math.round((v.expiresAt.getTime() - Date.now()) / 1000);
   if (v.attempts >= MAX_CODE_ATTEMPTS) {
     throw httpError(429, 'CODE_LOCKED', '인증번호를 여러 번 틀렸어요. 인증번호를 다시 받아 주세요.', 'code');
   }
@@ -121,10 +121,91 @@ router.post('/email/verify', async (req, res) => {
     const left = MAX_CODE_ATTEMPTS - v.attempts - 1;
     throw httpError(400, 'CODE_MISMATCH', left > 0 ? `인증번호가 맞지 않아요. (${left}번 남음)` : '인증번호가 맞지 않아요. 인증번호를 다시 받아 주세요.', 'code');
   }
-  // 인증 완료: 이 이메일로 30분 안에 가입할 수 있어요.
   const now = Date.now();
-  await EmailVerification.updateOne({ _id: v._id }, { $set: { verifiedAt: new Date(now), expiresAt: new Date(now + VERIFIED_VALID_MS) } });
-  res.json({ ok: true, validFor: VERIFIED_VALID_MS / 1000 });
+  await EmailVerification.updateOne({ _id: v._id }, { $set: { verifiedAt: new Date(now), expiresAt: new Date(now + validMs) } });
+  return validMs / 1000;
+}
+
+// 인증을 마친(확인 버튼까지 누른) 상태인지
+async function isConfirmed(email, purpose) {
+  const v = await EmailVerification.findOne({ email });
+  return !!v && (v.purpose || 'signup') === purpose && !!v.verifiedAt && v.expiresAt.getTime() >= Date.now();
+}
+
+// 가입된 이메일인지 확인 (아이디·비밀번호 찾기용)
+async function findUserByEmail(email) {
+  fail('email', email);
+  const user = await User.findOne({ email });
+  if (!user) throw httpError(404, 'EMAIL_NOT_FOUND', '가입된 이메일이 아니에요. 이메일을 다시 확인해 주세요.', 'email');
+  return user;
+}
+
+const ymd = (d) => {
+  const t = new Date(d);
+  return `${t.getFullYear()}.${String(t.getMonth() + 1).padStart(2, '0')}.${String(t.getDate()).padStart(2, '0')}`;
+};
+
+/* ---------- 회원가입: 이메일 인증번호 보내기 ---------- */
+router.post('/email/send', async (req, res) => {
+  const email = str(req.body?.email).toLowerCase();
+  fail('email', email);
+  if (await User.exists({ email })) throw httpError(409, 'EMAIL_TAKEN', '이미 가입된 이메일이에요.', 'email');
+  res.json(await issueCode(email, 'signup'));
+});
+
+/* ---------- 회원가입: 인증번호 확인 ('확인' 버튼) ---------- */
+router.post('/email/verify', async (req, res) => {
+  const email = str(req.body?.email).toLowerCase();
+  fail('email', email);
+  // 인증 완료: 이 이메일로 30분 안에 가입할 수 있어요.
+  const validFor = await confirmCode(email, str(req.body?.code), 'signup', VERIFIED_VALID_MS);
+  res.json({ ok: true, validFor });
+});
+
+/* ---------- 아이디 찾기: 가입한 이메일로 인증번호 보내기 ---------- */
+router.post('/find-id/send', async (req, res) => {
+  const email = str(req.body?.email).toLowerCase();
+  await findUserByEmail(email);
+  res.json(await issueCode(email, 'find-id'));
+});
+
+/* ---------- 아이디 찾기: 인증번호 확인 → 아이디 알려 주기 ---------- */
+router.post('/find-id/verify', async (req, res) => {
+  const email = str(req.body?.email).toLowerCase();
+  const user = await findUserByEmail(email);
+  await confirmCode(email, str(req.body?.code), 'find-id', 60 * 1000);
+  await EmailVerification.deleteOne({ email }); // 한 번 쓰면 끝
+  res.json({ loginId: user.loginId, joinedAt: ymd(user.createdAt) });
+});
+
+/* ---------- 비밀번호 찾기: 가입한 이메일로 인증번호 보내기 ---------- */
+router.post('/password/send', async (req, res) => {
+  const email = str(req.body?.email).toLowerCase();
+  await findUserByEmail(email);
+  res.json(await issueCode(email, 'reset-pw'));
+});
+
+/* ---------- 비밀번호 찾기: 인증번호 확인 → 10분 안에 새 비밀번호를 정할 수 있어요 ---------- */
+router.post('/password/verify', async (req, res) => {
+  const email = str(req.body?.email).toLowerCase();
+  const user = await findUserByEmail(email);
+  const validFor = await confirmCode(email, str(req.body?.code), 'reset-pw', RESET_VALID_MS);
+  res.json({ ok: true, validFor, loginId: user.loginId });
+});
+
+/* ---------- 비밀번호 찾기: 새 비밀번호로 바꾸기 ---------- */
+router.post('/password/reset', async (req, res) => {
+  const email = str(req.body?.email).toLowerCase();
+  const password = String(req.body?.password ?? '');
+  const user = await findUserByEmail(email);
+  fail('password', password);
+  if (!(await isConfirmed(email, 'reset-pw'))) {
+    throw httpError(400, 'EMAIL_NOT_VERIFIED', '이메일 인증을 먼저 마쳐 주세요. (인증번호 입력 후 확인)', 'code');
+  }
+  await User.updateOne({ _id: user._id }, { $set: { passwordHash: await bcrypt.hash(password, 10) } });
+  await EmailVerification.deleteOne({ email }); // 한 번 쓰면 끝
+  console.log(`[회원] 비밀번호 재설정: ${user.loginId}`);
+  res.json({ ok: true });
 });
 
 /* ---------- 회원가입 ---------- */
@@ -151,8 +232,7 @@ router.post('/signup', async (req, res) => {
   if (await User.exists({ email })) throw httpError(409, 'EMAIL_TAKEN', '이미 가입된 이메일이에요.', 'email');
 
   // 3) 이메일 인증을 '확인'까지 마쳤는지
-  const v = await EmailVerification.findOne({ email });
-  if (!v || !v.verifiedAt || v.expiresAt.getTime() < Date.now()) {
+  if (!(await isConfirmed(email, 'signup'))) {
     throw httpError(400, 'EMAIL_NOT_VERIFIED', '이메일 인증을 먼저 마쳐 주세요. (인증번호 입력 후 확인)', 'code');
   }
 

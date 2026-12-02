@@ -1,8 +1,11 @@
 // [프레임] 목적지 검색  |  주소: /search
-import { useState, type ReactNode } from 'react'
+// - 처음엔 빈 칸. 입력하고 0.3초 쉬면 서버(/api/places/search)로 천안 지역 장소만 찾아요.
+// - 장소를 고르면 '최근'에 바로 올라가요 (이 기기에 저장, 입력한 글자로 걸러서 보여 줘요).
+import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Icon } from '../../components/ui'
-import { mockSearchPlaces, mockSearchRecent } from '../../mocks/data'
+import { apiFetch } from '../../lib/auth'
+import { addRecent, getRecent, removeRecent, type Place, type RecentPlace } from '../../lib/recentSearch'
 import './SearchScreen.css'
 
 /** 검색어와 같은 부분을 민트색으로 표시 */
@@ -18,16 +21,59 @@ function highlight(text: string, query: string): ReactNode {
   )
 }
 
+/** 주소에서 '충남' 같은 앞부분을 빼고 짧게 */
+const shortAddress = (a: string) => a.replace(/^(충남|충청남도)\s*/, '')
+
 export function SearchScreen() {
   const navigate = useNavigate()
-  const [query, setQuery] = useState('천안')
+  const [query, setQuery] = useState('')
+  const [recentAll, setRecentAll] = useState<RecentPlace[]>(getRecent)
+  const [places, setPlaces] = useState<Place[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const q = query.trim()
-  // TODO(기능): 카카오 장소 검색 API로 바꾸기 (입력 후 0.3초 쉬면 검색)
-  const recent = mockSearchRecent.filter((r) => !q || r.name.includes(q))
-  const places = q ? mockSearchPlaces.filter((p) => p.name.includes(q)) : []
 
-  // TODO(기능): 고른 장소를 목적지로 경로 추천 화면 열기
-  const handlePick = (_id: string) => navigate('/route')
+  // 입력하고 0.3초 쉬면 검색 (이전 요청은 취소)
+  useEffect(() => {
+    setError(null)
+    if (!q) {
+      setPlaces([])
+      setLoading(false)
+      return
+    }
+    const ctrl = new AbortController()
+    setLoading(true)
+    const t = setTimeout(() => {
+      apiFetch(`/api/places/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal })
+        .then(async (res) => {
+          const body = await res.json().catch(() => ({}))
+          if (!res.ok) throw new Error(body.message || `서버 오류 (HTTP ${res.status})`)
+          setPlaces((body as { places: Place[] }).places)
+        })
+        .catch((err: Error) => {
+          if (err.name === 'AbortError') return
+          setPlaces([])
+          setError(err.message === 'Failed to fetch' ? '서버에 연결하지 못했어요. server 폴더에서 npm run dev 를 켜 주세요.' : err.message)
+        })
+        .finally(() => {
+          if (!ctrl.signal.aborted) setLoading(false)
+        })
+    }, 300)
+    return () => {
+      clearTimeout(t)
+      ctrl.abort()
+    }
+  }, [q])
+
+  const recent = recentAll.filter((r) => !q || r.name.includes(q))
+  const recentIds = new Set(recent.map((r) => r.id))
+  const placeRows = places.filter((p) => !recentIds.has(p.id)) // 최근에 있는 곳은 한 번만
+
+  // TODO(기능): 고른 장소를 목적지로 경로 추천 화면 열기 (지금은 '최근'에 저장만 하고 이동)
+  const handlePick = (place: Place) => {
+    setRecentAll(addRecent(place))
+    navigate('/route')
+  }
 
   return (
     <main className="screen search">
@@ -37,7 +83,7 @@ export function SearchScreen() {
         </button>
         <label className="search__field">
           <Icon name="search" size={20} strokeWidth={2.2} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="어디로 갈까요?" autoFocus aria-label="목적지 검색" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="천안 어디로 갈까요?" autoFocus aria-label="목적지 검색" />
           {query && (
             <button className="search__clear" onClick={() => setQuery('')} aria-label="지우기">
               <Icon name="close" size={12} strokeWidth={2.8} />
@@ -50,32 +96,44 @@ export function SearchScreen() {
         <section>
           <h2 className="search__section">최근</h2>
           {recent.map((r) => (
-            <button key={r.id} className="search-row" onClick={() => handlePick(r.id)}>
-              <Icon name="clock" size={22} />
-              <div className="search-row__body">
-                <b>{highlight(r.name, q)}</b>
-                <span>{r.detail}</span>
-              </div>
-              <Badge tone="mint-soft">{r.tag}</Badge>
-            </button>
+            <div key={r.id} className="search-row">
+              <button className="search-row__main" onClick={() => handlePick(r)}>
+                <Icon name="clock" size={22} />
+                <div className="search-row__body">
+                  <b>{highlight(r.name, q)}</b>
+                  <span>{shortAddress(r.address)}</span>
+                </div>
+                <Badge tone="mint-soft">{r.count > 1 ? `${r.count}회 방문` : '최근'}</Badge>
+              </button>
+              <button className="search-row__remove" onClick={() => setRecentAll(removeRecent(r.id))} aria-label={`${r.name} 최근 기록 지우기`}>
+                <Icon name="close" size={12} strokeWidth={2.4} />
+              </button>
+            </div>
           ))}
         </section>
       )}
 
-      {places.length > 0 && (
+      {placeRows.length > 0 && (
         <section>
           <h2 className="search__section">장소</h2>
-          {places.map((p) => (
-            <button key={p.id} className="search-row" onClick={() => handlePick(p.id)}>
-              <Icon name="pin" size={22} />
-              <div className="search-row__body">
-                <b>{highlight(p.name, q)}</b>
-                <span>{p.detail}</span>
-              </div>
-            </button>
+          {placeRows.map((p) => (
+            <div key={p.id} className="search-row">
+              <button className="search-row__main" onClick={() => handlePick(p)}>
+                <Icon name="pin" size={22} />
+                <div className="search-row__body">
+                  <b>{highlight(p.name, q)}</b>
+                  <span>{shortAddress(p.address)}{p.category ? ` · ${p.category}` : ''}</span>
+                </div>
+              </button>
+            </div>
           ))}
         </section>
       )}
+
+      {q && !loading && !error && places.length === 0 && recent.length === 0 && (
+        <p className="search__empty">천안 지역에서 '{q}'에 맞는 장소가 없어요.</p>
+      )}
+      {error && <p className="search__empty search__empty--error">{error}</p>}
     </main>
   )
 }

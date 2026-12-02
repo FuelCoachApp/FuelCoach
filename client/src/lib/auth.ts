@@ -230,3 +230,31 @@ export async function apiFetch(path: string, init: RequestInit = {}) {
   }
   return res
 }
+
+/* ---------- 아이디 찾기 · 비밀번호 찾기 ---------- */
+export type RecoverPurpose = 'find-id' | 'reset-pw'
+const RECOVER_PATH: Record<RecoverPurpose, string> = { 'find-id': '/api/auth/find-id', 'reset-pw': '/api/auth/password' }
+
+/** 가입한 이메일로 인증번호 보내기 (가입 안 된 이메일이면 오류) */
+export async function sendRecoverCode(purpose: RecoverPurpose, email: string) {
+  return request<{ ok: boolean; expiresIn: number; devMode: boolean }>(`${RECOVER_PATH[purpose]}/send`, {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+/** 인증번호 확인. 아이디 찾기면 아이디·가입일을, 비밀번호 찾기면 아이디를 돌려줘요. */
+export async function verifyRecoverCode(purpose: RecoverPurpose, email: string, code: string) {
+  return request<{ loginId: string; joinedAt?: string }>(`${RECOVER_PATH[purpose]}/verify`, {
+    method: 'POST',
+    body: JSON.stringify({ email, code }),
+  })
+}
+
+/** 새 비밀번호로 바꾸기 (비밀번호 찾기에서 인증을 마친 뒤 10분 안에) */
+export async function resetPassword(email: string, password: string) {
+  return request<{ ok: boolean }>('/api/auth/password/reset', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  })
+}

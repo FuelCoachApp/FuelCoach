@@ -117,3 +117,46 @@ async function getDirections({
 }
 
 module.exports = { getDirections, trimRoute };
+
+/* ---------- 장소 검색 (카카오 로컬 키워드 검색) ---------- */
+// 천안시 범위(대략적인 사각형)로 찾고, 주소가 '천안'인 곳만 남겨요.
+const PLACE_URL = 'https://dapi.kakao.com/v2/local/search/keyword.json';
+const CHEONAN_RECT = '126.98,36.66,127.38,36.98'; // 서쪽 경도, 남쪽 위도, 동쪽 경도, 북쪽 위도
+
+async function searchPlaces(query, near) {
+  const params = new URLSearchParams({ query, rect: CHEONAN_RECT, size: '15' });
+  if (near) {
+    params.set('x', String(near.x));
+    params.set('y', String(near.y));
+    params.set('sort', 'accuracy');
+  }
+  let res;
+  try {
+    res = await fetch(`${PLACE_URL}?${params}`, {
+      headers: { Authorization: `KakaoAK ${config.kakaoKey}` },
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch (err) {
+    if (err.name === 'TimeoutError') throw httpError(504, 'KAKAO_TIMEOUT', '카카오 장소 검색 응답이 5초 넘게 없어요.');
+    throw httpError(502, 'KAKAO_UNREACHABLE', '카카오 서버에 연결하지 못했어요.');
+  }
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 401) throw httpError(502, 'KAKAO_AUTH', '카카오 REST API 키가 틀렸어요. server/.env를 확인해 주세요.');
+  if (res.status === 403) throw httpError(502, 'KAKAO_FORBIDDEN', '카카오 콘솔에서 카카오맵(로컬) API 사용 설정을 켜 주세요.');
+  if (res.status === 429) throw httpError(503, 'KAKAO_QUOTA', '카카오 호출 한도를 넘었어요.');
+  if (!res.ok) throw httpError(502, 'KAKAO_ERROR', `카카오 오류 (HTTP ${res.status}) ${body.msg || body.message || ''}`.trim());
+
+  return (body.documents || [])
+    .filter((d) => /천안/.test(`${d.address_name} ${d.road_address_name}`))
+    .map((d) => ({
+      id: d.id,
+      name: d.place_name,
+      address: d.road_address_name || d.address_name,
+      category: d.category_group_name || '',
+      x: Number(d.x),
+      y: Number(d.y),
+      distance: d.distance ? Number(d.distance) : undefined, // m (near 를 보냈을 때만)
+    }));
+}
+
+module.exports.searchPlaces = searchPlaces;

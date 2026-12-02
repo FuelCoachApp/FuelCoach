@@ -5,12 +5,6 @@
 // 화면 코드는 거의 건드리지 않아도 돼요.
 // ================================================================
 
-/* ---------- 계정 ---------- */
-export const mockAccount = {
-  maskedId: 'beom****23',
-  joinedAt: '2026.11.12',
-}
-
 /* ---------- 내 차 ---------- */
 export type VehicleType = 'sedan' | 'suv' | 'compact' | 'van'
 export type Fuel = 'gasoline' | 'diesel' | 'lpg' | 'hybrid'
@@ -163,17 +157,6 @@ export const mockNotices = [
   { id: 'n1', title: '베타 서비스 오픈 안내', date: '2026.11.30 (예시)', lines: ['FuelCoach 베타 서비스를 시작해요 (예시)'] },
 ]
 
-/* ---------- 검색 ---------- */
-export const mockSearchRecent = [
-  { id: 's1', name: '천안아산역', detail: '아산시 배방읍 · 8.1km', tag: '최근' },
-  { id: 's2', name: '천안종합터미널', detail: '천안시 동남구 · 4.3km', tag: '3회 방문' },
-]
-export const mockSearchPlaces = [
-  { id: 'p1', name: '천안시청', detail: '천안시 서북구 · 5.0km' },
-  { id: 'p2', name: '천안역', detail: '천안시 동남구 · 3.6km' },
-  { id: 'p3', name: '천안삼거리공원', detail: '천안시 동남구 · 4.9km' },
-  { id: 'p4', name: '천안종합운동장', detail: '천안시 서북구 · 6.2km' },
-]
 
 /* ---------- 경로 추천 ---------- */
 export const mockRoutePoints = { start: '내 위치', via: '천안시청 (경유)', end: '백석대학교' }
