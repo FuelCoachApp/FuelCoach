@@ -370,6 +370,10 @@ export function MainScreen() {
         <div ref={bodyRef} className="home-panel__body">
           {tab === 'favorites' ? (
             <>
+              <button className="add-row" onClick={() => navigate('/favorites')}>
+                <span className="add-row__icon"><Icon name="plus" size={16} /></span>
+                즐겨찾기 추가 · 관리
+              </button>
               {favoritePlaces.map((p) => (
                 <ListRow
                   key={`place-${p.id}`}
@@ -401,10 +405,6 @@ export function MainScreen() {
               {!hasFavorites && (
                 <p className="home-panel__empty">저장된 즐겨찾기가 아직 없어요.</p>
               )}
-              <button className="add-row" onClick={() => navigate('/favorites')}>
-                <span className="add-row__icon"><Icon name="plus" size={16} /></span>
-                즐겨찾기 추가 · 관리
-              </button>
             </>
           ) : recentPlaces.length > 0 ? (
             recentPlaces.map((r) => (
