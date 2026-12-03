@@ -226,7 +226,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     }
     // 거의 안 움직였으면 기록·에코 점수를 남기지 않아요 (절감 금액은 0원)
     const tooShort = summary.distanceM < MIN_TRIP_M
-    updateDriveSession({ summary: tooShort ? { ...summary, savedWon: 0, savedL: 0 } : summary })
+    // 도착 화면 절감 금액: 너무 짧으면 0원 · 모의 주행이면 '모의 주행' · 실제 주행이면 서버 계산을 기다려요('계산 중')
+    updateDriveSession({ summary: tooShort ? { ...summary, savedWon: 0, savedL: 0 } : sim ? { ...summary, saveState: 'sim' } : summary })
     // 주행 기록 저장 → 서버가 절감 연료·금액을 계산 → 도착 화면 · 나의 정보에 바로 반영
     // 모의 주행(?sim=1)은 확인용이라 기록·점수에 넣지 않아요
     if (!sim && !tooShort) saveTrip({
@@ -240,7 +241,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       hardAccel: hardAccel.current,
       coachingEvents: coachingLog.current,
     }).then((trip) => {
-      if (trip) updateDriveSession({ summary: { ...summary, savedWon: trip.savedWon, savedL: trip.savedL } })
+      // 저장에 실패하면 '계산 중'에 머물지 않게 알려요 (리포트 · 누적에도 안 들어가요)
+      updateDriveSession({ summary: trip ? { ...summary, savedWon: trip.savedWon, savedL: trip.savedL } : { ...summary, saveState: 'failed' } })
     })
     navigate(arrived ? '/drive/arrive' : '/report', { replace: true })
   }

@@ -32,6 +32,8 @@ export type TripSummary = {
   /** 서버가 계산한 절감 금액·연료 (저장이 끝나면 채워져요) */
   savedWon?: number
   savedL?: number
+  /** 절감 금액이 안 오는 까닭: sim = 모의 주행이라 기록 안 함, failed = 서버 저장 실패 (없으면 계산 중) */
+  saveState?: 'sim' | 'failed'
 }
 
 type Session = {

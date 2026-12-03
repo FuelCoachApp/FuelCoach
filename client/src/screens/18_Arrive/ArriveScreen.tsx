@@ -37,8 +37,16 @@ export function ArriveScreen() {
   const arrivedAt = summary ? formatArrival(0, new Date(summary.arrivedAt)) : mockDestination.arrive
   const duration = summary ? `${Math.max(1, Math.round(summary.durationS / 60))}분` : mockTripSummary.duration
   const distance = summary ? formatDistance(summary.distanceM) : mockTripSummary.distance
-  // 서버가 계산하면 채워져요 (저장 중이면 '계산 중')
-  const saving = summary ? (summary.savedWon !== undefined ? `${summary.savedWon.toLocaleString('ko-KR')}원` : '계산 중') : mockTripSummary.saving
+  // 서버가 계산하면 채워져요 (저장 중이면 '계산 중', 모의 주행은 기록을 안 해서 '모의 주행', 저장 실패면 '저장 실패')
+  const saving = !summary
+    ? mockTripSummary.saving
+    : summary.savedWon !== undefined
+      ? `${summary.savedWon.toLocaleString('ko-KR')}원`
+      : summary.saveState === 'sim'
+        ? '모의 주행'
+        : summary.saveState === 'failed'
+          ? '저장 실패'
+          : '계산 중'
   // TODO(데이터): 절감 금액은 주행 기록 계산(서버)이 생기면 바꾸기
   // TODO(기능): 설정의 '도착하면 리포트로 자동 이동'이 꺼져 있으면 타이머를 돌리지 않기
   const goReport = () => navigate('/report')
