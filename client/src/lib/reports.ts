@@ -19,6 +19,8 @@ export type TripItem = {
   estimatedL: number
   pricePerL: number | null
   ecoScore: number | null
+  /** 급가속 횟수 (재기 전의 옛 기록은 null) */
+  hardAccel?: number | null
   coachingFollowed: number
   coachingTotal: number
   /** 월별 목록에서만: 며칠인지 (한국 시간) */

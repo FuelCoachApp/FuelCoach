@@ -67,6 +67,11 @@ export function ReportScreen() {
                 : '이번 주행에는 코칭 지점이 없었어요'
               : '주행을 마치면 점수가 나와요'}
           </p>
+          {latest?.hardAccel != null && (
+            <p className="rp-eco__events">
+              {latest.hardAccel > 0 ? `급가속 ${latest.hardAccel}번` : '급가속이 없었어요'}
+            </p>
+          )}
         </section>
 
         <div className="rp-tiles">
@@ -148,7 +153,9 @@ export function ReportScreen() {
                   <b>{tr.destLabel || '주행'}</b>
                   <span>
                     {timeLabel(tr.startedAt)} · {minutes(tr.durationS)} · {km(tr.distanceM)}
-                    {tr.ecoScore != null ? ` · 에코 ${tr.ecoScore}점` : ''}
+                  </span>
+                  <span>
+                    {[tr.ecoScore != null && `에코 ${tr.ecoScore}점`, tr.hardAccel != null && `급가속 ${tr.hardAccel}번`].filter(Boolean).join(' · ')}
                   </span>
                 </div>
                 <em>약 {won(tr.savedWon)}원</em>

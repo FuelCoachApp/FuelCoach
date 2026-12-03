@@ -73,6 +73,7 @@ function tripView(t) {
     durationS: t.measured?.durationS ?? 0,
     avgKmh: t.measured?.avgKmh ?? null,
     maxKmh: t.measured?.maxKmh ?? null,
+    hardAccel: t.measured?.hardAccel ?? null, // 급가속 횟수 (재기 전의 옛 기록은 null)
     savedL: t.fuel?.savedL ?? 0,
     savedWon: t.fuel?.savedWon ?? 0,
     estimatedL: t.fuel?.estimatedL ?? 0,
