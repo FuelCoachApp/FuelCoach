@@ -10,6 +10,10 @@
   background: var(--overlay);
   border: 2px solid var(--lavender);
 }
+.nav-card--bear-left,
+.nav-card--bear-right,
+.nav-card--rotary,
+.nav-card--waypoint,
 .nav-card--right,
 .nav-card--left,
 .nav-card--straight,
@@ -32,6 +36,10 @@
   color: #fff;
   background: var(--lavender);
 }
+.nav-card--bear-left .nav-card__tile,
+.nav-card--bear-right .nav-card__tile,
+.nav-card--rotary .nav-card__tile,
+.nav-card--waypoint .nav-card__tile,
 .nav-card--right .nav-card__tile,
 .nav-card--left .nav-card__tile,
 .nav-card--straight .nav-card__tile,
@@ -54,6 +62,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.nav-card--bear-left .nav-card__title,
+.nav-card--bear-right .nav-card__title,
+.nav-card--rotary .nav-card__title,
+.nav-card--waypoint .nav-card__title,
 .nav-card--right .nav-card__title,
 .nav-card--left .nav-card__title,
 .nav-card--straight .nav-card__title,
@@ -106,6 +118,10 @@
 .lane--on {
   background: var(--lavender);
 }
+.nav-card--bear-left .lane--on,
+.nav-card--bear-right .lane--on,
+.nav-card--rotary .lane--on,
+.nav-card--waypoint .lane--on,
 .nav-card--right .lane--on,
 .nav-card--left .lane--on,
 .nav-card--straight .lane--on,
@@ -512,3 +528,4 @@
   font-size: 12px;
   letter-spacing: -0.3px;
 }
+

@@ -18,7 +18,7 @@ import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
-import { guideShort, guideTitle, guideVoice, guidesOnPath, nextGuides } from '../../lib/guidance'
+import { guideShort, guideTitle, guideVoice, guidesOnPath, nextGuides, voiceStage } from '../../lib/guidance'
 import { driveSession, toDriveVehicle, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
 import { useVehicles } from '../../lib/vehicles'
 import { MIN_TRIP_M, saveTrip } from '../../lib/trips'
@@ -91,7 +91,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       attrs: (sim && p.type === 'CAMERA' ? { ...p.attrs, limitKmh: simLimitKmh } : p.attrs) as CoachPoint['attrs'],
       alongM: projectOnPath(route.path, cum, [p.x, p.y])?.alongM ?? p.alongM,
     }))
-    return { cum, total: cum[cum.length - 1], guides: guidesOnPath(route.guides ?? [], route.path, cum), points }
+    return { cum, total: cum[cum.length - 1], guides: guidesOnPath(route.guides ?? [], route.path, cum, route.roads ?? []), points }
   }, [route, sim, simLimitKmh])
 
   const prog = geo && route && live.pos ? projectOnPath(route.path, geo.cum, live.pos) : null
@@ -158,17 +158,18 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertId])
 
-  // 회전 안내: 300m 앞, 60m 앞에서 한 번씩 읽어요
+  // 길안내 음성: 회전은 300m·직전, 고속도로 출입구·톨게이트·휴게소는 1km·300m·직전에 한 번씩
+  //   예) "300미터 앞, 천안대로 방면 좌회전입니다."  "1킬로미터 앞, 천안 톨게이트입니다. 하이패스 차로를 이용하세요."
   const spoken = useRef(new Set<string>())
   useEffect(() => {
-    if (!guide || !prog || guide.turn === 'straight') return
-    const stage = guideDist <= 60 ? 'near' : guideDist <= 300 ? 'far' : null
+    if (!guide || !prog || guide.type === 0) return // 그냥 직진은 읽지 않아요
+    const stage = voiceStage(guide, guideDist)
     if (!stage) return
     const key = `${guide.x},${guide.y}:${stage}`
     if (spoken.current.has(key)) return
     spoken.current.add(key)
     if (stage === 'near' && guide.turn !== 'arrive') firePulse('guide')
-    if (voice.guideOn) speak(guideVoice(guide, guideDist), voice.guideVol)
+    if (voice.guideOn) speak(guideVoice(guide, guideDist, { hipass: vehicle?.hipass }), voice.guideVol)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guide, Math.round(guideDist / 10)])
 
@@ -266,7 +267,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const chipShown = coachAlert && coachAlert.style === 'chip'
   const mutedShown = !coach.on && !coachAlert
   const speedTop = slotTop + (cardShown ? 112 : chipShown || mutedShown ? 58 : 0)
-  const showHipass = !!(vehicle?.hipass && route && route.toll > 0 && guide?.turn === 'ic' && guideDist < 2000)
+  const showHipass = !!(vehicle?.hipass && route && route.toll > 0 && guide?.turn === 'toll' && guideDist < 2000)
 
   /* ---------- 화면 아래 상태 안내 ---------- */
   const liveText = liveStatusText(live.status)
@@ -307,7 +308,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         <NavCard
           maneuver={guide.turn}
           title={guideTitle(guide)}
-          toll={guide.turn === 'ic' && route && route.toll > 0 ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
+          toll={guide.turn === 'toll' && route && route.toll > 0 ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
           distance={formatDistance(guideDist)}
           next={afterGuide ? guideShort(afterGuide, guide.alongM) : null}
         />

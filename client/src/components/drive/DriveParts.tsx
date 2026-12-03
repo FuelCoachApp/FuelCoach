@@ -44,6 +44,12 @@ const TURN_ICON: Record<Exclude<Maneuver | Turn, 'ic'>, IconName> = {
   straight: 'arrowUp',
   uturn: 'uturn',
   arrive: 'flag',
+  'bear-left': 'bearLeft',
+  'bear-right': 'bearRight',
+  rotary: 'roundabout',
+  toll: 'toll',
+  rest: 'rest',
+  waypoint: 'pin',
 }
 export function NavCard({ maneuver, title, toll, distance, next, lanes = [], activeLanes = [] }: NavCardProps) {
   return (

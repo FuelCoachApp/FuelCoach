@@ -7,6 +7,7 @@ export type IconName =
   | 'navigate' | 'locate' | 'refresh' | 'menu' | 'check' | 'pencil' | 'info' | 'shield'
   | 'car' | 'swap' | 'sound' | 'mute' | 'camera' | 'toll' | 'curve' | 'congestion'
   | 'signal' | 'bump' | 'pin' | 'plus' | 'arrowUp' | 'turnRight' | 'turnLeft' | 'uturn' | 'flag'
+  | 'bearRight' | 'bearLeft' | 'roundabout' | 'rest'
   | 'gear' | 'clock' | 'close' | 'chevronUp' | 'fuel' | 'bars'
   | 'oil' | 'coolant' | 'battery' | 'brake' | 'engine' | 'tire'
   | 'trafficLight' | 'child' | 'intersection' | 'phoneOff' | 'hipass'
@@ -46,6 +47,10 @@ const PATHS: Record<IconName, ReactNode> = {
   turnLeft: <path d="M17 20v-7a4 4 0 0 0-4-4H6M9 5.5 5.5 9 9 12.5" />,
   uturn: <path d="M8 20V9a4 4 0 0 1 8 0v6M12.5 12 16 15.5 19.5 12" />,
   flag: <path d="M6 21V4M6 4h11l-2.5 4L17 12H6" />,
+  bearRight: <path d="M9 21v-7.5c0-1.2.5-2.3 1.3-3.2L16 4.5M11 4h5.5v5.5" />,
+  bearLeft: <path d="M15 21v-7.5c0-1.2-.5-2.3-1.3-3.2L8 4.5M13 4H7.5v5.5" />,
+  roundabout: <><circle cx="12" cy="10" r="4" /><path d="M12 21v-7M16 10h4M17.5 7.5 20 10l-2.5 2.5" /></>,
+  rest: <><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9z" /><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5v2.5M11 3v3M14 3.5v2.5" /></>,
   gear: <><circle cx="12" cy="12" r="3.2" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /><circle cx="12" cy="12" r="6.5" /></>,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
   close: <path d="M7 7l10 10M17 7 7 17" />,
