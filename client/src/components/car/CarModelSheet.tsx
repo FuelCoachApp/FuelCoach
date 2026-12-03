@@ -9,9 +9,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BottomSheet, Icon } from '../ui'
 import { fetchCarFamilies, fetchCarVariants, searchCarModels, type CarFamily, type CarModel } from '../../lib/carModels'
+import { VEHICLE_TYPES, type VehicleType } from '../../mocks/data'
 
 type Props = {
   maker: string
+  /** 폼에서 고른 차종(승용·SUV·경차·승합) — 그 차종 모델만 보여 줘요 (없으면 전체) */
+  vehicleType?: VehicleType | null
   selectedId: string | null
   /** null = 목록에 내 차가 없어요 → 보고 있던 차 이름·연식을 같이 넘겨서 직접 입력 칸에 미리 채워요 */
   onPick: (m: CarModel | null, ctx?: { family?: string; year?: number | null }) => void
@@ -29,8 +32,11 @@ const squash = (s: string) => s.replace(/\s+/g, '').toLowerCase()
 const yearRange = (years: number[]) =>
   years.length ? (years.length === 1 ? `${years[0]}년` : `${years[years.length - 1]}~${years[0]}년`) : '연식 정보 없음'
 
-export function CarModelSheet({ maker, selectedId, onPick, onClose }: Props) {
+export function CarModelSheet({ maker, vehicleType = null, selectedId, onPick, onClose }: Props) {
   const [step, setStep] = useState<Step>({ kind: 'family' })
+  // 차종 거르기: 처음엔 폼에서 고른 차종, '전체 차종 보기'를 누르면 풀어요
+  const [typeFilter, setTypeFilter] = useState<VehicleType | null>(vehicleType)
+  const typeLabel = VEHICLE_TYPES.find((t) => t.value === typeFilter)?.label
   const [q, setQ] = useState('')
   const [families, setFamilies] = useState<CarFamily[] | null>(null)
   const [variants, setVariants] = useState<CarModel[] | null>(null)
@@ -42,21 +48,23 @@ export function CarModelSheet({ maker, selectedId, onPick, onClose }: Props) {
     if (err.name !== 'AbortError') setError(err.message === 'Failed to fetch' ? '서버에 연결하지 못했어요.' : err.message)
   }
 
-  // 1) 이 제조사의 차 이름 목록
+  // 1) 이 제조사의 차 이름 목록 (차종으로 거른 것)
   useEffect(() => {
     const ctrl = new AbortController()
-    fetchCarFamilies(maker, ctrl.signal).then(setFamilies).catch(fail)
+    setFamilies(null)
+    setStep({ kind: 'family' })
+    fetchCarFamilies(maker, typeFilter, ctrl.signal).then(setFamilies).catch(fail)
     return () => ctrl.abort()
-  }, [maker])
+  }, [maker, typeFilter])
 
   // 3) 엔진 목록
   useEffect(() => {
     if (step.kind !== 'variant') return
     const ctrl = new AbortController()
     setVariants(null)
-    fetchCarVariants(maker, step.family.family, step.certYear, ctrl.signal).then((b) => setVariants(b.models)).catch(fail)
+    fetchCarVariants(maker, step.family.family, step.certYear, typeFilter, ctrl.signal).then((b) => setVariants(b.models)).catch(fail)
     return () => ctrl.abort()
-  }, [maker, step])
+  }, [maker, step, typeFilter])
 
   // 단계가 바뀌면 목록을 맨 위로
   useEffect(() => {
@@ -132,7 +140,7 @@ export function CarModelSheet({ maker, selectedId, onPick, onClose }: Props) {
         : `${step.family.family}${step.carYear ? ` · ${step.carYear}년식` : ''}`
   const desc =
     step.kind === 'family'
-      ? `${maker} · 차 이름을 골라 주세요`
+      ? `${maker}${typeLabel ? ` · ${typeLabel}` : ''} · 차 이름을 골라 주세요`
       : step.kind === 'year'
         ? '내 차 연식을 골라 주세요. 그해에 맞는 공인연비를 찾아 드려요.'
         : '엔진을 골라 주세요. 오른쪽 숫자는 에너지공단 공인 복합연비예요.'
@@ -190,6 +198,26 @@ export function CarModelSheet({ maker, selectedId, onPick, onClose }: Props) {
         </label>
       )}
 
+      {step.kind === 'family' && vehicleType && (
+        <div className="carpick-filter">
+          {typeFilter ? (
+            <>
+              <span>
+                <b>{typeLabel}</b>만 보고 있어요
+              </span>
+              <button type="button" onClick={() => setTypeFilter(null)}>전체 차종 보기</button>
+            </>
+          ) : (
+            <>
+              <span>모든 차종을 보고 있어요</span>
+              <button type="button" onClick={() => setTypeFilter(vehicleType)}>
+                {VEHICLE_TYPES.find((t) => t.value === vehicleType)?.label}만 보기
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
       <div ref={listRef} className="carpick-list" role="listbox" aria-label={title}>
         {error && <p className="carpick-empty" role="alert">{error}</p>}
 
@@ -204,6 +232,11 @@ export function CarModelSheet({ maker, selectedId, onPick, onClose }: Props) {
                 <Icon name="chevron" size={18} />
               </button>
             ))
+          ) : !q.trim() && typeFilter ? (
+            <p className="carpick-empty">
+              {maker}에는 {typeLabel} 자료가 없어요.{' '}
+              <button type="button" className="carpick-link" onClick={() => setTypeFilter(null)}>전체 차종 보기</button>
+            </p>
           ) : found === null ? (
             <p className="carpick-empty">찾는 중…</p>
           ) : found.models.length ? (

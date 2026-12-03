@@ -347,3 +347,28 @@
 .manual-car .field__input {
   width: 0;
 }
+
+/* 차종 거르기 안내 (모델 고르기 시트) */
+.carpick-filter {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--r);
+  background: var(--mint-tint);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.carpick-filter b {
+  color: var(--mint);
+  font-weight: 800;
+}
+.carpick-filter button,
+.carpick-link {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--mint);
+  white-space: nowrap;
+}

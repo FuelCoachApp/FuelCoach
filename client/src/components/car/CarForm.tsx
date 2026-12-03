@@ -272,7 +272,14 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
       )}
 
       {sheetOpen && makerInCatalog && (
-        <CarModelSheet maker={value.maker} selectedId={picked?.id ?? null} onPick={handlePick} onClose={() => setSheetOpen(false)} />
+        <CarModelSheet
+          maker={value.maker}
+          // 차종 버튼이 보이는 화면(내 차 수정·추가)에서는 고른 차종 모델만 보여 줘요
+          vehicleType={mode === 'edit' ? value.vehicleType : null}
+          selectedId={picked?.id ?? null}
+          onPick={handlePick}
+          onClose={() => setSheetOpen(false)}
+        />
       )}
     </>
   )

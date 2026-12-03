@@ -193,19 +193,50 @@ def guess_fuel(name, grade_label, ev_range):
     return "GASOLINE", None, not RE_PETROL.search(name), None
 
 
-def guess_type(car_class, body, grade_label, name, family):
-    """앱의 차종(sedan·suv·compact·van). 모르면 None → 화면에서 고른 값 그대로 (승용·SUV는 통행료가 같아요)"""
+# 차종(승용·SUV·경차·승합) 나누기 — 화면에서 차종 버튼을 누르면 그 차종 모델만 보여 줘요
+# 엑셀(수송통합운영시스템)에는 SUV인지 알려 주는 칸이 없어서 차 이름으로 나눠요
+SUV_FAMILIES = {
+    "투싼", "싼타페", "팰리세이드", "코나", "베뉴", "GV70", "GV80", "맥스크루즈", "베라크루즈", "넥쏘",
+    "쏘렌토", "스포티지", "셀토스", "모하비", "니로", "스토닉",
+    "티볼리", "티볼리 에어", "코란도", "렉스턴", "렉스턴스포츠", "렉스턴스포츠칸", "토레스", "액티언", "무쏘",
+    "QM6", "QM3", "XM3", "Arkana", "콜레오스", "캡처",
+    "트레일블레이저", "트랙스", "Equinox", "Traverse", "Tahoe", "Colorado", "캡티바", "Escalade",
+    "카이엔", "마칸", "디펜더", "랭글러", "그랜드 체로키", "레니게이드", "컴패스", "글래디에이터", "체로키",
+    "2008", "3008", "5008", "DS7", "Explorer", "Bronco", "Expedition", "Ranger", "Navigator", "Aviator", "Nautilus", "Corsair",
+    "RAV4", "Highlander", "CR-V", "Pilot", "HR-V", "Tiguan", "Touareg", "Atlas", "Bentayga", "Urus", "Cullinan",
+    "르반떼", "그레칼레", "푸로산게", "MINI Countryman",
+}
+RE_SUV_FAMILY = re.compile(r"^(X\d|XM|S?Q\d|RS Q\d|XC\d\d|GL[ABCES]|G-클래스|M-클래스|NX|RX|UX|LX|GX|레인지로버|디스커버리|XT\d|QX\d|CX-\d|EX\d)")
+VAN_FAMILIES = {"카니발", "스타리아", "그랜드 스타렉스", "스타렉스", "쏠라티", "Sienna", "Alphard", "Odyssey", "올란도", "LM"}  # 승합·미니밴
+
+
+def guess_type(car_class, body, grade_label, name, family, suv_hint=None):
+    """앱의 차종(sedan·suv·compact·van)"""
     if grade_label == "경형" or family in COMPACT_NAMES or name.startswith(COMPACT_NAMES):
         return "compact"
-    if "승합" in car_class:
-        return "van"
+    if "승합" in car_class or family in VAN_FAMILIES:
+        return "van"  # 승합차·미니밴(카니발·스타리아)은 '승합차'에서 찾아요 (16인승 이하는 통행료 1종)
+    if family in SUV_FAMILIES or RE_SUV_FAMILY.match(family) or "다목적" in body or "SUV" in body.upper() or suv_hint:
+        return "suv"  # 렉스턴스포츠처럼 화물로 신고된 픽업도 SUV 쪽에서 찾게
     if "화물" in car_class:
-        return None
-    if "다목적" in body or "SUV" in body.upper():
-        return "suv"
-    if "일반" in body:
-        return "sedan"
-    return None  # 엑셀(수송통합운영시스템)에는 '유형' 칸이 없어서 승용·SUV를 못 나눠요
+        return "van"  # 소형 화물(포터·봉고)도 '승합차'에서 찾아요
+    return "sedan"
+
+
+def load_suv_hints(path):
+    """공공데이터포털 CSV의 '유형' 칸(다목적형 = SUV)으로 차 이름별 SUV 여부를 배워요 (엑셀에 없는 정보 보충)"""
+    cols, rows, _ = read_table(path)
+    name_c, maker_c, body_c = find_col(cols, "모델명"), find_col(cols, "제조", "수입사"), find_col(cols, "유형")
+    range_c = find_col(cols, "충전")
+    if not (name_c and maker_c and body_c):
+        return {}
+    votes = defaultdict(Counter)
+    for r in rows:
+        if range_c and num(r.get(range_c)):
+            continue  # 전기차(아이오닉5 등)는 빼고 배워요
+        maker = short_maker(clean(r.get(maker_c)))
+        votes[(maker, family_of(clean(r.get(name_c)), maker))]["suv" if "다목적" in (r.get(body_c) or "") else "other"] += 1
+    return {k: c["suv"] > c["other"] for k, c in votes.items()}
 
 
 def family_of(name, maker):
@@ -275,7 +306,7 @@ def trim_of(name, fuel, cc):
 
 
 # ---------------------------------------------------------------- 변환
-def build_docs(cols, rows, from_year=None):
+def build_docs(cols, rows, from_year=None, suv_hints=None):
     c = {
         "name": find_col(cols, "모델명", "MODEL_NM", "모델"),
         "maker": find_col(cols, "업체명", "제조(수입사)", "COMP_NM", "제조", "수입사", "업체"),
@@ -346,7 +377,7 @@ def build_docs(cols, rows, from_year=None):
             "fuel": fuel,
             "hybridFuel": hybrid_fuel,
             "fuelGuessed": guessed,
-            "vehicleType": guess_type(get(row, "class"), get(row, "body"), grade_label, name, family),
+            "vehicleType": guess_type(get(row, "class"), get(row, "body"), grade_label, name, family, (suv_hints or {}).get((maker, family))),
             "carClass": get(row, "class") or None,
             "bodyType": get(row, "body") or None,
             "displacementCc": cc,
@@ -416,11 +447,17 @@ def main():
     parser.add_argument("--prune", action="store_true", help="같은 종류 파일로 넣었던 것 중 이번 파일에 없는 모델 지우기")
     parser.add_argument("--replace", action="store_true", help="이번 파일에 없는 모델은 전부 지우기 (다른 파일로 넣은 것 포함)")
     parser.add_argument("--from-year", type=int, default=2010, help="이 해보다 오래된 연식은 빼기 (기본 2010)")
+    parser.add_argument("--types", help="SUV 구분에 참고할 공공데이터포털 CSV (기본: 같은 폴더의 car_models.csv가 있으면 자동)")
     args = parser.parse_args()
 
     cols, rows, how = read_table(args.file)
     print(f"[읽기] 전체 {len(rows)}행, 칸 {len(cols)}개 ({how})")
-    docs, skipped, dataset, found = build_docs(cols, rows, args.from_year)
+    types_file = args.types or (Path(args.file).with_name("car_models.csv") if Path(args.file).with_name("car_models.csv").exists() else None)
+    suv_hints = {}
+    if types_file and Path(types_file).resolve() != Path(args.file).resolve():
+        suv_hints = load_suv_hints(types_file)
+        print(f"[차종] {types_file} 의 '유형' 칸으로 SUV {sum(suv_hints.values())}개 차 이름을 참고했어요")
+    docs, skipped, dataset, found = build_docs(cols, rows, args.from_year, suv_hints)
     print("[칸] " + ", ".join(f"{k}={v}" for k, v in found.items() if v))
     print(f"[변환] 넣을 모델 {len(docs)}개 / 건너뜀: " + (", ".join(f"{k} {v}개" for k, v in skipped.items()) or "없음"))
 
@@ -434,6 +471,8 @@ def main():
     fuels = Counter(d["fuel"] for d in docs)
     print("[연료]", ", ".join(f"{k} {v}개" for k, v in fuels.most_common()),
           f"(연료를 이름으로 짐작한 것 {sum(d['fuelGuessed'] for d in docs)}개)")
+    types = Counter(d["vehicleType"] for d in docs)
+    print("[차종]", ", ".join(f"{ {'sedan': '승용', 'suv': 'SUV', 'compact': '경차', 'van': '승합·화물'}.get(k, k)} {v}개" for k, v in types.most_common()))
     makers = Counter(d["maker"] for d in docs)
     print(f"[제조사] {len(makers)}곳 —", ", ".join(f"{k} {v}" for k, v in makers.most_common(12)), "…")
     families = defaultdict(set)

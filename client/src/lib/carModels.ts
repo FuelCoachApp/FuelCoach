@@ -91,13 +91,17 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 /** 제조사의 차 이름 목록 (연식들 포함) */
-export const fetchCarFamilies = (maker: string, signal?: AbortSignal) =>
-  getJson<{ families: CarFamily[] }>(`/api/car-models/families?${new URLSearchParams({ maker })}`, signal).then((b) => b.families)
+export const fetchCarFamilies = (maker: string, type: VehicleType | null, signal?: AbortSignal) =>
+  getJson<{ families: CarFamily[] }>(
+    `/api/car-models/families?${new URLSearchParams(type ? { maker, type } : { maker })}`,
+    signal,
+  ).then((b) => b.families)
 
 /** 한 차·한 연식의 엔진(세부 모델) 목록 — year 가 null 이면 연식 상관없이 */
-export function fetchCarVariants(maker: string, family: string, year: number | 'none' | null, signal?: AbortSignal) {
+export function fetchCarVariants(maker: string, family: string, year: number | 'none' | null, type: VehicleType | null, signal?: AbortSignal) {
   const qs = new URLSearchParams({ maker, family, limit: '80' })
   if (year !== null) qs.set('year', String(year))
+  if (type) qs.set('type', type)
   return getJson<{ models: CarModel[]; total: number }>(`/api/car-models?${qs}`, signal)
 }
 

@@ -1,8 +1,9 @@
 // 차종·공인연비 목록 (에너지공단 표시연비 → car_models, data/load_car_models.py 로 채워요)
 // 화면은 제조사 → 차 이름 → 연식 → 엔진 순서로 골라요.
 //   GET /api/car-models/makers                       제조사 목록 (모델이 많은 순)
-//   GET /api/car-models/families?maker=기아           차 이름 목록 + 연식들 (예: 카니발 2018~2024, noYear = 연식 표시 없는 개수)
-//   GET /api/car-models?maker=기아&family=카니발&year=2020   그 차·그 연식의 엔진(세부 모델) 목록 (year=none: 연식 표시 없는 것)
+//   GET /api/car-models/families?maker=기아&type=suv  차 이름 목록 + 연식들 (예: 카니발 2018~2024, noYear = 연식 표시 없는 개수)
+//                                                    type(선택): sedan·suv·compact·van — 그 차종 모델이 있는 차 이름만
+//   GET /api/car-models?maker=기아&family=카니발&year=2020&type=van   그 차·그 연식의 엔진(세부 모델) 목록 (year=none: 연식 표시 없는 것)
 //   GET /api/car-models?maker=기아&q=카니발 디젤        이름 검색 (q는 띄어쓰기로 여러 단어, 모두 들어간 것만 · maker 없으면 전체)
 //   GET /api/car-models/:id                          모델 하나
 // 데이터가 아직 없으면 makers가 빈 배열이에요 → 화면은 예시 목록으로 대신 보여 줘요.
@@ -12,6 +13,8 @@ const CarModel = require('../models/CarModel');
 const { httpError } = require('../utils/httpError');
 
 const MAX_LIMIT = 80;
+const TYPES = ['sedan', 'suv', 'compact', 'van'];
+const typeOf = (q) => (TYPES.includes(String(q.type)) ? String(q.type) : null);
 
 function ensureDb() {
   if (mongoose.connection.readyState !== 1) {
@@ -60,7 +63,8 @@ router.get('/families', async (req, res) => {
   ensureDb();
   const maker = String(req.query.maker || '').trim();
   if (!maker) throw httpError(400, 'BAD_REQUEST', '제조사(maker)를 보내 주세요.');
-  const docs = await CarModel.find({ maker }, { family: 1, model: 1, year: 1 }).lean();
+  const type = typeOf(req.query);
+  const docs = await CarModel.find(type ? { maker, vehicleType: type } : { maker }, { family: 1, model: 1, year: 1 }).lean();
   const map = new Map();
   for (const d of docs) {
     const name = d.family || d.model;
@@ -73,7 +77,7 @@ router.get('/families', async (req, res) => {
   const families = [...map.values()]
     .map((f) => ({ family: f.family, count: f.count, noYear: f.noYear, years: [...f.years].sort((a, b) => b - a) }))
     .sort((a, b) => a.family.localeCompare(b.family, 'ko'));
-  res.json({ maker, families });
+  res.json({ maker, type, families });
 });
 
 router.get('/', async (req, res) => {
@@ -88,6 +92,8 @@ router.get('/', async (req, res) => {
   const filter = {};
   if (maker) filter.maker = maker;
   if (family) filter.family = family;
+  const type = typeOf(req.query);
+  if (type) filter.vehicleType = type;
   if (Number.isInteger(year) && year > 1990) filter.year = year;
   else if (req.query.year === 'none') filter.year = null;
   const words = q.split(/\s+/).filter(Boolean).slice(0, 5);
