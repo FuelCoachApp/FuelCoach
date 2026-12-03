@@ -40,8 +40,8 @@ export function SettingsScreen() {
 
   const handleTheme = (mode: ThemeMode) => {
     if (mode === 'custom') {
-      updateTheme({ mode: 'custom' })
-      navigate('/settings/theme') // 사용자 설정 → 팔레트
+      // 사용자 설정 → 팔레트에서 고르고 [저장하기]를 눌러야 바뀌어요 (뒤로 가면 지금 테마 그대로)
+      navigate('/settings/theme')
       return
     }
     updateTheme({ mode })
