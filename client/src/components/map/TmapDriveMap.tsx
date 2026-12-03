@@ -104,13 +104,16 @@ function findEngine(map: any): Engine | null {
       cam.jumpTo({ center: c0 }, ev)
       if (!okC) return null
       // 확대: 카메라 숫자가 티맵 숫자와 기준이 달라도 '차이'는 같아요 → 차이(offset)를 재 둬요
+      //   티맵은 확대를 정수 단위로만 맞추는 것 같아서(0.5 는 안 먹어요) 1 만큼 바꿔 보고 확인해요
       const tr = safe(() => vm?.getTransform?.())
       const z0 = zoom()
       const ez0 = Number(safe(() => tr?.getZoom?.()))
       const offset = Number.isFinite(ez0) ? ez0 - z0 : 0
-      cam.jumpTo({ zoom: z0 + offset + 0.5 }, ev)
-      const okZ = Math.abs(zoom() - (z0 + 0.5)) < 0.05
+      cam.jumpTo({ zoom: z0 + offset + 1 }, ev)
+      const z1 = zoom()
+      const okZ = Math.abs(z1 - (z0 + 1)) < 0.05
       cam.jumpTo({ zoom: z0 + offset }, ev)
+      if (import.meta.env.DEV && !okZ) console.info(`[주행 지도] 카메라 확대 확인: ${z0} → ${z1} (기대 ${z0 + 1}) · 확대는 티맵 함수로 해요`)
       const engine: Engine = {
         zoom: okZ,
         jump: (o) => {
@@ -413,13 +416,15 @@ export default function TmapDriveMap({
     const from = currentCenter()
     const fromB = currentBearing()
     const dB = shortest(to.bearing - fromB)
-    const fromZ = Number(map.getZoom())
-    if (!engine.zoom && Math.abs(fromZ - to.zoom) > 0.01) map.setZoom(to.zoom)
+    // 확대는 목표 정수로 한 번에 (중간값은 티맵이 정수로 잘라서 계단처럼 보여요)
+    if (Math.abs(Number(map.getZoom()) - to.zoom) > 0.01) {
+      if (engine.zoom) engine.jump({ zoom: to.zoom })
+      else map.setZoom(to.zoom)
+    }
     animate(duration, false, (t) =>
       engine.jump({
         center: [from[0] + (to.center[0] - from[0]) * t, from[1] + (to.center[1] - from[1]) * t],
         bearing: fromB + dB * t,
-        ...(engine.zoom ? { zoom: fromZ + (to.zoom - fromZ) * t } : {}),
       }),
     )
   }
@@ -487,12 +492,17 @@ export default function TmapDriveMap({
     const engine = engineRef.current
 
     if (engine) {
-      if (!engine.zoom && Math.abs(fromZ - toZ) > 0.01) map.setZoom(toZ)
+      // 확대는 목표 정수로 한 번에 (중간값은 티맵이 정수로 잘라서 계단처럼 보여요)
+      if (Math.abs(fromZ - toZ) > 0.01) {
+        if (engine.zoom) engine.jump({ zoom: toZ })
+        else map.setZoom(toZ)
+      }
       animate(duration, streaming, (t) => {
         const car = lerpCar(t)
         const b = fromB + dB * t
-        const z = engine.zoom ? fromZ + (toZ - fromZ) * t : Number(map.getZoom())
-        engine.jump({ center: moveBy(car, b, ahead(z)), bearing: b, ...(engine.zoom ? { zoom: z } : {}) })
+        // 앞쪽 거리는 실제 확대 수준으로 (티맵 함수로 확대 중이면 아직 덜 바뀌었을 수 있어서)
+        const z = engine.zoom ? toZ : Number(map.getZoom())
+        engine.jump({ center: moveBy(car, b, ahead(z)), bearing: b })
         shownCarRef.current = car
       })
       return
