@@ -95,6 +95,8 @@ html {
   /* 폰이 글자만 마음대로 키우지 않게 */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* 스크롤바 자리를 늘 비워 둬요 — 스크롤이 있는 화면과 없는 화면을 오갈 때 하단바가 옆으로 움직이지 않게 */
+  scrollbar-gutter: stable;
 }
 
 html,
