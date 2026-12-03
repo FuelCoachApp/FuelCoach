@@ -91,6 +91,10 @@ function formatStationDist(m: number) {
 }
 
 /** children: 위에 덮을 시트 (경로 즐겨찾기 프레임에서 사용) */
+// 가로로 든 폰 (RouteRecommendScreen.css 와 같은 조건): 목록이 오른쪽에 고정돼서 접거나 끌지 않아요
+const LANDSCAPE_PHONE = '(orientation: landscape) and (max-height: 500px)'
+const isLandscapePhone = () => window.matchMedia(LANDSCAPE_PHONE).matches
+
 export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
   const navigate = useNavigate()
   const [activeSelection, setActiveSelection] = useState(() => getActiveRoute())
@@ -242,8 +246,15 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
     const bodyEl = bodyRef.current
     const updateSizes = () => {
       if (screenEl) setScreenHeight(screenEl.clientHeight)
+      if (isLandscapePhone()) return // 시트 높이는 세로에서만 재요
       if (handleEl) setHandleHeight(handleEl.offsetHeight)
-      if (handleEl && bodyEl) setContentHeight(handleEl.offsetHeight + bodyEl.scrollHeight)
+      const lastEl = bodyEl?.lastElementChild
+      if (handleEl && bodyEl && lastEl) {
+        // scrollHeight 는 늘어난 시트 높이보다 작아지지 않아서(가로 → 세로로 돌릴 때), 마지막 버튼 끝까지를 직접 재요
+        const inner = lastEl.getBoundingClientRect().bottom - bodyEl.getBoundingClientRect().top + bodyEl.scrollTop
+        const padding = parseFloat(getComputedStyle(bodyEl).paddingBottom) || 0
+        setContentHeight(handleEl.offsetHeight + Math.ceil(inner + padding))
+      }
     }
     updateSizes()
     const ro = new ResizeObserver(updateSizes)
@@ -264,6 +275,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
   const handleSheetPointerDown = (e: PointerEvent<HTMLElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     const target = e.target as HTMLElement
+    if (isLandscapePhone()) return
     const startedOnHandle = Boolean(target.closest('.route__sheet-handle'))
     dragRef.current = {
       pointerId: e.pointerId,

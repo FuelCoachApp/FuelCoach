@@ -677,3 +677,20 @@
   place-items: center;
   color: var(--mint);
 }
+
+/* ================= 가로로 든 폰 ================= */
+/* 시트가 화면보다 길면 안쪽은 스크롤하고, 맨 아래 버튼은 항상 보이게 붙여 둬요 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .sheet {
+    max-height: calc(100% - 12px);
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .sheet > .btn:last-child,
+  .sheet > .dm-actions:last-child {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background-color: var(--surface-sheet);
+    box-shadow: 0 14px 0 8px var(--surface-sheet);
+  }
+}

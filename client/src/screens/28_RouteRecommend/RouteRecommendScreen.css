@@ -410,3 +410,51 @@
 .route-opt--on .route-opt__cost span {
   color: var(--text-2);
 }
+
+/* 가로로 든 폰: 왼쪽에 지도, 오른쪽에 경로 목록 (위아래로 쌓으면 '안내 시작'이 화면 밖으로 나가요)
+   조건을 바꾸면 RouteRecommendScreen.tsx 의 LANDSCAPE_PHONE 도 같이 바꿔 주세요 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .screen.route {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, min(400px, 52%));
+    grid-template-rows: auto auto minmax(0, 1fr);
+    max-width: none;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  .route__top,
+  .route__sub,
+  .route__map {
+    grid-column: 1;
+  }
+  .route__map {
+    min-height: 0;
+  }
+  .route__sheet {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    height: 100% !important; /* 접기·끌기로 정한 높이는 세로에서만 써요 */
+    max-height: none;
+    margin-top: 0;
+    border-radius: 0;
+  }
+  .route__sheet-handle {
+    display: none;
+  }
+  .route__sheet .route__sheet-body {
+    overflow-y: auto;
+    touch-action: pan-y;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .route__sheet-body > .btn:last-child {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background-color: var(--surface);
+    box-shadow: 0 14px 0 8px var(--surface);
+  }
+  .screen.route > .sheet {
+    max-width: var(--content-max);
+    margin: 0 auto;
+  }
+}
