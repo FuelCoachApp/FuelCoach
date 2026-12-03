@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom'
 import { Badge, Card, Header, Icon, InfoNote, Screen, Segmented } from '../../components/ui'
 import {
   formatRoutePath,
+  MAX_FAVORITES,
   routeOptionLabel,
   routeParamsToOption,
   useFavorites,
@@ -26,14 +27,15 @@ const CONFIRM_MS = 3000 // '정말 삭제'를 누를 수 있는 시간
 
 export function FavoritesScreen() {
   const navigate = useNavigate()
-  const [tab, setTab] = useState<FavTab>('routes')
+  const [tab, setTab] = useState<FavTab>('places')
   const [renaming, setRenaming] = useState<Renaming>(null)
   const [renameText, setRenameText] = useState('')
   const [confirmId, setConfirmId] = useState<string | null>(null)
   const confirmTimer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(confirmTimer.current), [])
 
-  const { home, places, routes: favoriteRoutes, updateRoute, updatePlace, removePlace, removeRoute } = useFavorites()
+  const { home, places, allPlaces, routes: favoriteRoutes, updateRoute, updatePlace, removePlace, removeRoute } = useFavorites()
+  const placesFull = allPlaces.length >= MAX_FAVORITES
 
   /* ---------- 이름 바꾸기 ---------- */
   const startRename = (kind: 'route' | 'place', id: string, name: string) => {
@@ -205,10 +207,11 @@ export function FavoritesScreen() {
         <button
           type="button"
           className="fav-place__add"
+          disabled={placesFull}
           onClick={() => navigate('/places/new', { state: { presetKind: home ? 'custom' : 'home' } })}
         >
           <span className="fav-place__add-icon"><Icon name="plus" size={16} /></span>
-          새 장소 등록
+          {placesFull ? `장소는 ${MAX_FAVORITES}개까지 등록할 수 있어요` : '새 장소 등록'}
         </button>
       </Card>
     </section>

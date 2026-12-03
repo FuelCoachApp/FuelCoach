@@ -9,6 +9,8 @@ const SavedRoute = require('../models/SavedRoute');
 const { PRIORITIES, AVOIDS } = require('../models/common');
 const { httpError } = require('../utils/httpError');
 
+const MAX_ROUTES = 40; // 한 사람이 저장할 수 있는 경로 수 (화면: client/src/lib/favorites.ts MAX_FAVORITES)
+
 function ensureDb() {
   if (mongoose.connection.readyState !== 1) {
     throw httpError(503, 'DB_UNAVAILABLE', '데이터베이스에 연결되지 않았어요.');
@@ -86,6 +88,10 @@ router.post('/', async (req, res) => {
 
   const priority = PRIORITIES.includes(b.priority) ? b.priority : 'RECOMMEND';
   const avoid = Array.isArray(b.avoid) ? b.avoid.filter((a) => AVOIDS.includes(a)) : [];
+
+  if ((await SavedRoute.countDocuments({ userId: req.user.id })) >= MAX_ROUTES) {
+    throw httpError(409, 'FAVORITE_LIMIT', `경로는 ${MAX_ROUTES}개까지 등록할 수 있어요.`);
+  }
 
   const doc = await SavedRoute.create({
     userId: req.user.id,

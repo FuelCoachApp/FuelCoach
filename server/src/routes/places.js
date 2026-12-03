@@ -13,6 +13,7 @@ const { searchPlaces, reverseGeocode, searchGasStations } = require('../services
 const { httpError } = require('../utils/httpError');
 
 const KINDS = ['HOME', 'WORK', 'CUSTOM'];
+const MAX_PLACES = 40; // 한 사람이 저장할 수 있는 장소 수, 집 포함 (화면: client/src/lib/favorites.ts MAX_FAVORITES)
 const COORD_SOURCES = ['pin', 'gps', 'juso', 'search']; // search: 카카오 검색 좌표 (임시, models/Place.js 참고)
 
 function ensureDb() {
@@ -121,6 +122,12 @@ router.post('/', async (req, res) => {
     location: { type: 'Point', coordinates: [x, y] },
     coordSource,
   };
+
+  // 이미 있는 집을 바꾸는 것은 개수가 늘지 않으니 막지 않아요
+  const replacesHome = kind === 'HOME' && (await Place.exists({ userId: req.user.id, kind: 'HOME' }));
+  if (!replacesHome && (await Place.countDocuments({ userId: req.user.id })) >= MAX_PLACES) {
+    throw httpError(409, 'FAVORITE_LIMIT', `장소는 ${MAX_PLACES}개까지 등록할 수 있어요.`);
+  }
 
   let doc;
   if (kind === 'HOME') {

@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { BottomSheet, Button, ChoiceChips, Icon, IconTile, TextField } from '../../components/ui'
 import { getLastKnownLocation, MapView, type LngLat } from '../../components/map/MapView'
-import { addFavoritePlace, type FavoritePlaceKind } from '../../lib/favorites'
+import { addFavoritePlace, FavoriteLimitError, type FavoritePlaceKind } from '../../lib/favorites'
 import type { Place } from '../../lib/recentSearch'
 import './PlaceRegisterScreen.css'
 
@@ -46,6 +46,7 @@ export function PlaceRegisterScreen() {
   const [name, setName] = useState<PlaceName>(navState?.presetKind ?? 'home')
   const [customName, setCustomName] = useState(picked?.name ?? '')
   const [nameError, setNameError] = useState('')
+  const [limitError, setLimitError] = useState('')
   const [saving, setSaving] = useState(false)
 
   // 핀이 꽂힐 장소: 검색에서 고른 곳 > 고치려는 원래 장소 > 없음(검색 전)
@@ -74,6 +75,7 @@ export function PlaceRegisterScreen() {
       return
     }
     setNameError('')
+    setLimitError('')
     setSaving(true)
     const kind: FavoritePlaceKind = name === 'home' ? 'HOME' : name === 'work' ? 'WORK' : 'CUSTOM'
     try {
@@ -86,6 +88,9 @@ export function PlaceRegisterScreen() {
         coordSource: picked ? 'search' : 'pin', // 검색으로 고른 좌표인지 표시 (원래 장소 그대로면 원래대로)
       })
       navigate('/favorites', { replace: true })
+    } catch (err) {
+      if (!(err instanceof FavoriteLimitError)) throw err
+      setLimitError(err.message)
     } finally {
       setSaving(false)
     }
@@ -139,6 +144,9 @@ export function PlaceRegisterScreen() {
         <p className="hint" style={{ marginTop: 14 }}>
           {chosen ? '위치를 바꾸려면 위 검색창에서 다시 검색해 주세요. 지도를 움직여도 핀은 그 자리에 있어요.' : '검색해서 고른 곳에 핀이 꽂혀요.'}
         </p>
+        {limitError && (
+          <p className="hint" role="alert" style={{ marginTop: 8, color: 'var(--danger)' }}>{limitError}</p>
+        )}
         <Button style={{ marginTop: 20 }} loading={saving} onClick={() => void handleSave()}>
           {!chosen ? '장소 검색하기' : name === 'custom' ? '저장' : `${withRo(nameLabel)} 저장`}
         </Button>

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BottomSheet, Button, ChoiceChips, InfoNote, TextField } from '../../components/ui'
 import { mockRoutePoints, mockTrip } from '../../mocks/data'
-import { addFavoriteRoute, optionToRouteParams, type FavoriteRouteOption } from '../../lib/favorites'
+import { addFavoriteRoute, FavoriteLimitError, optionToRouteParams, type FavoriteRouteOption } from '../../lib/favorites'
 import { getActiveRoute } from '../../lib/routeSelection'
 import { RouteRecommendScreen } from '../28_RouteRecommend/RouteRecommendScreen'
 import './RouteFavoriteSheetScreen.css'
@@ -56,6 +56,9 @@ export function RouteFavoriteSheetScreen() {
         avoid: params.avoid,
       })
       handleClose()
+    } catch (err) {
+      if (!(err instanceof FavoriteLimitError)) throw err
+      setNameError(err.message)
     } finally {
       setSaving(false)
     }

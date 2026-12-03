@@ -47,6 +47,16 @@ export type FavoriteRoute = {
   updatedAt?: string
 }
 
+/** 즐겨찾기 최대 개수 — 장소(집 포함)와 경로 각각. 서버(routes/places.js, savedRoutes.js)에도 같은 값이 있어요 */
+export const MAX_FAVORITES = 40
+
+/** 최대 개수를 넘겨서 저장하지 못했을 때 (message 를 화면에 그대로 보여 줘요) */
+export class FavoriteLimitError extends Error {
+  constructor(what: '장소' | '경로') {
+    super(`${what}는 ${MAX_FAVORITES}개까지 등록할 수 있어요. 안 쓰는 ${what}를 지우고 다시 저장해 주세요.`)
+  }
+}
+
 const FAV_EVENT = 'soz:favorites-change'
 const placesKey = () => `soz.favoritePlaces.${getUser()?.id ?? 'guest'}`
 const routesKey = () => `soz.favoriteRoutes.${getUser()?.id ?? 'guest'}`
@@ -174,6 +184,8 @@ export async function addFavoritePlace(input: NewFavoritePlaceInput): Promise<Fa
   }
 
   const prev = getFavoritePlaces()
+  const replacesHome = optimistic.kind === 'HOME' && prev.some((p) => p.kind === 'HOME')
+  if (!replacesHome && prev.length >= MAX_FAVORITES) throw new FavoriteLimitError('장소')
   const nextList =
     optimistic.kind === 'HOME'
       ? [optimistic, ...prev.filter((p) => p.kind !== 'HOME')]
@@ -202,7 +214,12 @@ export async function addFavoritePlace(input: NewFavoritePlaceInput): Promise<Fa
       writeJson(placesKey(), replaced)
       return place
     }
-  } catch {
+    if (res.status === 409) {
+      writeJson(placesKey(), getFavoritePlaces().filter((p) => p.id !== tempId))
+      throw new FavoriteLimitError('장소')
+    }
+  } catch (err) {
+    if (err instanceof FavoriteLimitError) throw err
     /* 서버 미연결 시에도 로컬 저장분은 유지해요 */
   }
   return optimistic
@@ -271,6 +288,7 @@ export async function addFavoriteRoute(input: NewFavoriteRouteInput): Promise<Fa
     updatedAt: now,
   }
 
+  if (getFavoriteRoutes().length >= MAX_FAVORITES) throw new FavoriteLimitError('경로')
   writeJson(routesKey(), [optimistic, ...getFavoriteRoutes()])
 
   if (!isLoggedIn()) return optimistic
@@ -293,7 +311,12 @@ export async function addFavoriteRoute(input: NewFavoriteRouteInput): Promise<Fa
       writeJson(routesKey(), getFavoriteRoutes().map((r) => (r.id === tempId ? route : r)))
       return route
     }
-  } catch {
+    if (res.status === 409) {
+      writeJson(routesKey(), getFavoriteRoutes().filter((r) => r.id !== tempId))
+      throw new FavoriteLimitError('경로')
+    }
+  } catch (err) {
+    if (err instanceof FavoriteLimitError) throw err
     /* 서버 미연결 시에도 로컬 저장분은 유지해요 */
   }
   return optimistic

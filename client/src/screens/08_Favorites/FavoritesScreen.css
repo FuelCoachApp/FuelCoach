@@ -123,6 +123,7 @@
   font-weight: 700;
   color: var(--mint);
 }
+.fav-place__add:disabled { color: var(--text-3); cursor: default; }
 .fav-place__add-icon {
   width: 30px;
   height: 30px;
