@@ -34,16 +34,53 @@ function onColor(v: string) {
   return lum > 0.35 ? '#15212c' : '#ffffff'
 }
 
+/* ---------- 색 계산 (HSL) ---------- */
+function toHsl(v: string): [number, number, number] {
+  const [r, g, b] = rgb(v).map((c) => c / 255)
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  if (max === min) return [0, 0, l * 100]
+  const d = max - min
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h * 60, s * 100, l * 100]
+}
+function fromHsl(h: number, s: number, l: number) {
+  const S = s / 100
+  const L = l / 100
+  const k = (n: number) => (n + h / 30) % 12
+  const a = S * Math.min(L, 1 - L)
+  const f = (n: number) => Math.round(255 * (L - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))))
+  return `#${[f(0), f(8), f(4)].map((x) => x.toString(16).padStart(2, '0')).join('')}`
+}
+/**
+ * 강조색으로 카드 배경색을 만들어요 — 기본 테마의 초록 카드와 같은 명도·채도 느낌으로 색상(H)만 바꿔요.
+ *   --green-card: 누적 기록 · 결과 · 선택된 카드 (다크 #1f3a30 / 라이트 #e2f4ee 와 비슷한 밝기)
+ *   --teal-card : 평균 연비 강조 카드 (다크 #1f6b63 / 라이트 #c9ece6 와 비슷한 밝기)
+ * 회색처럼 채도가 낮은 강조색이면 카드도 그만큼 차분하게 (채도를 강조색보다 높이지 않아요)
+ */
+function cardColors(accent: string, base: 'dark' | 'light') {
+  const [h, s] = toHsl(accent)
+  const sat = (target: number) => Math.min(target, s)
+  return base === 'light'
+    ? { green: fromHsl(h, sat(45), 92), teal: fromHsl(h, sat(45), 85) }
+    : { green: fromHsl(h, sat(30), 17), teal: fromHsl(h, sat(55), 27) }
+}
+
 export function applyTheme(t: Theme = themeStore.get()) {
   const root = document.documentElement
   const base = t.mode === 'custom' ? t.base : t.mode
   root.dataset.theme = base
-  const accentVars = ['--mint', '--on-mint', '--mint-tint']
+  const accentVars = ['--mint', '--on-mint', '--mint-tint', '--green-card', '--teal-card']
   if (t.mode === 'custom' && hex(t.accent)) {
     const [r, g, b] = rgb(t.accent)
+    const cards = cardColors(t.accent, base)
     root.style.setProperty('--mint', t.accent)
     root.style.setProperty('--on-mint', onColor(t.accent))
     root.style.setProperty('--mint-tint', `rgba(${r}, ${g}, ${b}, ${base === 'light' ? 0.12 : 0.14})`)
+    root.style.setProperty('--green-card', cards.green)
+    root.style.setProperty('--teal-card', cards.teal)
   } else {
     accentVars.forEach((v) => root.style.removeProperty(v))
   }

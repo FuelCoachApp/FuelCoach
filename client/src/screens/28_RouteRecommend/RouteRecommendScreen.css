@@ -203,7 +203,7 @@
 .route__gas-brand {
   padding: 2px 7px;
   border-radius: 6px;
-  background: rgba(44, 199, 180, 0.16);
+  background: var(--mint-tint);
   color: var(--mint);
   font-size: 11px;
   font-weight: 800;
@@ -276,7 +276,7 @@
 }
 .route__gas-btn--mint {
   border-color: var(--mint);
-  background: rgba(44, 199, 180, 0.16);
+  background: var(--mint-tint);
   color: var(--mint);
 }
 .route__gas-btn:disabled {

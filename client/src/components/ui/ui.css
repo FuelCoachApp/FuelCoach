@@ -636,7 +636,7 @@
   color: var(--orange);
 }
 .badge--mint-soft {
-  background: rgba(44, 199, 180, 0.16);
+  background: var(--mint-tint);
   color: var(--mint);
 }
 .badge--outline-mint {

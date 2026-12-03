@@ -83,7 +83,7 @@
 }
 .fav-action--mint {
   color: var(--mint);
-  background: rgba(44, 199, 180, 0.14);
+  background: var(--mint-tint);
 }
 .fav-action--danger {
   color: var(--danger);
