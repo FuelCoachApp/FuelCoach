@@ -1,15 +1,21 @@
 """
-에너지공단 '자동차 표시연비' CSV를 MongoDB car_models 컬렉션에 넣어요.
-내 차 등록·수정 화면의 제조사·모델 목록과 공인연비(복합·도심·고속)가 이 데이터에서 나와요.
+에너지공단 자동차 표시연비(공인연비) 데이터를 MongoDB car_models 컬렉션에 넣어요.
+내 차 등록·수정 화면의 제조사 → 차 이름 → 연식 → 엔진 목록과 공인연비(복합·도심·고속)가 이 데이터에서 나와요.
 
-데이터: 공공데이터포털 '한국에너지공단_자동차 표시연비 정보' (15083023) CSV — 로그인 없이 다운로드, 1년에 한 번 갱신
-사용법 (data 폴더에서, 가상환경 켠 상태):
-    python load_car_models.py raw/표시연비.csv --dry-run   # DB에 안 넣고 미리보기만
-    python load_car_models.py raw/표시연비.csv             # DB에 넣기 (여러 번 돌려도 중복 안 생김)
-    python load_car_models.py raw/새파일.csv --prune       # 새 파일에 없는 옛 모델은 지우기 (1년 뒤 갱신할 때)
+넣을 수 있는 파일 두 가지 (칸 이름을 보고 알아서 구분해요)
+  A) 수송통합운영시스템 '자동차 표시연비 검색' 엑셀 (.xlsx)  ← 추천: 출시년도·연료·배기량·변속이 있어요
+     https://min24.energy.or.kr → 정보마당 → 자동차 표시연비 검색 → 출시년도 고르고 검색 → 엑셀 다운로드
+  B) 공공데이터포털 '한국에너지공단_자동차 표시연비 정보'(15083023) CSV — 연식·연료 칸이 없어요
 
-이 CSV에는 '연료' 칸이 없어요. 그래서 모델명(예: '쏘렌토 2.2디젤 ...', 'BMW 320d', 'K5 2.0LPI')과
-등급(PHEV)·1회충전주행거리(전기차)로 연료를 알아내요. 이름에 표시가 없으면 휘발유로 보고 fuelGuessed=true 로 남겨요.
+사용법 (data 폴더에서, 가상환경 켠 상태)
+    pip install openpyxl pymongo python-dotenv
+    python load_car_models.py raw/kea_2010_2026.xlsx --dry-run    # DB에 안 넣고 미리보기만
+    python load_car_models.py raw/kea_2010_2026.xlsx --replace    # 넣고, 다른 파일로 넣었던 옛 데이터는 지우기
+    python load_car_models.py raw/새파일.xlsx --prune             # 같은 종류 파일을 새로 받았을 때 (없어진 모델만 지우기)
+여러 번 돌려도 중복이 생기지 않아요. 이미 등록한 차는 공인연비를 복사해 둬서 지워져도 지난 기록 계산은 안 바뀌어요.
+
+연료 칸이 없으면(B) 모델명(예: '쏘렌토 2.2디젤', 'BMW 320d', 'K5 2.0LPI')으로 연료를 알아내고,
+이름에도 없으면 휘발유로 보고 fuelGuessed=true 로 남겨요 → 화면에서 연료를 사람이 직접 고르게 해요.
 전기차·수소차는 연료(L)를 쓰지 않아서 넣지 않아요.
 """
 import argparse
@@ -19,38 +25,34 @@ import io
 import os
 import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-DATASET = "15083023"
 COLLECTION = "car_models"
+DATASET_PORTAL = "kea_min24"  # 수송통합운영시스템 엑셀 (연식 있음)
+DATASET_CSV = "15083023"  # 공공데이터포털 CSV (연식 없음)
 
-# 제조(수입사) 칸의 회사 이름 → 화면에 보여 줄 짧은 이름 (없으면 '주식회사' 같은 말만 떼고 써요)
-MAKER_ALIAS = {
-    "현대자동차": "현대 · 제네시스",
-    "기아": "기아",
-    "케이지모빌리티": "KG모빌리티",
-    "르노코리아": "르노코리아",
-    "한국지엠": "쉐보레 (한국GM)",
-    "지엠아시아퍼시픽지역본부": "쉐보레 · 캐딜락 (수입)",
-    "메르세데스-벤츠코리아": "메르세데스-벤츠",
-    "BMW코리아": "BMW · MINI",
-    "폭스바겐그룹코리아": "폭스바겐 · 아우디",
-    "포르쉐코리아": "포르쉐",
-    "스텔란티스코리아": "지프 · 푸조 (스텔란티스)",
-    "재규어랜드로버코리아": "재규어 · 랜드로버",
-    "한국토요타자동차": "토요타 · 렉서스",
-    "포드세일즈서비스코리아": "포드 · 링컨",
-    "볼보자동차코리아": "볼보",
-    "혼다코리아": "혼다",
-    "한국닛산": "닛산",
-    "에프엠케이": "페라리 · 마세라티",
-    "로터스카스코리아": "로터스",
+# 제조사 이름 → 화면에 보여 줄 이름. 먼저 '주식회사' 같은 말과 띄어쓰기를 떼고 찾아요.
+MAKER_EXACT = {
+    "현대": "현대 · 제네시스", "현대자동차": "현대 · 제네시스", "제네시스": "현대 · 제네시스",
+    "기아": "기아", "기아자동차": "기아",
+    "케이지모빌리티": "KG모빌리티", "KG모빌리티": "KG모빌리티", "쌍용": "KG모빌리티", "쌍용자동차": "KG모빌리티",
+    "르노코리아": "르노코리아", "르노코리아자동차": "르노코리아", "르노삼성": "르노코리아", "르노삼성자동차": "르노코리아",
+    "한국지엠": "쉐보레 · 캐딜락 (GM)", "GM": "쉐보레 · 캐딜락 (GM)", "GM대우": "쉐보레 · 캐딜락 (GM)", "지엠대우": "쉐보레 · 캐딜락 (GM)",
+    "지엠아시아퍼시픽지역본부": "쉐보레 · 캐딜락 (GM)",
+    "벤츠": "벤츠", "메르세데스-벤츠코리아": "벤츠", "메르세데스벤츠코리아": "벤츠",
+    "BMW": "BMW", "BMW코리아": "BMW", "MINI": "MINI", "롤스로이스": "롤스로이스",
+    "PSAAutomobiles": "푸조 · DS", "스텔란티스코리아": "지프 · 푸조 (스텔란티스)", "크라이슬러": "지프 · 크라이슬러",
+    "폭스바겐그룹코리아": "폭스바겐 · 아우디", "한국토요타자동차": "토요타 · 렉서스", "토요타": "토요타 · 렉서스", "렉서스": "토요타 · 렉서스",
+    "포드세일즈서비스코리아": "포드 · 링컨", "포드": "포드 · 링컨", "링컨": "포드 · 링컨",
+    "재규어랜드로버코리아": "재규어 · 랜드로버", "랜드로버": "재규어 · 랜드로버", "재규어": "재규어 · 랜드로버",
+    "볼보자동차코리아": "볼보", "혼다코리아": "혼다", "한국닛산": "닛산", "에프엠케이": "페라리 · 마세라티",
+    "로터스카스코리아": "로터스", "Lotus": "로터스",
 }
 CORP_WORDS = re.compile(r"\(주\)|㈜|\(유\)|주식회사|유한회사|\s+")
 
-# 연료를 알아내는 규칙 (모델명에서 찾아요)
+# 연료를 알아내는 규칙 (연료 칸이 없을 때 모델명에서 찾아요)
 RE_HYBRID = re.compile(r"하이브리드|hybrid|\bHEV\b|\d{3}h\b", re.I)  # 렉서스 NX350h 같은 이름 포함
 RE_DIESEL = re.compile(r"디젤|경유|diesel|\bTDI\b|CRDi|BlueHDi|dCi|\bSCR\b|e-XDi", re.I)
 RE_DIESEL_CASE = re.compile(r"\d{2,3}\s?d\b|Drive\d{2}d\b|Cooper S?D\b|\bD\d{3}\b")  # BMW 320d, 벤츠 E 220 d, 랜드로버 D250
@@ -60,10 +62,52 @@ RE_HYDROGEN = re.compile(r"수소|넥쏘|nexo", re.I)
 RE_YEAR = re.compile(r"(\d{2})\s?MY|MY\s?(\d{2})|\((\d{2})\)\s*$")  # 24MY, (MY23), (22)
 COMPACT_NAMES = ("모닝", "레이", "캐스퍼", "스파크")
 
+# 차 이름(카니발·쏘렌토…)을 뽑는 규칙
+RE_NAME_PREFIX = re.compile(r"^(?:디\s*올\s*뉴|더\s*올\s*뉴|올\s*뉴|더\s*뉴|the\s+new|all\s+new|new)\s+", re.I)
+RE_BRAND = re.compile(
+    r"^(?:Mercedes-Benz|Mercedes-AMG|Mercedes-Maybach|메르세데스-벤츠|벤츠|BMW|MINI|미니|토요타|도요타|Toyota|렉서스|Lexus|"
+    r"Peugeot|푸조|시트로엥|Citroen|캐딜락|Cadillac|CHEVROLET|쉐보레|짚|지프|Jeep|크라이슬러|Chrysler|닷지|Dodge|피아트|Fiat|"
+    r"마세라티|Maserati|Rolls[- ]Royce|롤스로이스|볼보|Volvo|폭스바겐|Volkswagen|포드|Ford|링컨|Lincoln|혼다|Honda|닛산|Nissan|"
+    r"인피니티|Infiniti|아우디|Audi|포르쉐|Porsche|재규어|Jaguar|로터스|Lotus|벤틀리|Bentley|페라리|Ferrari|람보르기니|Lamborghini)\s+",
+    re.I,
+)
+# 첫 단어 뒤에 이 말이 오면 두 단어를 차 이름으로 봐요 ('*' = 항상)
+TWO_WORD_NAMES = {
+    "그랜드": "*",
+    "RS": "*",  # 아우디 RS 6, RS Q8
+    "GMC": "*",
+    "Flying": {"Spur"},
+    "레인지로버": {"벨라", "스포츠", "이보크", "Velar", "Sport", "Evoque"},
+    "디스커버리": {"스포츠", "Sport"},
+    "렉스턴": {"스포츠", "Sports"},
+    "코란도": {"투리스모", "스포츠", "C"},
+}
+MINI_NAMES = ("Countryman", "Clubman", "Convertible", "Paceman", "Roadster", "Coupe")
+FUEL_WORD = {"GASOLINE": "가솔린", "DIESEL": "디젤", "LPG": "LPG", "HYBRID": "하이브리드"}
 
-def read_rows(path):
+
+# ---------------------------------------------------------------- 파일 읽기
+def read_table(path):
+    """(칸 이름 목록, 줄 목록[dict], 설명)"""
+    p = Path(path)
+    if p.suffix.lower() in (".xlsx", ".xlsm"):
+        try:
+            from openpyxl import load_workbook
+        except ImportError:
+            sys.exit("[오류] 엑셀을 읽으려면 먼저 설치해 주세요:  pip install openpyxl")
+        ws = load_workbook(p, read_only=True, data_only=True).worksheets[0]
+        grid = [[("" if v is None else str(v).strip()) for v in row] for row in ws.iter_rows(values_only=True)]
+        # 맨 위에 제목 줄이 있을 수 있어서 '모델명'이 있는 줄을 칸 이름 줄로 써요
+        head = next((i for i, r in enumerate(grid[:15]) if any("모델" in c or "MODEL" in c.upper() for c in r)), None)
+        if head is None:
+            sys.exit(f"[오류] 엑셀에서 '모델명' 칸을 못 찾았어요. 첫 줄: {grid[:2]}")
+        cols = [c or f"칸{i + 1}" for i, c in enumerate(grid[head])]
+        rows = [dict(zip(cols, r)) for r in grid[head + 1:] if any(r)]
+        return cols, rows, "엑셀"
+    if p.suffix.lower() == ".xls":
+        sys.exit("[오류] .xls 파일은 엑셀에서 열어 'Excel 통합 문서(.xlsx)'로 다시 저장해 주세요.")
+    raw = p.read_bytes()
     # 공공데이터 CSV는 cp949(한글 윈도우)인 경우가 많아서 두 가지를 차례로 시도해요.
-    raw = Path(path).read_bytes()
     for enc in ("utf-8-sig", "cp949"):
         try:
             text = raw.decode(enc)
@@ -73,20 +117,24 @@ def read_rows(path):
     else:
         sys.exit("[오류] 파일 인코딩을 읽지 못했어요. 엑셀에서 'CSV UTF-8'로 다시 저장해 주세요.")
     reader = csv.DictReader(io.StringIO(text))
-    return reader.fieldnames or [], list(reader), enc
+    return reader.fieldnames or [], list(reader), f"CSV {enc}"
 
 
-def find_col(cols, *keywords, required=False):
-    # 컬럼 이름이 조금 달라도 찾을 수 있게 키워드가 들어 있는 컬럼을 찾아요.
+def find_col(cols, *keywords, exclude=()):
+    """칸 이름이 조금 달라도 찾아요. 똑같은 이름 → 들어 있는 이름 순서로 봐요."""
+    norm = {c: str(c).replace(" ", "").upper() for c in cols}
     for kw in keywords:
-        for col in cols:
-            if kw in str(col).replace(" ", ""):
-                return col
-    if required:
-        sys.exit(f"[오류] '{keywords[0]}' 컬럼을 못 찾았어요. 파일의 컬럼: {cols}")
+        for c in cols:
+            if norm[c] == kw.upper():
+                return c
+    for kw in keywords:
+        for c in cols:
+            if kw.upper() in norm[c] and not any(x.upper() in norm[c] for x in exclude):
+                return c
     return None
 
 
+# ---------------------------------------------------------------- 값 다듬기
 def clean(value):
     return " ".join(str(value or "").split())
 
@@ -101,14 +149,34 @@ def num(value):
 
 def short_maker(raw):
     key = CORP_WORDS.sub("", raw)
-    for name, alias in MAKER_ALIAS.items():
-        if key.startswith(name):
+    if key in MAKER_EXACT:
+        return MAKER_EXACT[key]
+    for name, alias in MAKER_EXACT.items():
+        if len(name) >= 3 and key.startswith(name):
             return alias
     return key or raw
 
 
+def fuel_from_columns(fuel_text, kind_text):
+    """연료·차량형식 칸 → (연료, 하이브리드 유종, 건너뛸 이유) / 칸이 비었으면 None"""
+    f, k = fuel_text or "", kind_text or ""
+    if not f and not k:
+        return None
+    if "수소" in f or "FCEV" in k.upper() or "수소" in k:
+        return None, None, "수소차"
+    hybrid = "하이브리드" in k or "PHEV" in k.upper() or "+" in f or "하이브리드" in f
+    base = "DIESEL" if ("경유" in f or "디젤" in f) else "LPG" if "LPG" in f.upper() else "GASOLINE" if ("휘발유" in f or "가솔린" in f) else None
+    if hybrid:
+        return "HYBRID", {"DIESEL": "diesel", "LPG": "lpg"}.get(base, "gasoline"), None
+    if "전기" in f or k.strip() == "전기":
+        return None, None, "전기차"
+    if base:
+        return base, None, None
+    return None
+
+
 def guess_fuel(name, grade_label, ev_range):
-    """(연료, 하이브리드 유종, 추정했는지, 건너뛸 이유)"""
+    """(연료, 하이브리드 유종, 추정했는지, 건너뛸 이유) — 연료 칸이 없을 때"""
     if grade_label == "FCEV" or RE_HYDROGEN.search(name):
         return None, None, False, "수소차"
     lpg = bool(RE_LPG.search(name))
@@ -124,85 +192,183 @@ def guess_fuel(name, grade_label, ev_range):
     return "GASOLINE", None, not RE_PETROL.search(name), None
 
 
-def guess_type(car_class, body, grade_label, name):
-    """앱의 차종(sedan·suv·compact·van). 화물차처럼 맞는 게 없으면 None → 화면에서 고른 값 유지"""
-    if grade_label == "경형" or name.startswith(COMPACT_NAMES):
+def guess_type(car_class, body, grade_label, name, family):
+    """앱의 차종(sedan·suv·compact·van). 모르면 None → 화면에서 고른 값 그대로 (승용·SUV는 통행료가 같아요)"""
+    if grade_label == "경형" or family in COMPACT_NAMES or name.startswith(COMPACT_NAMES):
         return "compact"
     if "승합" in car_class:
         return "van"
     if "화물" in car_class:
         return None
-    if "다목적" in body:
+    if "다목적" in body or "SUV" in body.upper():
         return "suv"
-    return "sedan"
+    if "일반" in body:
+        return "sedan"
+    return None  # 엑셀(수송통합운영시스템)에는 '유형' 칸이 없어서 승용·SUV를 못 나눠요
 
 
-def build_docs(cols, rows):
-    name_c = find_col(cols, "모델명", required=True)
-    maker_c = find_col(cols, "제조", "수입사", required=True)
-    combined_c = find_col(cols, "복합", required=True)
-    class_c = find_col(cols, "차종")
-    body_c = find_col(cols, "유형")
-    city_c = find_col(cols, "도심")
-    highway_c = find_col(cols, "고속")
-    grade_c = find_col(cols, "등급")
-    range_c = find_col(cols, "충전")
+def family_of(name, maker):
+    """모델명 → 차 이름 (예: '쏘렌토(MQ4 PE) 2.2디젤 …' → '쏘렌토', 'BMW 320d' → '3시리즈')"""
+    s = name.strip()
+    for _ in range(3):
+        s = RE_NAME_PREFIX.sub("", RE_BRAND.sub("", s))
+    s = re.sub(r"^(?:캐딜락|쉐보레|Cadillac)(?=[A-Z])", "", s)  # '캐딜락ATS' → 'ATS'
+    s = re.sub(r"^그랜드(?=[가-힣])", "그랜드 ", s)  # '그랜드스타렉스' → '그랜드 스타렉스'
+    s = re.sub(r"^렉스턴\s+스포츠", "렉스턴스포츠", s)
+    tokens = [t.strip(",.'\"") for t in re.split(r"[\s_(\[/]+", s) if t.strip(",.'\"")]
+    if not tokens:
+        return name[:20]
+    first = tokens[0]
+    m = re.match(r"^([가-힣]{2,})[\d.]", first)  # '아반떼1.6' → '아반떼'
+    if m:
+        first = m.group(1)
+    nxt = tokens[1] if len(tokens) > 1 else ""
+    rule = TWO_WORD_NAMES.get(first)
+    if rule and nxt and (rule == "*" or nxt in rule):
+        return f"{first} {nxt}"
+
+    lower = name.lower()
+    if maker == "벤츠" or lower.startswith("mercedes") or lower.startswith("렉서스") or lower.startswith("lexus"):
+        letters = re.match(r"[A-Z]+", first)  # 'GLC220' → 'GLC', 'E' → 'E-클래스', 'NX350h' → 'NX'
+        if letters:
+            first = letters.group()
+            return f"{first}-클래스" if len(first) == 1 and maker == "벤츠" else first
+    if lower.startswith("mini"):
+        return "MINI " + next((n for n in MINI_NAMES if n.lower() in lower), "Cooper")
+    if maker == "BMW" or lower.startswith("bmw"):
+        series = re.match(r"^M?(\d)\d{2}", first)  # 320d·M340i → 3시리즈, X5·Z4·M2 는 그대로
+        if series:
+            return f"{series.group(1)}시리즈"
+    if maker == "볼보" or lower.startswith("볼보") or lower.startswith("volvo"):
+        v = re.match(r"^([SVX]C?\d{2})", first.upper())
+        if v:
+            return v.group(1)
+    if first.isascii() and first.isalpha() and first.isupper() and len(first) > 3:
+        first = first.capitalize()  # 'TRAVERSE' → 'Traverse'
+    return first
+
+
+def trim_of(name, fuel, cc):
+    """엔진·구동·인승·타이어를 읽기 쉽게 (예: '2.2 디젤 · 2WD · 7인승 · 19인치'), 짧은 이름용 엔진 부분"""
+    liters = round(cc / 1000, 1) if cc else None
+    if not liters:
+        m = re.search(r"(?<!\d)(\d\.\d)(?!\d)", name)
+        liters = float(m.group(1)) if m else None
+    turbo = bool(re.search(r"\d\.\dT(?![a-z])|터보|turbo", name, re.I))
+    engine = " ".join(x for x in [f"{liters:.1f}{'T' if turbo else ''}" if liters else "", FUEL_WORD.get(fuel, "")] if x)
+    parts = [engine] if engine else []
+    drive = re.search(r"\b(2WD|4WD|AWD|FWD|RWD|4X4)\b", name, re.I)
+    if drive:
+        parts.append(drive.group(1).upper())
+    elif re.search(r"xDrive|quattro|4MATIC|ALL4|4motion", name, re.I):
+        parts.append("AWD")
+    seats = re.search(r"(?<!\d)(\d{1,2})\s*인(?!치)(?:승)?", name)
+    if seats:
+        parts.append(f"{seats.group(1)}인승")
+    tire = re.search(r"(?<!\d)(\d{2})\s*(?:인치|\"|”|“|''|inch)", name, re.I)
+    if tire:
+        parts.append(f"{tire.group(1)}인치")
+    if re.search(r"빌트인\s*캠(?!\s*(?:무|미장착))|\(C\)", name):  # 같은 엔진인데 블랙박스(빌트인캠) 유무로 연비가 조금 달라요
+        parts.append("빌트인캠")
+    return " · ".join(parts), engine
+
+
+# ---------------------------------------------------------------- 변환
+def build_docs(cols, rows, from_year=None):
+    c = {
+        "name": find_col(cols, "모델명", "MODEL_NM", "모델"),
+        "maker": find_col(cols, "업체명", "제조(수입사)", "COMP_NM", "제조", "수입사", "업체"),
+        "combined": find_col(cols, "표시연비", "복합_연비", "DISPLAY_EFF", "TOTAL_MILEAGE", "복합"),
+        "city": find_col(cols, "도심주행연비", "도심_연비", "URBAN_EFF", "CITY_MILEAGE", "도심"),
+        "highway": find_col(cols, "고속도로연비", "고속도로_연비", "HIGHWAY_EFF", "HIGH_MILEAGE", "고속"),
+        "grade": find_col(cols, "등급", "GRADE", "연비등급", exclude=("CO2",)),
+        "range": find_col(cols, "1회충전주행거리", "RANGE_PER_CHARGE", "충전"),
+        "year": find_col(cols, "출시년도", "출시연도", "YEAR", "출시"),
+        "fuel": find_col(cols, "연료", "FUEL_NM", "FUEL_KIND_NM", exclude=("연료비", "COST", "연간")),
+        "kind": find_col(cols, "차량형식", "CAR_TYPE", "CAR_TYPE_NM"),
+        "class": find_col(cols, "자동차종류", "차종", "CAR_KIND", "CAR_GB_NM", "종류"),
+        "body": find_col(cols, "유형"),
+        "cc": find_col(cols, "배기량", "ENGINE_DISPLACEMENT", "BAEGI"),
+        "gear": find_col(cols, "변속형식", "변속", "GEAR_TYPE", "GEAR_FORM_NM"),
+    }
+    missing = [k for k in ("name", "maker", "combined") if not c[k]]
+    if missing:
+        sys.exit(f"[오류] 꼭 필요한 칸({', '.join(missing)})을 못 찾았어요. 파일의 칸: {cols}")
+    dataset = DATASET_PORTAL if c["year"] else DATASET_CSV
+    get = lambda row, k: clean(row.get(c[k])) if c[k] else ""
 
     now = datetime.now(timezone.utc)
     docs, skipped = {}, Counter()
     for row in rows:
-        name = clean(row.get(name_c))
-        maker_raw = clean(row.get(maker_c))
+        name, maker_raw = get(row, "name"), get(row, "maker")
         if not name or not maker_raw:
             skipped["이름·제조사 없음"] += 1
             continue
-        grade_label = clean(row.get(grade_c)) if grade_c else ""
-        ev_range = num(row.get(range_c)) if range_c else None
-        fuel, hybrid_fuel, guessed, skip = guess_fuel(name, grade_label, ev_range)
+        year = int(num(get(row, "year")) or 0) or None if c["year"] else None
+        if not year:
+            m = RE_YEAR.search(name)
+            year = 2000 + int(next(g for g in m.groups() if g)) if m else None
+        if from_year and year and year < from_year:
+            skipped[f"{from_year}년 이전"] += 1
+            continue
+        grade_label = get(row, "grade")
+        by_col = fuel_from_columns(get(row, "fuel"), get(row, "kind"))
+        if by_col:
+            fuel, hybrid_fuel, skip = by_col
+            guessed = False
+        else:
+            fuel, hybrid_fuel, guessed, skip = guess_fuel(name, grade_label, num(get(row, "range")))
         if skip:
             skipped[skip] += 1
             continue
-        combined = num(row.get(combined_c))
+        combined = num(get(row, "combined"))
         if not combined or combined > 60:
             skipped["복합연비 없음"] += 1
             continue
 
-        car_class = clean(row.get(class_c)) if class_c else ""
-        body = clean(row.get(body_c)) if body_c else ""
+        maker = short_maker(maker_raw)
+        family = family_of(name, maker)
+        cc = num(get(row, "cc"))
+        cc = int(cc) if cc and cc > 300 else None
+        trim, engine = trim_of(name, fuel, cc)
         grade = re.match(r"([1-5])\s*등급", grade_label)
-        year = RE_YEAR.search(name)
-        # 같은 이름·같은 복합연비는 한 줄로 합쳐요 (도심·고속만 조금 다른 중복 줄이 있어요)
-        source_id = hashlib.sha1(f"{maker_raw}|{name}|{combined}".encode()).hexdigest()[:16]
-
+        # 같은 이름·같은 연식·같은 복합연비는 한 줄로 합쳐요 (도심·고속만 조금 다른 중복 줄이 있어요)
+        source_id = hashlib.sha1(f"{maker_raw}|{name}|{year or ''}|{combined}".encode()).hexdigest()[:16]
         docs[source_id] = {
-            "maker": short_maker(maker_raw),
+            "maker": maker,
             "makerRaw": maker_raw,
             "model": name,
-            "year": 2000 + int(next(g for g in year.groups() if g)) if year else None,
+            "family": family,
+            "trim": trim or None,
+            "label": " ".join(x for x in [family, engine] if x),
+            "year": year,
             "fuel": fuel,
             "hybridFuel": hybrid_fuel,
             "fuelGuessed": guessed,
-            "vehicleType": guess_type(car_class, body, grade_label, name),
-            "carClass": car_class or None,
-            "bodyType": body or None,
+            "vehicleType": guess_type(get(row, "class"), get(row, "body"), grade_label, name, family),
+            "carClass": get(row, "class") or None,
+            "bodyType": get(row, "body") or None,
+            "displacementCc": cc,
+            "transmission": get(row, "gear") or None,
             "combinedKmL": combined,
-            "cityKmL": num(row.get(city_c)) if city_c else None,
-            "highwayKmL": num(row.get(highway_c)) if highway_c else None,
+            "cityKmL": num(get(row, "city")),
+            "highwayKmL": num(get(row, "highway")),
             "grade": int(grade.group(1)) if grade else None,
             "gradeLabel": grade_label or None,
-            "source": {"dataset": DATASET, "sourceId": source_id, "fetchedAt": now},
+            "source": {"dataset": dataset, "sourceId": source_id, "fetchedAt": now},
         }
-    return list(docs.values()), skipped
+    return list(docs.values()), skipped, dataset, c
 
 
-def save(docs, collection, prune):
+# ---------------------------------------------------------------- 저장
+def save(docs, collection, dataset, prune=False, replace=False):
     from pymongo import ASCENDING, UpdateOne
 
-    collection.create_index([("maker", ASCENDING), ("model", ASCENDING)])
+    collection.create_index([("maker", ASCENDING), ("family", ASCENDING), ("year", ASCENDING)])
     collection.create_index([("source.dataset", ASCENDING), ("source.sourceId", ASCENDING)], unique=True)
 
     # 이미 들어 있는 모델을 한 번에 읽어 두고 → 새 모델은 넣고, 값이 바뀐 모델만 고쳐요 (같은 파일을 또 돌려도 0개)
-    existing = {e["source"]["sourceId"]: e for e in collection.find({"source.dataset": DATASET})}
+    existing = {e["source"]["sourceId"]: e for e in collection.find({"source.dataset": dataset})}
     now = datetime.now(timezone.utc)
     new_docs, ops = [], []
     for d in docs:
@@ -217,11 +383,13 @@ def save(docs, collection, prune):
     if ops:
         collection.bulk_write(ops, ordered=False)
     removed = 0
-    if prune:
+    if prune or replace:
         keep = {d["source"]["sourceId"] for d in docs}
         gone = [e["_id"] for sid, e in existing.items() if sid not in keep]
         if gone:
-            removed = collection.delete_many({"_id": {"$in": gone}}).deleted_count
+            removed += collection.delete_many({"_id": {"$in": gone}}).deleted_count
+    if replace:  # 다른 파일(예: 연식 없는 CSV)로 넣었던 데이터 지우기
+        removed += collection.delete_many({"source.dataset": {"$ne": dataset}}).deleted_count
     return len(new_docs), len(ops), removed
 
 
@@ -241,32 +409,46 @@ def get_collection():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="자동차 표시연비 CSV → car_models")
-    parser.add_argument("csv", help="CSV 파일 경로 (예: raw/표시연비.csv)")
+    parser = argparse.ArgumentParser(description="자동차 표시연비 엑셀·CSV → car_models")
+    parser.add_argument("file", help="엑셀(.xlsx) 또는 CSV 파일 경로 (예: raw/kea_2010_2026.xlsx)")
     parser.add_argument("--dry-run", action="store_true", help="DB에 넣지 않고 미리보기만")
-    parser.add_argument("--prune", action="store_true", help="이번 파일에 없는 옛 모델은 DB에서 지우기")
+    parser.add_argument("--prune", action="store_true", help="같은 종류 파일로 넣었던 것 중 이번 파일에 없는 모델 지우기")
+    parser.add_argument("--replace", action="store_true", help="이번 파일에 없는 모델은 전부 지우기 (다른 파일로 넣은 것 포함)")
+    parser.add_argument("--from-year", type=int, default=2010, help="이 해보다 오래된 연식은 빼기 (기본 2010)")
     args = parser.parse_args()
 
-    cols, rows, enc = read_rows(args.csv)
-    print(f"[읽기] 전체 {len(rows)}행, 컬럼 {len(cols)}개 ({enc})")
-    docs, skipped = build_docs(cols, rows)
+    cols, rows, how = read_table(args.file)
+    print(f"[읽기] 전체 {len(rows)}행, 칸 {len(cols)}개 ({how})")
+    docs, skipped, dataset, found = build_docs(cols, rows, args.from_year)
+    print("[칸] " + ", ".join(f"{k}={v}" for k, v in found.items() if v))
     print(f"[변환] 넣을 모델 {len(docs)}개 / 건너뜀: " + (", ".join(f"{k} {v}개" for k, v in skipped.items()) or "없음"))
 
+    years = Counter(d["year"] for d in docs)
+    if any(years):
+        known = sorted(y for y in years if y)
+        print(f"[연식] {known[0]}~{known[-1]}년 —", ", ".join(f"{y} {years[y]}" for y in known),
+              f"/ 연식 모름 {years[None]}개" if years[None] else "")
+    else:
+        print("[연식] 이 파일에는 연식이 없어요 (수송통합운영시스템 엑셀을 쓰면 연식이 들어가요)")
     fuels = Counter(d["fuel"] for d in docs)
     print("[연료]", ", ".join(f"{k} {v}개" for k, v in fuels.most_common()),
-          f"(이름에 연료 표시가 없어 휘발유로 본 것 {sum(d['fuelGuessed'] for d in docs)}개)")
-    types = Counter(d["vehicleType"] or "(그대로)" for d in docs)
-    print("[차종]", ", ".join(f"{k} {v}개" for k, v in types.most_common()))
+          f"(연료를 이름으로 짐작한 것 {sum(d['fuelGuessed'] for d in docs)}개)")
     makers = Counter(d["maker"] for d in docs)
     print(f"[제조사] {len(makers)}곳 —", ", ".join(f"{k} {v}" for k, v in makers.most_common(12)), "…")
-    for d in docs[:: max(1, len(docs) // 5)][:5]:
-        print(f"  예시: [{d['maker']}] {d['model']} · {d['fuel']} · 복합 {d['combinedKmL']}km/L · {d['gradeLabel']}")
+    families = defaultdict(set)
+    for d in docs:
+        families[(d["maker"], d["family"])].add(d["year"])
+    print(f"[차 이름] {len(families)}개 — 예:", ", ".join(
+        f"{f}({min(y for y in ys if y)}~{max(y for y in ys if y)})" if any(ys) else f
+        for (_, f), ys in sorted(families.items(), key=lambda kv: -len(kv[1]))[:10]))
+    for d in docs[:: max(1, len(docs) // 6)][:6]:
+        print(f"  예시: [{d['maker']}] {d['family']} {d['year'] or ''} · {d['trim']} · 복합 {d['combinedKmL']}km/L  ← {d['model']}")
 
     if args.dry_run:
         print("[미리보기] --dry-run이라 DB에는 넣지 않았어요.")
         return
-    inserted, updated, removed = save(docs, get_collection(), args.prune)
-    print(f"[저장] 새로 넣음 {inserted}개, 바뀐 값 갱신 {updated}개" + (f", 옛 모델 삭제 {removed}개" if args.prune else ""))
+    inserted, updated, removed = save(docs, get_collection(), dataset, args.prune, args.replace)
+    print(f"[저장] 새로 넣음 {inserted}개, 바뀐 값 갱신 {updated}개" + (f", 지움 {removed}개" if args.prune or args.replace else ""))
 
 
 if __name__ == "__main__":

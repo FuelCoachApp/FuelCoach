@@ -16,6 +16,8 @@ export type Vehicle = {
   modelLabel: string
   /** 공공데이터(차종·공인연비 목록)에서 고른 모델 id — 없으면 null */
   carModelId: string | null
+  /** 공공데이터 모델의 출시년도 */
+  modelYear: number | null
   fuel: ServerFuel
   hybridFuel: HybridFuel | null
   officialKmL: number | null
@@ -77,7 +79,7 @@ export function formToVehicle(v: CarFormValue) {
       carModelId: v.carModel.id,
       maker: v.carModel.maker,
       model: v.carModel.model,
-      modelLabel: v.carModel.model,
+      modelLabel: v.carModel.label || v.carModel.model,
       officialKmL: v.carModel.combinedKmL,
       tollClass: tollClassFor(v.vehicleType),
     }
@@ -101,7 +103,7 @@ export function vehicleToForm(v: Vehicle): CarFormValue {
     maker: v.maker,
     model: v.carModelId ?? v.model,
     carModel: v.carModelId
-      ? { id: v.carModelId, maker: v.maker, model: v.modelLabel || v.model, combinedKmL: v.officialKmL ?? 0 }
+      ? { id: v.carModelId, maker: v.maker, model: v.model, label: v.modelLabel || v.model, year: v.modelYear, combinedKmL: v.officialKmL ?? 0 }
       : null,
     notListed: !v.carModelId && !v.model,
     fuel: v.fuel.toLowerCase() as Fuel,
@@ -135,7 +137,8 @@ const label = <T extends string>(list: { value: T; label: string }[], v: string)
 const makerLabel = (v: Vehicle) => label(MANUFACTURERS, v.maker) || v.maker
 export const vehicleName = (v: Vehicle) => v.nickname || v.modelLabel || makerLabel(v) || '내 차'
 export const vehicleTypeLabel = (v: Vehicle) => label(VEHICLE_TYPES, v.vehicleType)
-export const makerModelLabel = (v: Vehicle) => [makerLabel(v), v.modelLabel].filter(Boolean).join(' ')
+export const makerModelLabel = (v: Vehicle) =>
+  [makerLabel(v), v.modelLabel, v.modelYear ? `(${v.modelYear}년식)` : null].filter(Boolean).join(' ')
 export function fuelLabel(v: Pick<Vehicle, 'fuel' | 'hybridFuel'>) {
   if (v.fuel === 'HYBRID') {
     const h = HYBRID_FUELS.find((x) => x.value === v.hybridFuel)
@@ -143,4 +146,5 @@ export function fuelLabel(v: Pick<Vehicle, 'fuel' | 'hybridFuel'>) {
   }
   return label(FUELS, v.fuel.toLowerCase())
 }
-export const vehicleSpec = (v: Vehicle) => [fuelLabel(v), v.tollClass && `통행료 ${v.tollClass.replace(/\(.*\)/, '')}`].filter(Boolean).join(' · ')
+export const vehicleSpec = (v: Vehicle) =>
+  [v.modelYear ? `${v.modelYear}년식` : null, fuelLabel(v), v.tollClass && `통행료 ${v.tollClass.replace(/\(.*\)/, '')}`].filter(Boolean).join(' · ')

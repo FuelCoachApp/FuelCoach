@@ -50,7 +50,7 @@
 | 버튼 | 함수 | 할 일 |
 |---|---|---|
 | 제조사 선택 | `handleMakerChange` | ✅ 에너지공단 표시연비 공공데이터 제조사 (`GET /api/car-models/makers`, `lib/carModels.ts`) |
-| 모델 칸 | `CarModelSheet` | ✅ 이름으로 검색해서 고르기 (`GET /api/car-models?maker=&q=`) → 공인연비·연료·차종 자동 채움 · 다른 제조사 결과도 보여 줌 · '목록에 내 차가 없어요'면 평균 연비 |
+| 모델 칸 | `CarModelSheet` | ✅ 차 이름(`/api/car-models/families`) → 연식 → 엔진(`?family=&year=`) 순서로 고르기 → 공인연비·연료 자동 채움 · 차 이름에 없는 말은 세부 모델·다른 제조사에서 찾아 줌 · '목록에 내 차가 없어요'면 평균 연비 |
 | 하이브리드 ▾ | `handleOpenHybrid` | (동작함) 하이브리드 유종 선택 프레임으로 이동 |
 | 선택 완료 | `handleDone` | (동작함) 고른 유종을 폼에 넣고 돌아가기 |
 | 다음 | `handleNext` | ✅ 모델·연료 미선택 안내(`carFormProblem`) → 내 차 저장(`POST /api/vehicles`, 본인 차량) → `/main` |

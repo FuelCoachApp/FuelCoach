@@ -14,6 +14,7 @@ const vehicleSchema = new Schema(
     hybridFuel: { type: String, enum: ['gasoline', 'diesel', 'lpg', null], default: null },
     tollClass: { type: String, trim: true, maxlength: 30 },
     carModelId: { type: Schema.Types.ObjectId, ref: 'CarModel' },
+    modelYear: { type: Number, min: 1990, max: 2100 }, // car_models에서 고른 모델의 출시년도
     fuel: { type: String, enum: FUELS, required: true },
     // 등록할 때 car_models의 공인연비를 복사해 둬요. 마스터가 바뀌어도 지난 기록 계산이 안 바뀌게.
     officialKmL: { type: Number, min: 0 },
