@@ -38,6 +38,29 @@ function moveBy([x, y]: LngLat, bearingDeg: number, m: number): LngLat {
   return [x + (Math.sin(r) * m) / mPerDegLng(y), y + (Math.cos(r) * m) / M_PER_DEG_LAT]
 }
 
+const shortest = (d: number) => ((((d % 360) + 540) % 360) - 180)
+
+/**
+ * 티맵 지도 안쪽 엔진(vsmMap)을 꺼내요. 위치 · 방향 · 확대를 한 번에 '바로' 옮기는 jumpTo 가 있으면 그걸 써요.
+ * 티맵 공개 함수는 setCenter 는 바로 옮기지만 setBearing · setZoom 은 천천히 움직이는 애니메이션이라,
+ * 프레임마다 부르면 애니메이션이 매번 끊겨서 지도가 거의 안 돌아요.
+ * 정말 바로 옮겨지는지 1° 돌려 보고 확인한 뒤에만 써요. (없거나 다르면 null → 공개 함수로)
+ */
+function findEngine(map: any): any {
+  try {
+    const v = typeof map.vsmMap === 'function' ? map.vsmMap() : map._data?.vsmMap
+    if (!v || typeof v.jumpTo !== 'function' || typeof v.getBearing !== 'function' || typeof v.getCenter !== 'function' || typeof v.getZoom !== 'function') return null
+    const b0 = Number(v.getBearing()) || 0
+    v.jumpTo({ bearing: b0 + 1 })
+    const ok = Math.abs((Number(v.getBearing()) || 0) - (b0 + 1)) < 0.01
+    v.jumpTo({ bearing: b0 })
+    const c = v.getCenter()
+    return ok && Number.isFinite(c?.lng) && Number.isFinite(c?.lat) ? v : null
+  } catch {
+    return null
+  }
+}
+
 /** 지도에서 떼기 — 지도 종류를 바꾸며 이미 지워졌어도 오류 없이 */
 function detach(o: any) {
   try {
@@ -142,6 +165,11 @@ export default function TmapDriveMap({
             /* 못 재면 짐작값으로 (zoomForMpp) */
           }
           map.setZoom(zoomForMpp(levelMpp(initial.current.level)))
+          engineRef.current = findEngine(map)
+          if (import.meta.env.DEV) {
+            console.info(`[주행 지도] 티맵 지도 · 움직이는 방식: ${engineRef.current ? '엔진 직접(jumpTo) — 부드럽게' : '티맵 함수(setCenter·setBearing) — 위치가 올 때마다'}`)
+            ;(window as unknown as { __tmapDriveMap?: unknown }).__tmapDriveMap = map // 콘솔에서 확인용
+          }
           mapRef.current = map
           setReady(true)
         }
@@ -250,29 +278,49 @@ export default function TmapDriveMap({
     return () => list.forEach(detach)
   }, [ready, markers])
 
-  /* 5) 카메라 — 경로 전체 보기 또는 내 차 따라가기. 움직임은 직접 프레임마다 옮겨요(위치 사이를 일정한 속도로) */
+  /* 5) 카메라 — 경로 전체 보기 또는 내 차 따라가기 */
+  const engineRef = useRef<any>(null) // findEngine 결과 (없으면 티맵 공개 함수로)
   const animRef = useRef<number | null>(null)
   const stopAnim = () => {
     if (animRef.current !== null) cancelAnimationFrame(animRef.current)
     animRef.current = null
   }
   useEffect(() => stopAnim, [])
+  const currentBearing = () => Number((engineRef.current ?? mapRef.current)?.getBearing?.() ?? 0) || 0
   const moveCamera = (to: { center: LngLat; bearing: number; zoom?: number }, duration: number, linear: boolean) => {
     const map = mapRef.current
     const T = window.Tmapv3
     if (!map || !T) return
     stopAnim()
-    if (to.zoom !== undefined && Math.abs(map.getZoom() - to.zoom) > 0.01) map.setZoom(to.zoom)
-    const c = map.getCenter()
-    const from: LngLat = [lngOf(c), latOf(c)]
-    const fromB = Number(map.getBearing?.() ?? 0) || 0
-    const dB = ((((to.bearing - fromB) % 360) + 540) % 360) - 180 // 짧은 쪽으로 돌기
+    const engine = engineRef.current
+    const fromB = currentBearing()
+    const dB = shortest(to.bearing - fromB) // 짧은 쪽으로 돌기
+
+    if (!engine) {
+      // 티맵 공개 함수만 있을 때: 위치는 바로 옮기고, 방향 · 확대는 한 번만 명령해서 티맵이 스스로 돌게 둬요
+      // (다음 위치가 오기 전에 다 돌아요. 프레임마다 부르면 애니메이션이 끊겨서 안 돌아요)
+      map.setCenter(new T.LatLng(to.center[1], to.center[0]))
+      if (Math.abs(dB) > 0.5) map.setBearing?.(to.bearing)
+      if (to.zoom !== undefined && Math.abs(map.getZoom() - to.zoom) > 0.01) map.setZoom(to.zoom)
+      updateCarRotation()
+      return
+    }
+
+    // 엔진 직접: 위치 · 방향 · 확대를 프레임마다 '바로' 맞춰서 부드럽게 (서로 끊지 않아요)
+    const c = engine.getCenter()
+    const from: LngLat = [c.lng, c.lat]
+    const fromZ = Number(engine.getZoom())
+    // 티맵 zoom 숫자와 엔진 zoom 숫자의 기준이 달라도 '차이'는 같아서 차이만큼 옮겨요
+    const toZ = to.zoom === undefined ? fromZ : fromZ + (to.zoom - Number(map.getZoom()))
     const start = performance.now()
     const frame = (now: number) => {
       const raw = duration > 0 ? Math.min(1, (now - start) / duration) : 1
       const t = linear ? raw : 1 - (1 - raw) ** 3
-      map.setCenter(new T.LatLng(from[1] + (to.center[1] - from[1]) * t, from[0] + (to.center[0] - from[0]) * t))
-      if (Math.abs(dB) > 0.05) map.setBearing?.(fromB + dB * t)
+      engine.jumpTo({
+        center: [from[0] + (to.center[0] - from[0]) * t, from[1] + (to.center[1] - from[1]) * t],
+        bearing: fromB + dB * t,
+        ...(Math.abs(toZ - fromZ) > 0.001 ? { zoom: fromZ + (toZ - fromZ) * t } : {}),
+      })
       updateCarRotation()
       animRef.current = raw < 1 ? requestAnimationFrame(frame) : null
     }
@@ -319,7 +367,7 @@ export default function TmapDriveMap({
     const gap = now - lastFollowAt.current
     lastFollowAt.current = now
     const zoom = userZoomRef.current ?? (fLevel ? zoomForMpp(levelMpp(fLevel)) : map.getZoom())
-    const bearing = targetBearing ?? (Number(map.getBearing?.() ?? 0) || 0)
+    const bearing = targetBearing ?? currentBearing()
     // 지도 가운데를 내 차보다 진행 방향 앞쪽에 둬야 내 차가 화면 아래쪽(anchorY)에 와요
     const aheadM = (anchorY - 0.5) * box.clientHeight * mppAtZoom(zoom)
     const center = moveBy([fx, fy], bearing, aheadM)
@@ -341,8 +389,7 @@ export default function TmapDriveMap({
     const root = rootRef.current
     const map = mapRef.current
     if (!root || !map) return
-    const b = Number(map.getBearing?.() ?? 0) || 0
-    root.style.setProperty('--heading', `${headingRef.current - b}deg`)
+    root.style.setProperty('--heading', `${headingRef.current - currentBearing()}deg`)
   }
   const carRef = useRef<{ marker: any; tone: string } | null>(null)
   useEffect(() => {

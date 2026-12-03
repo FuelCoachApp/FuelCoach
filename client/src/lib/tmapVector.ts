@@ -18,8 +18,8 @@ declare global {
 }
 
 const AUTH_URL = 'https://apis.openapi.sk.com/tmap/vectorjs?version=1&appKey='
-// 가로채기에 실패했을 때 쓰는 본체 주소 (2023-12 판)
-const FALLBACK_BASE = 'https://toptmaptile1.tmap.co.kr/scriptSDKV3/'
+// 가로채기에 실패했을 때 쓰는 본체 주소 — 인증 스크립트처럼 topopentile1~3 중 하나 (2023-12 판)
+const FALLBACK_BASE = `https://topopentile${1 + Math.floor(Math.random() * 3)}.tmap.co.kr/scriptSDKV3/`
 const FALLBACK_CORE = `${FALLBACK_BASE}tmapjs3.min.js?version=20231206`
 const READY_TIMEOUT_MS = 10000
 
