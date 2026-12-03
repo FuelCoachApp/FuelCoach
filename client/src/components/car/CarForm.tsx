@@ -113,7 +113,7 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
   const average = catalog && value.notListed && value.fuel ? AVERAGE_KML[value.fuel] : null
   const kmL = picked?.combinedKmL ?? legacyModel?.avgKmL ?? (typeof manual === 'number' ? manual : average)
   const kmLKind = picked ? 'official' : legacyModel ? 'example' : typeof manual === 'number' ? 'manual' : 'average'
-  const tollClass = picked || value.notListed ? tollClassFor(value.vehicleType) : legacyModel?.tollClass
+  const tollClass = picked || value.notListed || legacyModel ? tollClassFor(value.vehicleType) : null
   const thisYear = new Date().getFullYear()
   const yearOptions = [{ value: '', label: '모름' }, ...Array.from({ length: thisYear - 1999 }, (_, i) => ({ value: String(thisYear - i), label: `${thisYear - i}년식` }))]
 
@@ -266,7 +266,7 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
           <span className="toll-card__class">1종</span>
           <div>
             <b>고속도로 통행료 {tollClass}</b>
-            <p>경로 안내 때 이 기준으로 통행료를 보여줘요</p>
+            <p>승용차·16인승 이하 승합차는 1종이에요 (한국도로공사 기준). 경로 안내 때 이 기준으로 통행료를 보여줘요.</p>
           </div>
         </div>
       )}

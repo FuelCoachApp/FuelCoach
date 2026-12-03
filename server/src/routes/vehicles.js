@@ -14,8 +14,9 @@ const { httpError } = require('../utils/httpError');
 
 const TYPES = ['sedan', 'suv', 'compact', 'van'];
 const HYBRID_FUELS = ['gasoline', 'diesel', 'lpg'];
-// 카카오 car_type: 1 승용·SUV(1종), 2 승합(2종), 7 경차
-const CAR_TYPE = { sedan: 1, suv: 1, compact: 7, van: 2 };
+// 카카오 car_type (= 고속도로 통행료 차종): 1 = 1종(승용차·16인승 이하 승합·2.5톤 이하 화물), 2 = 2종(17~32인승 승합),
+//   6 = 경차(1종에서 50% 할인), 7 = 이륜차. 카니발·스타리아 같은 16인승 이하 승합차도 1종이에요.
+const CAR_TYPE = { sedan: 1, suv: 1, compact: 6, van: 1 };
 const MAX_VEHICLES = 10;
 
 function ensureDb() {
@@ -38,7 +39,8 @@ function toClient(v) {
     hybridFuel: v.hybridFuel || null,
     officialKmL: v.officialKmL ?? null,
     tollClass: v.tollClass || '',
-    kakaoCarType: v.kakaoCarType || 1,
+    // 저장된 값 대신 차종에서 다시 계산해요 (예전에 승합 2·경차 7로 잘못 저장된 차도 바로 맞게)
+    kakaoCarType: CAR_TYPE[v.vehicleType] || 1,
     hipass: Boolean(v.hipass),
     isDefault: Boolean(v.isDefault),
     createdAt: v.createdAt,

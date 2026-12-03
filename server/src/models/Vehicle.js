@@ -18,7 +18,7 @@ const vehicleSchema = new Schema(
     fuel: { type: String, enum: FUELS, required: true },
     // 등록할 때 car_models의 공인연비를 복사해 둬요. 마스터가 바뀌어도 지난 기록 계산이 안 바뀌게.
     officialKmL: { type: Number, min: 0 },
-    kakaoCarType: { type: Number, min: 1, max: 7, default: 1 }, // 카카오 car_type (1 승용차)
+    kakaoCarType: { type: Number, min: 1, max: 7, default: 1 }, // 카카오 car_type (1 승용·16인승 이하 승합, 6 경차) — 화면에는 차종에서 다시 계산해서 보내요
     hipass: { type: Boolean, default: false },
     isDefault: { type: Boolean, default: false },
   },

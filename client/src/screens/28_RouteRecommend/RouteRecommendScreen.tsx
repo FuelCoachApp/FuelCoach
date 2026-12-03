@@ -17,7 +17,7 @@ import { optionToRouteParams, type FavoriteRouteOption, type RouteWaypoint } fro
 import { shortAddress } from '../../lib/recentSearch'
 import { getActiveRoute, setActiveRoute, subscribeActiveRoute } from '../../lib/routeSelection'
 import { toDriveVehicle, updateDriveSession } from '../../lib/driveSession'
-import { getDefaultVehicle, refreshVehicles } from '../../lib/vehicles'
+import { getDefaultVehicle, refreshVehicles, useVehicles } from '../../lib/vehicles'
 import './RouteRecommendScreen.css'
 
 const ROUTE_DRAG_THRESHOLD = 6
@@ -161,11 +161,15 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
   )
 
   // 추천·최소시간·최단거리(+무료도로) 경로를 병렬로 불러와 카드 선택 시 지도에 즉시 전환해요
+  // 통행료는 본인 차량 차종 기준 (경차는 50% 할인)
+  const { list: myCars } = useVehicles()
+  const myCar = myCars.find((v) => v.isDefault) ?? myCars[0] ?? null
   const { routes, error: routeError, loading: routeLoading } = useRouteOptions(
     origin,
     [dest.x, dest.y],
     waypointCoords,
     selected === 'free',
+    myCar?.kakaoCarType ?? 1,
   )
 
   const activeRoute = routes[selected] ?? routes.rec ?? routes.fast ?? routes.short ?? null

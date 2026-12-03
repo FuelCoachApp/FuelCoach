@@ -1,7 +1,7 @@
 // 길찾기: GET /api/directions?origin=경도,위도&destination=경도,위도
 // 선택: waypoints=경도,위도|경도,위도  priority=RECOMMEND|TIME|DISTANCE
 //       avoid=toll,schoolzone  fuel=GASOLINE  hipass=true  alternatives=true
-//       carType=1~7 (카카오 차종: 1 승용·소형, 2 중형 승합, 7 경차)
+//       carType=1~7 (카카오 차종 = 통행료 차종: 1 승용·16인승 이하 승합, 2 17~32인승 승합, 6 경차, 7 이륜차)
 const router = require('express').Router();
 const { getDirections } = require('../services/kakao');
 const { findCoachingPoints } = require('../services/coaching');

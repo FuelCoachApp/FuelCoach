@@ -109,7 +109,7 @@ export function formToVehicle(v: CarFormValue) {
     model: legacy ? v.model : '',
     modelLabel: legacy?.label ?? '',
     officialKmL: legacy?.avgKmL ?? null,
-    tollClass: legacy?.tollClass ?? tollClassFor(v.vehicleType),
+    tollClass: tollClassFor(v.vehicleType),
   }
 }
 /** 서버 값 → 화면 폼 값 */
@@ -167,4 +167,4 @@ export function fuelLabel(v: Pick<Vehicle, 'fuel' | 'hybridFuel'>) {
   return label(FUELS, v.fuel.toLowerCase())
 }
 export const vehicleSpec = (v: Vehicle) =>
-  [v.modelYear ? `${v.modelYear}년식` : null, fuelLabel(v), v.tollClass && `통행료 ${v.tollClass.replace(/\(.*\)/, '')}`].filter(Boolean).join(' · ')
+  [v.modelYear ? `${v.modelYear}년식` : null, fuelLabel(v), `통행료 ${tollClassFor(v.vehicleType).replace(/\(.*\)/, '')}`].filter(Boolean).join(' · ')

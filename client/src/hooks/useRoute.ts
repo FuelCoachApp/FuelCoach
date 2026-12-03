@@ -125,6 +125,8 @@ export function useRouteOptions(
   destination?: LngLat,
   waypoints: LngLat[] = [],
   includeFree = false,
+  /** 카카오 차종(= 통행료 차종): 1 승용·16인승 이하 승합, 6 경차 — 본인 차량 기준으로 통행료를 계산해요 */
+  carType = 1,
 ) {
   const [routes, setRoutes] = useState<Partial<Record<RouteOptionId, RouteResult>>>({})
   const [error, setError] = useState<string | null>(null)
@@ -133,7 +135,7 @@ export function useRouteOptions(
   const waypointsParam = waypoints.length ? waypoints.map((w) => w.join(',')).join('|') : ''
   const key =
     origin && destination
-      ? `${origin.join(',')}|${destination.join(',')}|${waypointsParam}|${includeFree ? '1' : '0'}`
+      ? `${origin.join(',')}|${destination.join(',')}|${waypointsParam}|${includeFree ? '1' : '0'}|${carType}`
       : ''
 
   useEffect(() => {
@@ -154,6 +156,7 @@ export function useRouteOptions(
       if (waypointsParam) qs.set('waypoints', waypointsParam)
       if (cfg.avoid?.length) qs.set('avoid', cfg.avoid.join(','))
       if (cfg.alternatives) qs.set('alternatives', 'true')
+      if (carType !== 1) qs.set('carType', String(carType))
 
       const res = await apiFetch(`/api/directions?${qs}`, { signal: ctrl.signal })
       const body = await res.json().catch(() => ({}))

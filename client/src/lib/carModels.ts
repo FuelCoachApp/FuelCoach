@@ -129,5 +129,6 @@ export function parseManualKmL(text?: string): number | null | 'bad' {
   return Number.isFinite(n) && n >= 3 && n <= 40 ? Math.round(n * 10) / 10 : 'bad'
 }
 
-/** 고속도로 통행료 차종: 승용·SUV·16인승 이하 승합은 1종, 경차는 1종에서 50% 할인 */
-export const tollClassFor = (vehicleType: VehicleType) => (vehicleType === 'compact' ? '1종(경차 50% 할인)' : '1종(소형차)')
+/** 고속도로 통행료 차종 (한국도로공사): 승용·SUV·16인승 이하 승합(카니발·스타리아)은 1종, 경차는 1종에서 50% 할인 */
+export const tollClassFor = (vehicleType: VehicleType) =>
+  vehicleType === 'compact' ? '1종(경차 50% 할인)' : vehicleType === 'van' ? '1종(16인승 이하 승합)' : '1종(승용차)'
