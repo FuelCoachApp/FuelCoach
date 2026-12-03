@@ -13,7 +13,7 @@ import {
   FUELS, HYBRID_FUELS, MANUFACTURERS, MODELS, VEHICLE_TYPES,
   type Fuel, type HybridFuel, type VehicleType,
 } from '../../mocks/data'
-import { tollClassFor, toFormFuel, useCarMakers, type CarModel, type CarModelPick } from '../../lib/carModels'
+import { carModelTitle, tollClassFor, toFormFuel, useCarMakers, type CarModel, type CarModelPick } from '../../lib/carModels'
 import { CarModelSheet } from './CarModelSheet'
 import './car.css'
 
@@ -122,7 +122,17 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
             aria-haspopup="dialog"
           >
             <Icon name="search" size={18} />
-            <span>{picked ? picked.model : !makerInCatalog ? '제조사를 먼저 골라 주세요' : value.notListed ? '목록에 없는 차 · 평균 연비로 계산' : '모델 이름으로 검색'}</span>
+            {picked ? (
+              <span className="carpick-field__text">
+                <b>{carModelTitle(picked)}</b>
+                {picked.trim && (
+                  // 제목에 이미 있는 엔진(예: '2.2 디젤')은 빼고 나머지만
+                  <small>{picked.trim.split(' · ').filter((p) => !(picked.label ?? '').endsWith(p)).join(' · ')}</small>
+                )}
+              </span>
+            ) : (
+              <span>{!makerInCatalog ? '제조사를 먼저 골라 주세요' : value.notListed ? '목록에 없는 차 · 평균 연비로 계산' : '차 이름 · 연식 · 엔진 고르기'}</span>
+            )}
             <Icon name="chevronDown" size={18} />
           </button>
           {oldPick && (

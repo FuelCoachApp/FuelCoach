@@ -33,6 +33,7 @@ function toClient(v) {
     model: v.model || '',
     modelLabel: v.modelLabel || '',
     carModelId: v.carModelId ? String(v.carModelId) : null,
+    modelYear: v.modelYear ?? null,
     fuel: v.fuel,
     hybridFuel: v.hybridFuel || null,
     officialKmL: v.officialKmL ?? null,
@@ -78,14 +79,24 @@ function pick(b = {}, partial = false) {
   return out;
 }
 
-/** carModelId를 보냈으면 car_models에서 찾아 이름·공인연비를 덮어써요 (화면이 보낸 값보다 이 데이터가 우선) */
-async function applyCarModel(data, b = {}, partial = false) {
+/** carModelId를 보냈으면 car_models에서 찾아 이름·연식·공인연비를 덮어써요 (화면이 보낸 값보다 이 데이터가 우선)
+ *  current: 고치는 중인 차 — 같은 모델 그대로면 다시 찾지 않아요 (데이터를 새로 넣어 옛 모델이 지워졌어도 저장돼요) */
+async function applyCarModel(data, b = {}, partial = false, current = null) {
+  const keepName = ['maker', 'model', 'modelLabel', 'officialKmL'];
   if (!Object.prototype.hasOwnProperty.call(b, 'carModelId')) {
-    if (!partial) data.carModelId = null;
+    if (!partial) {
+      data.carModelId = null;
+      data.modelYear = null;
+    }
     return data;
   }
   if (!b.carModelId) {
     data.carModelId = null;
+    data.modelYear = null;
+    return data;
+  }
+  if (current?.carModelId && String(current.carModelId) === String(b.carModelId)) {
+    for (const k of keepName) delete data[k];
     return data;
   }
   const cm = mongoose.isValidObjectId(b.carModelId) ? await CarModel.findById(b.carModelId).lean() : null;
@@ -93,7 +104,8 @@ async function applyCarModel(data, b = {}, partial = false) {
   data.carModelId = cm._id;
   data.maker = cm.maker;
   data.model = cm.model.slice(0, 100);
-  data.modelLabel = cm.model.slice(0, 100);
+  data.modelLabel = (cm.label || cm.model).slice(0, 100);
+  data.modelYear = cm.year ?? null;
   data.officialKmL = cm.combinedKmL;
   return data;
 }
@@ -129,7 +141,7 @@ router.post('/', async (req, res) => {
 router.patch('/:id', async (req, res) => {
   ensureDb();
   const v = await findMine(req);
-  const data = await applyCarModel(pick(req.body, true), req.body, true);
+  const data = await applyCarModel(pick(req.body, true), req.body, true, v);
   if (data.fuel && data.fuel !== 'HYBRID') data.hybridFuel = null;
   v.set(data);
   await v.save();

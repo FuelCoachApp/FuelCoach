@@ -1,5 +1,5 @@
 // car_models: 에너지공단 자동차 표시연비 (마스터 데이터)
-// 채우는 방법: data/load_car_models.py (공공데이터포털 CSV → 이 컬렉션). 서버는 읽기만 해요.
+// 채우는 방법: data/load_car_models.py (수송통합운영시스템 엑셀 또는 공공데이터포털 CSV → 이 컬렉션). 서버는 읽기만 해요.
 const { Schema, model } = require('mongoose');
 const { FUELS } = require('./common');
 
@@ -8,7 +8,12 @@ const carModelSchema = new Schema(
     maker: { type: String, required: true, trim: true }, // 화면에 보여 줄 짧은 이름 (예: '현대 · 제네시스')
     makerRaw: String, // CSV 원래 회사 이름 (예: '현대자동차㈜')
     model: { type: String, required: true, trim: true }, // 모델명 그대로 (예: '쏘렌토 2.2디젤 4WD 7인 20인치타이어')
-    year: Number, // 모델명에 연식(24MY 등)이 있을 때만
+    family: String, // 차 이름 (예: '쏘렌토', '3시리즈', 'E-클래스')
+    trim: String, // 읽기 쉬운 세부 (예: '2.2 디젤 · 4WD · 7인승 · 20인치')
+    label: String, // 짧은 이름 (예: '쏘렌토 2.2 디젤')
+    year: Number, // 출시년도 (CSV는 모델명에 24MY 등이 있을 때만)
+    displacementCc: Number,
+    transmission: String,
     fuel: { type: String, enum: FUELS },
     hybridFuel: { type: String, enum: ['gasoline', 'diesel', 'lpg', null], default: null },
     fuelGuessed: Boolean, // 모델명에 연료 표시가 없어 휘발유로 본 것 → 화면에서 연료를 자동으로 고르지 않아요
@@ -29,6 +34,6 @@ const carModelSchema = new Schema(
   { timestamps: true, collection: 'car_models' },
 );
 
-carModelSchema.index({ maker: 1, model: 1 });
+carModelSchema.index({ maker: 1, family: 1, year: 1 });
 
 module.exports = model('CarModel', carModelSchema);
