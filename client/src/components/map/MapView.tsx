@@ -141,6 +141,8 @@ type Props = {
   vehicle?: { pos: LngLat; heading: number | null; tone?: 'lavender' | 'mint' } | null
   /** 사람이 지도를 손으로 끌기 시작하면 (따라가기를 잠깐 멈출 때) */
   onUserDrag?: () => void
+  /** 사람이 지도를 움직이는 동안 계속 불러요 (끌기 · 휠 확대 · 두 손가락 확대). 자동 이동에는 안 불러요 */
+  onUserMove?: () => void
   /**
    * 주행 화면 보기 (티맵·카카오내비처럼)
    *  - anchorY: 내 차가 놓일 화면 높이 비율 (0.7 = 화면 아래쪽). 지도 가운데가 이 지점에 와요.
@@ -178,7 +180,7 @@ export function MapView({
   emphasis = 'none', emphasisKey = 0, dimmed, parks, plain, center, level = 4, path, altPaths, routePoints, markers, gasStations,
   selectedGasStationId, onGasStationClick, roads, traffic, fitPadding = ROUTE_PADDING,
   myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, pin, onCenterChange,
-  fitRoute = true, follow, vehicle, onUserDrag, driveView, children,
+  fitRoute = true, follow, vehicle, onUserDrag, onUserMove, driveView, children,
 }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -306,6 +308,8 @@ export function MapView({
   }, [])
   const onUserDragRef = useRef(onUserDrag)
   onUserDragRef.current = onUserDrag
+  const onUserMoveRef = useRef(onUserMove)
+  onUserMoveRef.current = onUserMove
 
   // 1) 지도 만들기
   useEffect(() => {
@@ -327,7 +331,10 @@ export function MapView({
             onLocateStateChangeRef.current?.('idle')
           }
           onUserDragRef.current?.()
+          onUserMoveRef.current?.()
         })
+        kakao.maps.event.addListener(map, 'drag', () => onUserMoveRef.current?.())
+        kakao.maps.event.addListener(map, 'dragend', () => onUserMoveRef.current?.())
         setState('ready')
       })
       .catch((err: Error) => {
@@ -344,6 +351,24 @@ export function MapView({
     // center·level 은 처음 만들 때만 써요. 이후 이동은 아래 효과들이 맡아요.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plain])
+
+  // 1-1) 손으로 확대·축소하는 것도 '지도 움직임'으로 알려요
+  //      (카카오 확대 이벤트는 코드로 바꿀 때도 나와서, 휠과 두 손가락을 직접 봐요)
+  useEffect(() => {
+    const box = boxRef.current
+    if (state !== 'ready' || !box) return
+    const onWheel = () => onUserMoveRef.current?.()
+    const onTouch = (e: TouchEvent) => {
+      if (e.touches.length >= 2) onUserMoveRef.current?.()
+    }
+    const opts = { capture: true, passive: true }
+    box.addEventListener('wheel', onWheel, opts)
+    box.addEventListener('touchmove', onTouch, opts)
+    return () => {
+      box.removeEventListener('wheel', onWheel, opts)
+      box.removeEventListener('touchmove', onTouch, opts)
+    }
+  }, [state])
 
   // 1-2) 외부에서 center prop 이 바뀌면 지도를 그 위치로 옮겨요 (예: 장소 등록 검색 선택)
   const centerKey = center ? `${center[0]},${center[1]}` : ''

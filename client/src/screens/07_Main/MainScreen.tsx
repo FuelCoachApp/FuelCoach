@@ -25,6 +25,7 @@ const DEFAULT_HALF_HEIGHT = 302
 const TOP_CLEARANCE = 74
 const DRAG_THRESHOLD = 6
 const FLICK_VELOCITY = 0.35
+const MAP_REST_MS = 1000 // 지도가 이만큼 안 움직이면 하단 패널을 원래 자리로
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 
@@ -33,6 +34,10 @@ export function MainScreen() {
   const [tab, setTab] = useState<HomeTab>('favorites')
   const [coachVoiceOn, setCoachVoiceOn] = useState(true)
   const [snap, setSnap] = useState<SheetSnap>('half')
+  // 지도를 움직이는 동안 true — 패널을 잠깐 내려요 (snap 은 그대로 두어서 멈추면 원래 자리로 돌아와요)
+  const [mapMoving, setMapMoving] = useState(false)
+  const mapRestTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(mapRestTimer.current), [])
   const [dragHeight, setDragHeight] = useState<number | null>(null)
   const [screenHeight, setScreenHeight] = useState(() =>
     typeof window !== 'undefined' ? window.innerHeight : 844,
@@ -88,16 +93,34 @@ export function MainScreen() {
     expanded: expandedHeight,
   }
 
-  const panelHeight = dragHeight ?? snapHeights[snap]
+  const shownSnap: SheetSnap = mapMoving ? 'collapsed' : snap
+  const panelHeight = dragHeight ?? snapHeights[shownSnap]
   const isDragging = dragHeight !== null
   const hideLocate = availableHeight - panelHeight < 185
 
+  const handleMapMove = () => {
+    setMapMoving(true)
+    window.clearTimeout(mapRestTimer.current)
+    mapRestTimer.current = window.setTimeout(() => setMapMoving(false), MAP_REST_MS)
+  }
+  const endMapMove = () => {
+    window.clearTimeout(mapRestTimer.current)
+    setMapMoving(false)
+  }
+
   const handleToggleSnap = () => {
+    // 지도 때문에 내려가 있을 때 손잡이를 누르면 바로 올려요
+    if (mapMoving) {
+      endMapMove()
+      if (snap === 'collapsed') setSnap('half')
+      return
+    }
     setSnap((prev) => (prev === 'collapsed' ? 'half' : prev === 'expanded' ? 'half' : 'collapsed'))
   }
 
   const handleTabChange = (nextTab: HomeTab) => {
     setTab(nextTab)
+    endMapMove()
     if (snap === 'collapsed') setSnap('half')
   }
 
@@ -139,6 +162,11 @@ export function MainScreen() {
         }
       }
       state.dragging = true
+      // 내려가 있는 패널을 직접 끌면 그 자리부터 사용자가 정해요
+      if (mapMoving) {
+        setSnap('collapsed')
+        endMapMove()
+      }
       suppressClickRef.current = true
       panelRef.current?.setPointerCapture(e.pointerId)
     }
@@ -209,7 +237,10 @@ export function MainScreen() {
   // 코칭 음성 켜기/끄기
   const handleToggleCoachVoice = () => setCoachVoiceOn((v) => !v)
   // 지도를 실시간 내 위치로 이동·추적
-  const handleLocate = () => setLocateTrigger((n) => n + 1)
+  const handleLocate = () => {
+    endMapMove()
+    setLocateTrigger((n) => n + 1)
+  }
 
   const handleOpenFavoritePlace = (place: FavoritePlace) => {
     addRecent({ id: place.id, name: place.name, address: place.address, x: place.x, y: place.y })
@@ -270,6 +301,7 @@ export function MainScreen() {
         locateBottomOffset={Math.round(panelHeight) + TABBAR_HEIGHT}
         onLocationChange={setMyCoords}
         onLocateStateChange={setLocateState}
+        onUserMove={handleMapMove}
       >
         <span className="map-dot" style={{ left: '49.5%', top: '39%' }} aria-label="내 위치" />
       </MapView>
@@ -306,7 +338,7 @@ export function MainScreen() {
 
       <section
         ref={panelRef}
-        className={`home-panel ${isDragging ? 'home-panel--dragging' : ''} ${snap === 'expanded' ? 'home-panel--expanded' : ''}`}
+        className={`home-panel ${isDragging ? 'home-panel--dragging' : ''} ${shownSnap === 'expanded' ? 'home-panel--expanded' : ''}`}
         style={{ height: panelHeight }}
         aria-label="즐겨찾기와 최근 목적지"
         onPointerDown={handlePointerDown}
@@ -320,8 +352,8 @@ export function MainScreen() {
             type="button"
             className="home-panel__handle"
             onClick={handleToggleSnap}
-            aria-label={snap === 'collapsed' ? '하단 패널 펼치기' : '하단 패널 접기'}
-            aria-expanded={snap !== 'collapsed'}
+            aria-label={shownSnap === 'collapsed' ? '하단 패널 펼치기' : '하단 패널 접기'}
+            aria-expanded={shownSnap !== 'collapsed'}
           >
             <span className="sheet__handle" aria-hidden />
           </button>
