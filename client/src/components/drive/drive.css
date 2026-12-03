@@ -565,24 +565,3 @@
   white-space: nowrap;
   font-size: 13px;
 }
-
-/* 지도 방향 버튼 (북쪽 위 ↔ 진행 방향 위) */
-.map-dir-btn {
-  grid-auto-flow: row;
-  gap: 0;
-  line-height: 1;
-  color: var(--text);
-}
-.map-dir-btn b {
-  font-size: 15px;
-  font-weight: 900;
-  color: var(--sign-red);
-}
-.map-dir-btn small {
-  font-size: 9.5px;
-  font-weight: 700;
-  color: var(--text-2);
-}
-.map-dir-btn--heading svg {
-  color: var(--mint);
-}

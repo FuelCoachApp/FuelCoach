@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, Icon, IconTile } from '../../components/ui'
-import { BumpChip, CoachingCard, LocateButton, MapDirectionButton, MutedBar, NavArrow, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice } from '../../components/drive/DriveParts'
+import { BumpChip, CoachingCard, LocateButton, MutedBar, NavArrow, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice } from '../../components/drive/DriveParts'
 import { PlaceSearch } from '../../components/search/PlaceSearch'
 import { shortAddress, type Place } from '../../lib/recentSearch'
 import { simOrigin } from '../../lib/simTrip'
@@ -23,7 +23,7 @@ import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
 import { mockTrip } from '../../mocks/data'
 import { MIN_TRIP_M, saveTrip } from '../../lib/trips'
 import { getDefaultVehicle, refreshVehicles } from '../../lib/vehicles'
-import { appSettings, updateAppSettings } from '../../lib/appSettings'
+import { appSettings } from '../../lib/appSettings'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
@@ -48,9 +48,7 @@ export function SafeDriveScreen() {
   const simLimitKmh = simLimit.useValue().kmh
   const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: simRoute?.path, simSpeedKmh: simKmh, simRestart })
   // 설정 '주행 중 화면 켜두기'
-  // 설정 '주행 중 화면 켜두기' · 지도 방향(북쪽 위 = 글자가 똑바로)
-  const { keepScreenOn, driveNorthUp: northUp } = appSettings.useValue()
-  useWakeLock(keepScreenOn)
+  useWakeLock(appSettings.useValue().keepScreenOn)
 
   /* ---------- 주행 기록 (끝낼 때 서버에 저장) ---------- */
   const startedAt = useRef(Date.now())
@@ -207,7 +205,7 @@ export function SafeDriveScreen() {
         markers={nearby.points}
         fitRoute={false}
         follow={camera !== 'free' && live.pos ? { center: live.pos, level: camera === 'intro' ? 5 : 2 } : null}
-        driveView={camera === 'intro' ? null : { anchorY: northUp ? 0.5 : 0.64, bearing: camera === 'follow' ? (northUp ? 0 : (live.heading ?? 0)) : null, fixedCar: camera === 'follow' && !northUp }}
+        driveView={camera === 'intro' ? null : { anchorY: 0.64, bearing: camera === 'follow' ? (live.heading ?? 0) : null }}
         vehicle={live.pos ? { pos: live.pos, heading: live.heading, tone: 'mint' } : null}
         onUserDrag={() => setCamera('free')}
       >
@@ -257,11 +255,6 @@ export function SafeDriveScreen() {
 
       <SearchFab onClick={handleSetDestination} style={{ left: 14, bottom: 'calc(104px + env(safe-area-inset-bottom))' }} />
       <LocateButton onClick={handleLocate} style={{ right: 14, bottom: 'calc(104px + env(safe-area-inset-bottom))' }} />
-      <MapDirectionButton
-        northUp={northUp}
-        onToggle={() => updateAppSettings({ driveNorthUp: !northUp })}
-        style={{ right: 68, bottom: 'calc(104px + env(safe-area-inset-bottom))' }}
-      />
       {sim && (
         <>
           <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(160px + env(safe-area-inset-bottom))' }} />

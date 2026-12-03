@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HipassChip, LocateButton, MapDirectionButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { MapView, type Emphasis } from '../../components/map/MapView'
@@ -23,7 +23,7 @@ import { useGuideRegions } from '../../lib/guideDirection'
 import { driveSession, toDriveVehicle, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
 import { useVehicles } from '../../lib/vehicles'
 import { MIN_TRIP_M, saveTrip } from '../../lib/trips'
-import { appSettings, updateAppSettings } from '../../lib/appSettings'
+import { appSettings } from '../../lib/appSettings'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
@@ -63,9 +63,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const defaultVehicle = useVehicles().list.find((v) => v.isDefault) ?? null
   const vehicle = useMemo(() => session.vehicle ?? toDriveVehicle(defaultVehicle), [session.vehicle, defaultVehicle])
   // 설정 '주행 중 화면 켜두기'
-  // 설정 '주행 중 화면 켜두기' · 지도 방향(북쪽 위 = 글자가 똑바로)
-  const { keepScreenOn, driveNorthUp: northUp } = appSettings.useValue()
-  useWakeLock(keepScreenOn)
+  useWakeLock(appSettings.useValue().keepScreenOn)
 
   /* ---------- 길찾기 요청 (처음 · 재탐색 때만 바뀌어요) ---------- */
   const optsRef = useRef<RouteOptions>(session.options)
@@ -334,8 +332,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         vehicle={live.pos ? { pos: live.pos, heading: live.heading } : null}
         onUserDrag={lookAround}
         onUserMove={overview ? lookAround : undefined}
-        // 북쪽 위일 때는 어느 쪽으로 가도 앞이 보이게 내 차를 화면 가운데에 둬요
-        driveView={overview ? null : { anchorY: northUp ? 0.5 : CAR_ANCHOR_Y, bearing: camera === 'follow' ? (northUp ? 0 : (mapBearing ?? 0)) : null, fixedCar: camera === 'follow' && !northUp }}
+        driveView={overview ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (mapBearing ?? 0) : null }}
       >
         {/* 그림 지도(카카오 키 없을 때)용 내 차 화살표 */}
         <span className="map-arrow" style={{ left: '50%', bottom: 132 }}>
@@ -396,14 +393,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
       <SearchFab onClick={() => setPicker('dest')} style={{ left: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
       <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
-      <MapDirectionButton
-        northUp={northUp}
-        onToggle={() => {
-          updateAppSettings({ driveNorthUp: !northUp })
-          showToast(northUp ? '진행 방향이 위로 · 지도 글자는 기울어져 보일 수 있어요' : '북쪽이 위로 · 지도 글자가 똑바로 보여요')
-        }}
-        style={{ right: 64, bottom: 'calc(84px + env(safe-area-inset-bottom))' }}
-      />
       {sim && (
         <>
           <SimSpeedControl label="단속 속도" min={10} value={simLimitKmh} onChange={(kmh) => simLimit.set({ kmh })} style={{ left: 166, bottom: 'calc(140px + env(safe-area-inset-bottom))' }} />

@@ -152,11 +152,10 @@ type Props = {
    * 카카오 지도 JS는 회전 기능이 없어서, 화면보다 큰 지도 판을 CSS로 돌리는 방식이에요.
    */
   /**
-   * 주행 보기. bearing: 위로 둘 방향(도). null 이면 지금 돌아간 각도를 그대로 둬요(손으로 움직이는 중).
-   * fixedCar: 내 차 화살표를 화면에 고정하고 지도를 돌려요 (기본: bearing 이 있을 때).
-   *   북쪽 위 보기는 bearing 0 + fixedCar false → 지도는 안 돌고 지도 위 내 차 화살표가 진행 방향으로 돌아요.
+   * 주행 보기. bearing: 위로 둘 방향(도) — 내 차는 화면에 고정되고 지도가 돌아요.
+   * null 이면 지금 돌아간 각도를 그대로 둬요(손으로 움직이는 중).
    */
-  driveView?: { anchorY: number; bearing: number | null; fixedCar?: boolean } | null
+  driveView?: { anchorY: number; bearing: number | null } | null
   /** 지도 위에 얹을 것. 버튼 같은 건 그대로 보이고,
    *  그림 지도 전용 표시물(.map-route .map-arrow .map-dot .map-pin .route__stage)은 실제 지도에서 숨겨요 (map.css) */
   children?: ReactNode
@@ -233,7 +232,7 @@ export function MapView({
     bearingRef.current += diff
   }
   const bearing = bearingRef.current
-  const headingUp = !!driveView && (driveView.fixedCar ?? driveView.bearing !== null)
+  const headingUp = !!driveView && driveView.bearing !== null
   const mapRef = useRef<any>(null)
   const meOverlayRef = useRef<any>(null)
   const myPosRef = useRef<LngLat | null>(getLastKnownLocation())
