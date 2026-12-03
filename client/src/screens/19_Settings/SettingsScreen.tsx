@@ -89,7 +89,7 @@ export function SettingsScreen() {
         {theme.mode === 'custom' && (
           <button className="settings-palette-link" onClick={() => navigate('/settings/theme')}>
             <span className="settings-palette-dot" style={{ background: theme.accent }} />
-            {theme.base === 'light' ? '밝은 바탕' : '어두운 바탕'} · 강조색 바꾸기 ›
+            {theme.base === 'light' ? '라이트' : '다크'} 바탕 · 강조색 바꾸기 ›
           </button>
         )}
         <p className="hint" style={{ marginTop: 10, borderTop: 'none' }}>주행 · 안심주행 화면에도 같이 적용돼요</p>

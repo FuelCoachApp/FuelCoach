@@ -62,8 +62,8 @@ export function ThemePaletteScreen() {
         value={theme.base}
         onChange={(base) => update({ base })}
         options={[
-          { value: 'dark', label: '어둡게' },
-          { value: 'light', label: '밝게' },
+          { value: 'dark', label: '다크' },
+          { value: 'light', label: '라이트' },
         ]}
       />
 
