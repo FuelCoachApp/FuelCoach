@@ -41,24 +41,71 @@ function moveBy([x, y]: LngLat, bearingDeg: number, m: number): LngLat {
 const shortest = (d: number) => ((((d % 360) + 540) % 360) - 180)
 
 /**
- * 티맵 지도 안쪽 엔진(vsmMap)을 꺼내요. 위치 · 방향 · 확대를 한 번에 '바로' 옮기는 jumpTo 가 있으면 그걸 써요.
+ * 티맵 지도 안쪽 엔진을 찾아요. 위치 · 방향 · 확대를 한 번에 '바로' 옮기는 jumpTo 가 있으면 그걸 써요.
  * 티맵 공개 함수는 setCenter 는 바로 옮기지만 setBearing · setZoom 은 천천히 움직이는 애니메이션이라,
  * 프레임마다 부르면 애니메이션이 매번 끊겨서 지도가 거의 안 돌아요.
- * 정말 바로 옮겨지는지 1° 돌려 보고 확인한 뒤에만 써요. (없거나 다르면 null → 공개 함수로)
+ * 이름이 판마다 달라서(vsmMap() · _data.vsmMap · 그 밖의 속성) 지도 객체 안을 두 단계까지 뒤져요.
+ * 찾은 엔진으로 10° 돌려 봐서 '티맵 지도'의 각도가 정말 바뀌는지 확인한 뒤에만 써요. (없으면 null → 공개 함수로)
  */
 function findEngine(map: any): any {
-  try {
-    const v = typeof map.vsmMap === 'function' ? map.vsmMap() : map._data?.vsmMap
-    if (!v || typeof v.jumpTo !== 'function' || typeof v.getBearing !== 'function' || typeof v.getCenter !== 'function' || typeof v.getZoom !== 'function') return null
-    const b0 = Number(v.getBearing()) || 0
-    v.jumpTo({ bearing: b0 + 1 })
-    const ok = Math.abs((Number(v.getBearing()) || 0) - (b0 + 1)) < 0.01
-    v.jumpTo({ bearing: b0 })
-    const c = v.getCenter()
-    return ok && Number.isFinite(c?.lng) && Number.isFinite(c?.lat) ? v : null
-  } catch {
-    return null
+  const isEngine = (v: any) =>
+    v && typeof v === 'object' && !(v instanceof Node) && typeof v.jumpTo === 'function' && typeof v.getBearing === 'function' && typeof v.getCenter === 'function' && typeof v.getZoom === 'function'
+  const candidates: any[] = []
+  const seen = new Set<any>()
+  const add = (v: any) => {
+    if (v && typeof v === 'object' && !seen.has(v)) {
+      seen.add(v)
+      candidates.push(v)
+    }
   }
+  const safe = (f: () => any) => {
+    try {
+      return f()
+    } catch {
+      return undefined
+    }
+  }
+  add(safe(() => (typeof map.vsmMap === 'function' ? map.vsmMap() : map.vsmMap)))
+  add(safe(() => map._data?.vsmMap))
+  // 지도 객체 속성 → 그 속성의 속성까지 (DOM · 배열은 빼고, 너무 많이는 안 봐요)
+  const level1 = safe(() => Object.values(map)) ?? []
+  level1.forEach(add)
+  for (const v of level1.slice(0, 60)) {
+    if (v && typeof v === 'object' && !(v instanceof Node) && !Array.isArray(v)) (safe(() => Object.values(v)) ?? []).slice(0, 60).forEach(add)
+  }
+  const mapBearing = () => Number(safe(() => map.getBearing())) || 0
+  for (const v of candidates) {
+    if (!isEngine(v)) continue
+    const ok = safe(() => {
+      const b0 = Number(v.getBearing()) || 0
+      v.jumpTo({ bearing: b0 + 10 })
+      const moved = Math.abs(shortest(mapBearing() - (b0 + 10))) < 0.5 || Math.abs(shortest((Number(v.getBearing()) || 0) - (b0 + 10))) < 0.5
+      v.jumpTo({ bearing: b0 })
+      const c = v.getCenter()
+      return moved && Number.isFinite(c?.lng) && Number.isFinite(c?.lat)
+    })
+    if (ok) return v
+  }
+  return null
+}
+
+/** 개발 중: 엔진을 못 찾았을 때 지도 객체 생김새를 콘솔에 남겨요 (다음에 정확히 맞추려고) */
+function describeMap(map: any) {
+  const keys = (o: any) => {
+    try {
+      return o && typeof o === 'object' ? Object.keys(o).slice(0, 40) : []
+    } catch {
+      return []
+    }
+  }
+  const proto = (() => {
+    try {
+      return Object.getOwnPropertyNames(Object.getPrototypeOf(map)).slice(0, 80)
+    } catch {
+      return []
+    }
+  })()
+  return { keys: keys(map), data: keys(map?._data), proto }
 }
 
 /** 지도에서 떼기 — 지도 종류를 바꾸며 이미 지워졌어도 오류 없이 */
@@ -167,7 +214,8 @@ export default function TmapDriveMap({
           map.setZoom(zoomForMpp(levelMpp(initial.current.level)))
           engineRef.current = findEngine(map)
           if (import.meta.env.DEV) {
-            console.info(`[주행 지도] 티맵 지도 · 움직이는 방식: ${engineRef.current ? '엔진 직접(jumpTo) — 부드럽게' : '티맵 함수(setCenter·setBearing) — 위치가 올 때마다'}`)
+            console.info(`[주행 지도] 티맵 지도 · 움직이는 방식: ${engineRef.current ? '엔진 직접(jumpTo) — 부드럽게' : '티맵 함수 — 직진은 부드럽게, 꺾을 때는 티맵이 돌려요'}`)
+            if (!engineRef.current) console.info('[주행 지도] 엔진을 못 찾았어요. 지도 생김새:', JSON.stringify(describeMap(map)))
             ;(window as unknown as { __tmapDriveMap?: unknown }).__tmapDriveMap = map // 콘솔에서 확인용
           }
           mapRef.current = map
@@ -297,12 +345,29 @@ export default function TmapDriveMap({
     const dB = shortest(to.bearing - fromB) // 짧은 쪽으로 돌기
 
     if (!engine) {
-      // 티맵 공개 함수만 있을 때: 위치는 바로 옮기고, 방향 · 확대는 한 번만 명령해서 티맵이 스스로 돌게 둬요
-      // (다음 위치가 오기 전에 다 돌아요. 프레임마다 부르면 애니메이션이 끊겨서 안 돌아요)
-      map.setCenter(new T.LatLng(to.center[1], to.center[0]))
-      if (Math.abs(dB) > 0.5) map.setBearing?.(to.bearing)
-      if (to.zoom !== undefined && Math.abs(map.getZoom() - to.zoom) > 0.01) map.setZoom(to.zoom)
-      updateCarRotation()
+      // 티맵 공개 함수만 있을 때
+      //  - 꺾을 때(방향 차이 1.5° 넘게)나 확대를 바꿀 때: 위치는 한 번에 옮기고, 방향 · 확대는 한 번만 명령해서 티맵이 스스로 돌게 둬요
+      //    (프레임마다 부르면 그 애니메이션이 매번 끊겨서 안 돌아요)
+      //  - 직진할 때: 위치만 프레임마다 옮겨서 부드럽게 (setCenter 는 바로 옮기는 함수라 끊길 게 없어요)
+      const zoomChange = to.zoom !== undefined && Math.abs(map.getZoom() - to.zoom) > 0.01
+      if (Math.abs(dB) > 1.5 || zoomChange) {
+        map.setCenter(new T.LatLng(to.center[1], to.center[0]))
+        if (Math.abs(dB) > 1.5) map.setBearing?.(to.bearing)
+        if (zoomChange) map.setZoom(to.zoom)
+        updateCarRotation()
+        return
+      }
+      const c0 = map.getCenter()
+      const from0: LngLat = [lngOf(c0), latOf(c0)]
+      const start0 = performance.now()
+      const step = (now: number) => {
+        const raw = duration > 0 ? Math.min(1, (now - start0) / duration) : 1
+        const t = linear ? raw : 1 - (1 - raw) ** 3
+        map.setCenter(new T.LatLng(from0[1] + (to.center[1] - from0[1]) * t, from0[0] + (to.center[0] - from0[0]) * t))
+        updateCarRotation()
+        animRef.current = raw < 1 ? requestAnimationFrame(step) : null
+      }
+      animRef.current = requestAnimationFrame(step)
       return
     }
 
