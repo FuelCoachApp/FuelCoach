@@ -69,7 +69,6 @@ export function SettingsScreen() {
           <Slider label="코칭 음성 볼륨" value={v.coachVol} onChange={(n) => updateVoice({ coachVol: n })} onCommit={previewCoach} />
         </div>
         <SettingRow title="주행 중 화면 켜두기" sub="꺼지면 위치를 받을 수 없어요" checked={s.keepScreenOn} onChange={(on) => updateAppSettings({ keepScreenOn: on })} />
-        <SettingRow title="진행 방향으로 지도 돌리기" sub="끄면 북쪽이 위 · 지도 글자가 똑바로 보여요" checked={!s.mapNorthUp} onChange={(on) => updateAppSettings({ mapNorthUp: !on })} />
         <SettingRow title="도착하면 리포트로 자동 이동" sub="10초 뒤 넘어가요" checked={s.autoReport} onChange={(on) => updateAppSettings({ autoReport: on })} />
       </Card>
 

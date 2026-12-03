@@ -63,8 +63,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const defaultVehicle = useVehicles().list.find((v) => v.isDefault) ?? null
   const vehicle = useMemo(() => session.vehicle ?? toDriveVehicle(defaultVehicle), [session.vehicle, defaultVehicle])
   // 설정 '주행 중 화면 켜두기'
-  const { keepScreenOn, mapNorthUp: northUp } = appSettings.useValue()
-  useWakeLock(keepScreenOn)
+  useWakeLock(appSettings.useValue().keepScreenOn)
 
   /* ---------- 길찾기 요청 (처음 · 재탐색 때만 바뀌어요) ---------- */
   const optsRef = useRef<RouteOptions>(session.options)
@@ -333,7 +332,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         vehicle={live.pos ? { pos: live.pos, heading: live.heading } : null}
         onUserDrag={lookAround}
         onUserMove={overview ? lookAround : undefined}
-        driveView={overview ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (northUp ? 0 : (mapBearing ?? 0)) : null, fixedCar: camera === 'follow' && !northUp }}
+        driveView={overview ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (mapBearing ?? 0) : null }}
       >
         {/* 그림 지도(카카오 키 없을 때)용 내 차 화살표 */}
         <span className="map-arrow" style={{ left: '50%', bottom: 132 }}>
