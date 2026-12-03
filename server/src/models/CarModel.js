@@ -1,23 +1,34 @@
-// car_models: 에너지공단 공인연비 (마스터 데이터)
+// car_models: 에너지공단 자동차 표시연비 (마스터 데이터)
+// 채우는 방법: data/load_car_models.py (공공데이터포털 CSV → 이 컬렉션). 서버는 읽기만 해요.
 const { Schema, model } = require('mongoose');
 const { FUELS } = require('./common');
 
 const carModelSchema = new Schema(
   {
-    maker: { type: String, required: true, trim: true },
-    model: { type: String, required: true, trim: true },
-    year: Number,
+    maker: { type: String, required: true, trim: true }, // 화면에 보여 줄 짧은 이름 (예: '현대 · 제네시스')
+    makerRaw: String, // CSV 원래 회사 이름 (예: '현대자동차㈜')
+    model: { type: String, required: true, trim: true }, // 모델명 그대로 (예: '쏘렌토 2.2디젤 4WD 7인 20인치타이어')
+    year: Number, // 모델명에 연식(24MY 등)이 있을 때만
     fuel: { type: String, enum: FUELS },
-    displacementCc: Number,
-    transmission: String,
+    hybridFuel: { type: String, enum: ['gasoline', 'diesel', 'lpg', null], default: null },
+    fuelGuessed: Boolean, // 모델명에 연료 표시가 없어 휘발유로 본 것 → 화면에서 연료를 자동으로 고르지 않아요
+    vehicleType: { type: String, enum: ['sedan', 'suv', 'compact', 'van', null], default: null },
+    carClass: String, // CSV '차종' (승용차·승합차·화물차)
+    bodyType: String, // CSV '유형' (일반형·다목적형 등)
     combinedKmL: { type: Number, required: true }, // 복합 연비
     cityKmL: Number,
     highwayKmL: Number,
-    grade: { type: Number, min: 1, max: 5 }, // 연비 등급
+    grade: { type: Number, min: 1, max: 5 }, // 연비 등급 (1~5등급일 때만)
+    gradeLabel: String, // CSV '등급' 그대로 (예: '3등급', 'PHEV', '경형')
+    source: {
+      dataset: String,
+      sourceId: String,
+      fetchedAt: Date,
+    },
   },
   { timestamps: true, collection: 'car_models' },
 );
 
-carModelSchema.index({ maker: 1, model: 1, year: -1 });
+carModelSchema.index({ maker: 1, model: 1 });
 
 module.exports = model('CarModel', carModelSchema);

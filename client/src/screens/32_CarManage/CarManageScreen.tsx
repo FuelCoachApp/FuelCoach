@@ -67,7 +67,7 @@ export function CarManageScreen() {
               <span className="cm-card__icon"><Icon name="car" size={22} /></span>
               <div className="cm-card__body">
                 <div className="cm-card__name">
-                  {name}
+                  <span className="cm-card__label">{name}</span>
                   {primary && <Badge tone="mint-soft">본인 차량</Badge>}
                 </div>
                 <p>{vehicleSpec(c)}</p>

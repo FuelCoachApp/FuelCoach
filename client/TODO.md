@@ -45,13 +45,15 @@
 
 ### 내 차 설정 `CarPresetScreen.tsx` · 하이브리드 유종 선택 `CarPresetHybridScreen.tsx` · 내 차 수정 `CarEditScreen.tsx`
 세 화면 모두 `components/car/CarForm.tsx` 를 같이 써요.
+> 차종 데이터는 `data/load_car_models.py`로 DB(`car_models`)에 넣어요. 아직 안 넣었으면 예전 예시 목록(`mocks/data.ts`)으로 보여 줘요.
 
 | 버튼 | 함수 | 할 일 |
 |---|---|---|
-| 제조사 선택 | `handleMakerChange` | 제조사에 맞는 모델 목록을 공공데이터에서 불러오기 |
+| 제조사 선택 | `handleMakerChange` | ✅ 에너지공단 표시연비 공공데이터 제조사 (`GET /api/car-models/makers`, `lib/carModels.ts`) |
+| 모델 칸 | `CarModelSheet` | ✅ 이름으로 검색해서 고르기 (`GET /api/car-models?maker=&q=`) → 공인연비·연료·차종 자동 채움 · 다른 제조사 결과도 보여 줌 · '목록에 내 차가 없어요'면 평균 연비 |
 | 하이브리드 ▾ | `handleOpenHybrid` | (동작함) 하이브리드 유종 선택 프레임으로 이동 |
 | 선택 완료 | `handleDone` | (동작함) 고른 유종을 폼에 넣고 돌아가기 |
-| 다음 | `handleNext` | ✅ 연료 미선택 안내 → 내 차 저장(`POST /api/vehicles`, 본인 차량) → `/main` |
+| 다음 | `handleNext` | ✅ 모델·연료 미선택 안내(`carFormProblem`) → 내 차 저장(`POST /api/vehicles`, 본인 차량) → `/main` |
 | 저장 · 추가 | `handleSave` | ✅ `/car/edit/:id` 수정, `/car/add` 추가 → 나의 정보 · 내 차 관리에 바로 반영 (`lib/vehicles.ts`) |
 | 이 차 삭제 | `handleDelete` | ✅ 두 번 눌러 삭제 (차가 2대 이상일 때만) |
 

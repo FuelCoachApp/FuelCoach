@@ -92,17 +92,29 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  height: 37px;
+  gap: 12px;
+  min-height: 37px;
+  padding: 8px 0;
   font-size: 13px;
 }
 .mp-car dl > div + div {
   border-top: 1px solid var(--line);
 }
 .mp-car dt {
+  flex: none;
   color: var(--text-2);
 }
+/* 공공데이터 모델명은 길어서 오른쪽 정렬로 두 줄까지 */
 .mp-car dd {
+  min-width: 0;
   font-weight: 800;
+  text-align: right;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 .mp-menu {
   margin-top: 8px;

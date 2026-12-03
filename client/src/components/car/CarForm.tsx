@@ -1,18 +1,32 @@
 // 내 차 입력 폼 — '내 차 설정', '하이브리드 유종 선택', '내 차 수정' 프레임이 함께 써요.
 // mode='new'  : 차종 줄 없음, 평균 연비 카드 청록색
 // mode='edit' : 차종 줄 있음, 평균 연비 카드 짙은 초록
-import { useState } from 'react'
+//
+// 제조사·모델·공인연비는 에너지공단 '자동차 표시연비' 공공데이터(서버 /api/car-models)에서 와요.
+//   - 제조사를 고르고 → 모델은 시트에서 이름으로 검색해서 골라요 (예: '쏘렌토 디젤')
+//   - 모델을 고르면 연료·차종도 그 데이터로 미리 골라 줘요 (모델명에 연료 표시가 없으면 연료는 직접)
+//   - 목록에 없는 차(오래된 차 등)는 '목록에 내 차가 없어요' → 연료별 평균 연비로 계산
+// 서버에 데이터가 아직 없으면(data/load_car_models.py 실행 전) 예전 예시 목록으로 보여 줘요.
+import { useEffect, useState } from 'react'
 import { Badge, ChoiceChips, Icon, Select } from '../ui'
 import {
   FUELS, HYBRID_FUELS, MANUFACTURERS, MODELS, VEHICLE_TYPES,
   type Fuel, type HybridFuel, type VehicleType,
 } from '../../mocks/data'
+import { tollClassFor, toFormFuel, useCarMakers, type CarModel, type CarModelPick } from '../../lib/carModels'
+import { CarModelSheet } from './CarModelSheet'
 import './car.css'
 
 export type CarFormValue = {
   vehicleType: VehicleType
+  /** 공공데이터 제조사 이름(예: '기아') — 예시 목록일 때는 'hyundai' 같은 값 */
   maker: string
+  /** 공공데이터 모델 id — 예시 목록일 때는 'avante-cn7' 같은 값, 안 골랐으면 '' */
   model: string
+  /** 공공데이터에서 고른 모델 (없으면 null) */
+  carModel?: CarModelPick | null
+  /** '목록에 내 차가 없어요'를 눌렀으면 true → 모델 없이 연료별 평균 연비로 계산 */
+  notListed?: boolean
   /** 아직 안 골랐으면 null */
   fuel: Fuel | null
   hybridFuel: HybridFuel | null
@@ -24,18 +38,59 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
   onChange: (v: CarFormValue) => void
   onOpenHybrid: () => void
 }) {
-  const models = MODELS[value.maker] ?? []
-  const model = models.find((m) => m.value === value.model)
+  const { status, makers } = useCarMakers()
+  // 서버에 공공데이터가 없거나 서버에 못 붙으면 예전 예시 목록으로 (불러오는 동안에는 공공데이터 화면 모양 그대로)
+  const legacyMode = status === 'empty' || status === 'error'
+  const catalog = !legacyMode
+  const [sheetOpen, setSheetOpen] = useState(false)
+
   const set = <K extends keyof CarFormValue>(k: K, v: CarFormValue[K]) => onChange({ ...value, [k]: v })
   const hybridLabel = value.fuel === 'hybrid' && value.hybridFuel
     ? `하이브리드 · ${HYBRID_FUELS.find((h) => h.value === value.hybridFuel)!.short}`
     : '하이브리드'
 
-  // TODO(기능): 제조사를 바꾸면 모델 목록을 서버(공공데이터)에서 다시 불러오기
-  const handleMakerChange = (maker: string) => onChange({ ...value, maker, model: MODELS[maker]?.[0]?.value ?? '' })
+  // 예시 목록으로 보여 줄 때: 제조사가 비어 있으면 첫 번째로 채워요
+  useEffect(() => {
+    if (!legacyMode) return
+    if (MODELS[value.maker]) return
+    const maker = MANUFACTURERS[0].value
+    onChange({ ...value, maker, model: MODELS[maker][0].value, carModel: null, notListed: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status])
+
+  const legacyModel = (MODELS[value.maker] ?? []).find((m) => m.value === value.model)
+  const picked = catalog ? value.carModel ?? null : null
+  const makerInCatalog = makers.some((m) => m.maker === value.maker)
+  // 예전 예시 목록으로 등록해 둔 차를 공공데이터 화면에서 고칠 때
+  const oldPick = catalog && status === 'ready' && !picked && !makerInCatalog && legacyModel
+
+  const handleMakerChange = (maker: string) =>
+    catalog
+      ? onChange({ ...value, maker, model: '', carModel: null, notListed: false })
+      : onChange({ ...value, maker, model: MODELS[maker]?.[0]?.value ?? '', carModel: null, notListed: false })
+
+  // 모델을 고르면 연료·차종을 그 데이터로 미리 골라요
+  const handlePick = (m: CarModel | null) => {
+    setSheetOpen(false)
+    if (!m) return onChange({ ...value, model: '', carModel: null, notListed: true })
+    const knownFuel = !m.fuelGuessed
+    onChange({
+      ...value,
+      maker: m.maker,
+      model: m.id,
+      carModel: m,
+      notListed: false,
+      vehicleType: m.vehicleType ?? value.vehicleType,
+      fuel: knownFuel ? toFormFuel(m.fuel) : value.fuel,
+      hybridFuel: knownFuel ? (m.fuel === 'HYBRID' ? m.hybridFuel : null) : value.hybridFuel,
+    })
+  }
 
   // 하이브리드를 누르면 유종 선택 시트를 열어요
   const handleFuelChange = (fuel: Fuel) => (fuel === 'hybrid' ? onOpenHybrid() : onChange({ ...value, fuel, hybridFuel: null }))
+
+  const kmL = picked?.combinedKmL ?? legacyModel?.avgKmL ?? null
+  const tollClass = picked || value.notListed ? tollClassFor(value.vehicleType) : legacyModel?.tollClass
 
   return (
     <>
@@ -49,28 +104,64 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
         </div>
       )}
 
-      <div className="select-row" style={{ marginTop: mode === 'edit' ? 16 : 24 }}>
-        <div style={{ flex: 1 }}>
-          <Select label="제조사" value={value.maker} options={MANUFACTURERS} onChange={handleMakerChange} />
+      {catalog ? (
+        <div style={{ marginTop: mode === 'edit' ? 16 : 24 }}>
+          <Select
+            label="제조사"
+            value={makerInCatalog ? value.maker : ''}
+            placeholder={status === 'loading' ? '차종 목록을 불러오는 중…' : '제조사 선택'}
+            options={makers.map((m) => ({ value: m.maker, label: m.maker }))}
+            onChange={handleMakerChange}
+          />
+          <p className="field-label" style={{ marginTop: 14 }}>모델</p>
+          <button
+            type="button"
+            className={`carpick-field ${picked ? '' : 'carpick-field--empty'}`}
+            onClick={() => setSheetOpen(true)}
+            disabled={!makerInCatalog}
+            aria-haspopup="dialog"
+          >
+            <Icon name="search" size={18} />
+            <span>{picked ? picked.model : !makerInCatalog ? '제조사를 먼저 골라 주세요' : value.notListed ? '목록에 없는 차 · 평균 연비로 계산' : '모델 이름으로 검색'}</span>
+            <Icon name="chevronDown" size={18} />
+          </button>
+          {oldPick && (
+            <p className="hint" style={{ marginTop: 8 }}>
+              지금은 예전 예시 목록의 ‘{MANUFACTURERS.find((m) => m.value === value.maker)?.label} {oldPick.label}’로 저장돼 있어요. 공인연비 데이터로 바꾸려면 제조사·모델을 다시 골라 주세요.
+            </p>
+          )}
         </div>
-        <div style={{ flex: 1 }}>
-          <Select label="모델" value={value.model} options={models} onChange={(v) => set('model', v)} />
-        </div>
-      </div>
-
-      {model && (
-        <div className={`fuel-card ${mode === 'new' ? 'fuel-card--teal' : ''}`}>
-          <div className="fuel-card__label">
-            이 차의 평균 연비 <Badge tone="dark">공공데이터</Badge>
+      ) : (
+        <div className="select-row" style={{ marginTop: mode === 'edit' ? 16 : 24 }}>
+          <div style={{ flex: 1 }}>
+            <Select label="제조사" value={value.maker} options={MANUFACTURERS} onChange={handleMakerChange} />
           </div>
-          <div className="fuel-card__value">
-            {model.avgKmL}
-            <small>km/L</small>
+          <div style={{ flex: 1 }}>
+            <Select label="모델" value={value.model} options={MODELS[value.maker] ?? []} onChange={(v) => set('model', v)} />
           </div>
         </div>
       )}
 
-      <div style={{ marginTop: mode === 'new' ? 48 : 16 }}>
+      {kmL !== null && (
+        <div className={`fuel-card ${mode === 'new' ? 'fuel-card--teal' : ''}`}>
+          <div className="fuel-card__label">
+            {picked ? '공인 복합연비' : '이 차의 평균 연비'} <Badge tone="dark">{picked ? '에너지공단' : '예시'}</Badge>
+          </div>
+          <div className="fuel-card__value">
+            {kmL}
+            <small>km/L</small>
+          </div>
+          {picked && (picked.cityKmL || picked.highwayKmL || picked.gradeLabel) && (
+            <p className="fuel-card__sub">
+              {[picked.cityKmL && `도심 ${picked.cityKmL}`, picked.highwayKmL && `고속 ${picked.highwayKmL}`, picked.gradeLabel && /등급$/.test(picked.gradeLabel) && picked.gradeLabel]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+        </div>
+      )}
+
+      <div style={{ marginTop: mode === 'new' ? (kmL !== null ? 32 : 24) : 16 }}>
         <p className="field-label">연료</p>
         <ChoiceChips
           fit
@@ -84,21 +175,35 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
           )}
         />
         <p className="hint" style={{ marginTop: 8 }}>
-          하이브리드를 고르면 유종을 한 번 더 선택해요 · 전기차는 아직 지원하지 않아요
+          {picked?.fuelGuessed
+            ? '모델 이름에 연료가 적혀 있지 않아요 · 연료를 직접 골라 주세요'
+            : '하이브리드를 고르면 유종을 한 번 더 선택해요 · 전기차는 아직 지원하지 않아요'}
         </p>
       </div>
 
-      {model && (
+      {tollClass && (
         <div className="toll-card">
           <span className="toll-card__class">1종</span>
           <div>
-            <b>고속도로 통행료 {model.tollClass}</b>
+            <b>고속도로 통행료 {tollClass}</b>
             <p>경로 안내 때 이 기준으로 통행료를 보여줘요</p>
           </div>
         </div>
       )}
+
+      {sheetOpen && makerInCatalog && (
+        <CarModelSheet maker={value.maker} selectedId={picked?.id ?? null} onPick={handlePick} onClose={() => setSheetOpen(false)} />
+      )}
     </>
   )
+}
+
+/** 저장 전에 확인: 공공데이터 목록에서 모델을 아직 안 골랐으면 안내 문구, 괜찮으면 null */
+export function carFormProblem(v: CarFormValue) {
+  if (!v.model && !v.notListed) return '모델을 골라 주세요. 목록에 없으면 ‘목록에 내 차가 없어요’를 눌러 주세요.'
+  if (!v.fuel) return '연료를 골라 주세요.'
+  if (v.fuel === 'hybrid' && !v.hybridFuel) return '하이브리드 유종을 골라 주세요.'
+  return null
 }
 
 /* ---------------- 처음 설정 중인 값 임시 보관 ----------------
@@ -107,8 +212,10 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
    TODO(데이터): 나중에 전역 상태(Context, Zustand 등)로 옮겨도 돼요. */
 let carDraft: CarFormValue = {
   vehicleType: 'sedan',
-  maker: 'hyundai',
-  model: 'avante-cn7-26',
+  maker: '',
+  model: '',
+  carModel: null,
+  notListed: false,
   fuel: null,
   hybridFuel: null,
 }

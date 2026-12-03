@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Header, Screen } from '../../components/ui'
-import { CarForm, useCarDraft } from '../../components/car/CarForm'
+import { CarForm, carFormProblem, useCarDraft } from '../../components/car/CarForm'
 import { addVehicle } from '../../lib/vehicles'
 
 /** children: 위에 덮을 시트 (하이브리드 유종 선택 프레임에서 사용) */
@@ -16,9 +16,10 @@ export function CarPresetScreen({ children }: { children?: ReactNode }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // 연료를 골랐는지 확인 → 내 차를 서버에 저장(본인 차량) → 메인
+  // 모델·연료를 골랐는지 확인 → 내 차를 서버에 저장(본인 차량) → 메인
   const handleNext = async () => {
-    if (!value.fuel) return setError('연료를 골라 주세요.')
+    const problem = carFormProblem(value)
+    if (problem) return setError(problem)
     setSaving(true)
     setError(null)
     try {
@@ -42,7 +43,7 @@ export function CarPresetScreen({ children }: { children?: ReactNode }) {
       }
     >
       <Header title="내 차 설정" showBack={false} />
-      <CarForm mode="new" value={value} onChange={setValue} onOpenHybrid={handleOpenHybrid} />
+      <CarForm mode="new" value={value} onChange={(v) => { setValue(v); setError(null) }} onOpenHybrid={handleOpenHybrid} />
       {children}
     </Screen>
   )

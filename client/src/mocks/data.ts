@@ -30,7 +30,8 @@ export const HYBRID_FUELS: { value: HybridFuel; label: string; short: string }[]
   { value: 'lpg', label: 'LPG 하이브리드', short: 'LPG' },
 ]
 
-// TODO(데이터): 공공데이터포털 '자동차 표준연비' 데이터로 교체
+// 예시 목록 — 서버에 차종 공공데이터(car_models)가 아직 없을 때만 써요. (data/load_car_models.py 로 넣으면 그 데이터가 우선)
+// 예전에 이 목록으로 등록한 차의 이름을 보여 줄 때도 써요.
 export const MANUFACTURERS = [
   { value: 'hyundai', label: '현대' },
   { value: 'kia', label: '기아' },
