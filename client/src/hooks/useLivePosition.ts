@@ -60,6 +60,7 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
       if (Number.isNaN(dir) && moved > 5) dir = bearingDeg(prev.pos, here)
     }
     if (!prev || distanceM(prev.pos, here) > 5) last.current = { pos: here, t: now }
+    posRef.current = here
     setPos(here)
     setMeasured(p.coords.speed != null && p.coords.speed >= 0 ? { kmh: p.coords.speed * 3.6, t: now } : null)
     setAccuracyM(p.coords.accuracy ?? null)
@@ -69,6 +70,10 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
   }, [])
 
   const onError = useCallback((e: GeolocationPositionError) => {
+    // 이미 위치를 받은 뒤의 '시간 초과'·'잠깐 못 받음'은 무시해요.
+    //   watchPosition 은 위치가 바뀔 때만 새 값을 줘서, 멈춰 있거나 컴퓨터(와이파이 위치)에서는
+    //   timeout(15초)마다 '시간 초과' 오류가 와요. 그때마다 안내가 떴다 사라지던 문제였어요. 감시는 계속 돌아가요.
+    if (posRef.current && e.code !== e.PERMISSION_DENIED) return
     setStatus(e.code === e.PERMISSION_DENIED ? 'denied' : e.code === e.POSITION_UNAVAILABLE ? 'unavailable' : 'error')
   }, [])
 
@@ -170,7 +175,7 @@ export function liveStatusText(status: LiveStatus) {
     case 'unavailable':
       return '이 기기에서 위치를 받을 수 없어요.'
     case 'error':
-      return '위치를 받지 못했어요. 잠시 뒤 새로고침을 눌러 주세요.'
+      return '위치를 찾는 데 오래 걸리고 있어요. 창가나 밖에서 잠시 뒤 새로고침을 눌러 주세요.'
     case 'waiting-path':
       return '모의 주행 경로를 불러오는 중이에요…'
     default:
