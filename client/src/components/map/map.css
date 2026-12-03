@@ -325,3 +325,12 @@
   translate: -50% -50%;
   transform: none;
 }
+
+/* ---------- 티맵 벡터 지도 (주행 · 안심주행) ---------- */
+/* 티맵 CSS 가 나중에 들어와도 화면을 꽉 채우게 한 단계 더 구체적으로 */
+.map--tmap .map__tmap {
+  position: absolute;
+  inset: 0;
+  z-index: 0; /* 지도 안쪽 레이어가 위에 얹은 버튼을 덮지 않게 한 겹으로 묶어요 */
+  background: var(--map-bg);
+}

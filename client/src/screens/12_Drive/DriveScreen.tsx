@@ -13,7 +13,8 @@ import {
   BumpChip, CoachingCard, DriveBottomBar, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
-import { MapView, type Emphasis } from '../../components/map/MapView'
+import { type Emphasis } from '../../components/map/MapView'
+import { DriveMap } from '../../components/map/DriveMap'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
@@ -322,7 +323,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   return (
     <main className="screen screen--map">
-      <MapView
+      <DriveMap
         emphasis={emphasis}
         emphasisKey={pulseKey}
         path={route?.path}
@@ -338,7 +339,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         <span className="map-arrow" style={{ left: '50%', bottom: 132 }}>
           <NavArrow />
         </span>
-      </MapView>
+      </DriveMap>
 
       {guide && (
         <NavCard

@@ -13,7 +13,8 @@ import { PlaceSearch } from '../../components/search/PlaceSearch'
 import { shortAddress, type Place } from '../../lib/recentSearch'
 import { simOrigin } from '../../lib/simTrip'
 import { updateDriveSession } from '../../lib/driveSession'
-import { MapView, type Emphasis } from '../../components/map/MapView'
+import { type Emphasis } from '../../components/map/MapView'
+import { DriveMap } from '../../components/map/DriveMap'
 import { useRoute } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { useNearbyCoaching } from '../../hooks/useNearbyCoaching'
@@ -199,7 +200,7 @@ export function SafeDriveScreen() {
 
   return (
     <main className="screen screen--map">
-      <MapView
+      <DriveMap
         emphasis={overspeed ? 'camera' : pulse}
         emphasisKey={pulseKey}
         markers={nearby.points}
@@ -213,7 +214,7 @@ export function SafeDriveScreen() {
         <span className="map-arrow" style={{ left: '50%', bottom: 140 }}>
           <NavArrow tone="mint" />
         </span>
-      </MapView>
+      </DriveMap>
 
       <div className="safe-top">
         <div className="safe-card">

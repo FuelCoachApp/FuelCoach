@@ -7,13 +7,14 @@ import type { CSSProperties, ReactNode } from 'react'
 import { themeStore } from '../../lib/theme'
 import { loadKakaoMap } from '../../lib/kakaoMap'
 import { Icon } from '../ui/Icon'
+import { MapEmphasis, type Emphasis } from './MapEmphasis'
 import './map.css'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export type LngLat = [number, number]
 export type LocateState = 'idle' | 'locating' | 'tracking' | 'error'
-export type Emphasis = 'none' | 'coach' | 'camera' | 'guide'
+export type { Emphasis }
 
 const LAST_LOC_KEY = 'soz.lastLocation'
 
@@ -82,7 +83,7 @@ export type MapGasStation = {
   placeUrl?: string
 }
 
-type Props = {
+export type MapViewProps = {
   /** 주행 화면 강조 효과: coach = 코칭(초록), guide = 길안내(빨강) */
   /** 화면 가장자리에서 스며드는 강조: coach 초록(코칭), camera 빨강(단속카메라), guide 빨강(회전 직전) */
   emphasis?: Emphasis
@@ -161,8 +162,8 @@ type Props = {
   children?: ReactNode
 }
 
-const DEFAULT_CENTER: LngLat = [127.1464, 36.8101] // 천안역 근처
-const MARKER_LABEL: Record<string, string> = {
+export const DEFAULT_CENTER: LngLat = [127.1464, 36.8101] // 천안역 근처
+export const MARKER_LABEL: Record<string, string> = {
   CAMERA: '단속',
   BUMP: '방지턱',
   DROWSY_REST: '쉼터',
@@ -171,10 +172,10 @@ const MARKER_LABEL: Record<string, string> = {
   SCHOOL_ZONE: '스쿨존',
 }
 // 화면 위·아래 카드에 경로가 가리지 않도록 여백(px): 위, 오른쪽, 아래, 왼쪽
-const ROUTE_PADDING: [number, number, number, number] = [190, 48, 230, 48]
+export const ROUTE_PADDING: [number, number, number, number] = [190, 48, 230, 48]
 const MINT = '#2CC7B4'
 /** 경로 선 색: 지금 테마의 강조색(--mint)을 따라가요 */
-function routeColor() {
+export function routeColor() {
   const v = getComputedStyle(document.documentElement).getPropertyValue('--mint').trim()
   return /^#[0-9a-f]{6}$/i.test(v) ? v : MINT
 }
@@ -191,28 +192,12 @@ export function MapView({
   selectedGasStationId, onGasStationClick, roads, traffic, fitPadding = ROUTE_PADDING,
   myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, pin, onCenterChange,
   fitRoute = true, follow, vehicle, onUserDrag, onUserMove, driveView, children,
-}: Props) {
+}: MapViewProps) {
   const boxRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   // 테마(바탕·강조색)가 바뀌면 경로 선을 다시 그려요
   const theme = themeStore.useValue()
   const themeKey = `${theme.mode}|${theme.base}|${theme.accent}`
-  // 강조는 꺼질 때도 가장자리로 스르륵 빠지게, 잠깐 남겨 두고 사라지는 애니메이션을 줘요
-  const [shownEmphasis, setShownEmphasis] = useState<Emphasis>(emphasis)
-  const [emphasisLeaving, setEmphasisLeaving] = useState(false)
-  useEffect(() => {
-    if (emphasis !== 'none') {
-      setShownEmphasis(emphasis)
-      setEmphasisLeaving(false)
-      return
-    }
-    setEmphasisLeaving(true)
-    const t = setTimeout(() => {
-      setShownEmphasis('none')
-      setEmphasisLeaving(false)
-    }, 700)
-    return () => clearTimeout(t)
-  }, [emphasis, emphasisKey])
   const [rootSize, setRootSize] = useState<[number, number]>([0, 0])
   useEffect(() => {
     const el = rootRef.current
@@ -890,12 +875,7 @@ export function MapView({
           <Icon name="pin" size={40} strokeWidth={2.2} className="map-pin__icon" />
         </span>
       )}
-      {shownEmphasis !== 'none' && (
-        <div
-          key={`${shownEmphasis}-${emphasisKey}`}
-          className={`map__emphasis map__emphasis--${shownEmphasis} ${emphasisLeaving ? 'map__emphasis--out' : ''}`}
-        />
-      )}
+      <MapEmphasis emphasis={emphasis} emphasisKey={emphasisKey} />
       {dimmed && <div className="map__dim" />}
     </div>
   )

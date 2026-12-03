@@ -19,7 +19,7 @@
 
 | 구분 | 사용 기술 |
 |---|---|
-| 프론트 | React + Vite (TypeScript) + 카카오 지도 JavaScript API |
+| 프론트 | React + Vite (TypeScript) + 카카오 지도 JavaScript API · 주행 화면 지도는 티맵 벡터 지도(Tmapv3) |
 | 서버 | Node.js + Express 5 |
 | DB | MongoDB Atlas |
 | 데이터 처리 | Python (rasterio, geopandas, pymongo) |
@@ -101,6 +101,7 @@ npm run dev
 | `server/.env` | `JWT_REMEMBER_EXPIRES_IN` | 로그인 유지 기간 — '자동 로그인' 체크했을 때 (기본 `30d`) |
 | `server/.env` | `SMTP_HOST` 등 | 인증번호 메일 보내기 (선택. 비우면 서버 터미널에 표시) |
 | `client/.env` | `VITE_KAKAO_JS_KEY` | 카카오 JavaScript 키 (지도 표시용). Vite는 `VITE_` 로 시작하는 이름만 읽어요 |
+| `client/.env` | `VITE_TMAP_APP_KEY` | 티맵 App Key (주행 · 안심주행 지도). SK open API 에서 무료 요금제로 팀에 하나만 발급. 비우면 주행 지도도 카카오 |
 | `client/.env` | `VITE_API_BASE_URL` | 서버 주소 (`http://localhost:4000`) |
 | `data/.env` | `MONGODB_URI` | 전처리 결과를 DB에 저장할 때 사용 |
 

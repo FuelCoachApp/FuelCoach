@@ -4,6 +4,8 @@
 interface ImportMetaEnv {
   /** 카카오 JavaScript 키 (지도 표시용) */
   readonly VITE_KAKAO_JS_KEY?: string
+  /** 티맵 App Key (주행 · 안심주행 지도). 비우면 주행 지도도 카카오 지도예요 */
+  readonly VITE_TMAP_APP_KEY?: string
   /** 서버 주소. 비우면 http://localhost:4000 */
   readonly VITE_API_BASE_URL?: string
 }

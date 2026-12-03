@@ -6,6 +6,8 @@ export const appSettings = createStore('soz.appSettings', {
   keepScreenOn: true,
   /** 도착하면 10초 뒤 리포트로 자동 이동 */
   autoReport: true,
+  /** 주행 · 안심주행 지도를 카카오 지도로 보기 (기본: 티맵 벡터 지도. 카카오는 지도를 돌리면 글자가 같이 기울어요) */
+  driveMapKakao: false,
 })
 
 export function updateAppSettings(patch: Partial<ReturnType<typeof appSettings.get>>) {

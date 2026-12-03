@@ -1,0 +1,399 @@
+// 티맵 벡터 지도 (Tmapv3) — 주행 · 안심주행 화면 전용이에요. DriveMap.tsx 가 불러요.
+//   - 티맵 앱처럼 지도를 진짜로 돌려서(bearing) 진행 방향이 위로 와도 글자가 똑바로 서 있어요.
+//     (카카오 지도 JS는 글자까지 그려진 그림 조각이라, CSS로 돌리면 글자가 같이 기울었어요)
+//   - 받는 값은 카카오 지도(MapView)와 같아요. 카카오 '레벨'은 화면 1px 당 거리로 바꿔서 확대 수준을 맞춰요.
+//   - 다크 테마는 티맵 야간 지도(NIGHT), 라이트는 일반 지도(ROAD)
+//   - 장소 검색 · 길찾기는 그대로 카카오예요. 이 파일은 바탕 지도만 바꿔요.
+//
+// Tmapv3 는 공식 타입이 없어서 any 로 다뤄요. 쓰는 기능만 골라 썼어요:
+//   Map(setCenter · getCenter · setZoom · getZoom · setBearing · getBearing · setMapType · screenToReal · on · off · destroy)
+//   LatLng · Point · Marker(iconHTML) · Polyline
+import { useEffect, useRef, useState } from 'react'
+import { themeStore } from '../../lib/theme'
+import { distanceM } from '../../lib/geo'
+import { latOf, lngOf, loadTmapVector } from '../../lib/tmapVector'
+import { DEFAULT_CENTER, MARKER_LABEL, ROUTE_PADDING, getLastKnownLocation, routeColor, type LngLat } from './MapView'
+import { MapEmphasis } from './MapEmphasis'
+import type { DriveMapProps } from './DriveMap'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+type Props = DriveMapProps & {
+  /** 티맵 지도를 못 띄웠을 때 (키 오류 · 무료 한도 초과 · 인터넷 · 시간 초과) → 카카오 지도로 바꿔요 */
+  onFail: (reason: string) => void
+}
+
+/** 이 시간 안에 지도가 안 뜨면 카카오 지도로 바꿔요 */
+const LOAD_TIMEOUT_MS = 12000
+/** 카카오 레벨 → 화면 1px 당 m (레벨 3 ≈ 1m, 한 단계마다 두 배) */
+const levelMpp = (level: number) => 2 ** (level - 3)
+const M_PER_DEG_LAT = 110540
+const mPerDegLng = (lat: number) => Math.cos((lat * Math.PI) / 180) * 111320
+
+let seq = 0
+
+/** [경도, 위도] 에서 bearing(도) 방향으로 m 만큼 간 곳 */
+function moveBy([x, y]: LngLat, bearingDeg: number, m: number): LngLat {
+  const r = (bearingDeg * Math.PI) / 180
+  return [x + (Math.sin(r) * m) / mPerDegLng(y), y + (Math.cos(r) * m) / M_PER_DEG_LAT]
+}
+
+/** 지도에서 떼기 — 지도 종류를 바꾸며 이미 지워졌어도 오류 없이 */
+function detach(o: any) {
+  try {
+    o?.setMap?.(null)
+  } catch {
+    /* 이미 지워졌어요 */
+  }
+}
+
+function escapeHtml(s: string) {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+}
+
+const isDark = () => document.documentElement.dataset.theme !== 'light'
+
+export default function TmapDriveMap({
+  emphasis = 'none', emphasisKey = 0, dimmed, path, markers, fitRoute = true, fitPadding = ROUTE_PADDING,
+  follow, vehicle, onUserDrag, onUserMove, driveView, children, onFail,
+}: Props) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<any>(null)
+  const [ready, setReady] = useState(false)
+  const [styleRev, setStyleRev] = useState(0) // 지도 종류를 바꾸면 선이 지워져서, 다시 그릴 때마다 올려요
+  const theme = themeStore.useValue()
+  const themeKey = `${theme.mode}|${theme.base}|${theme.accent}`
+
+  const cb = useRef({ onUserDrag, onUserMove, onFail })
+  cb.current = { onUserDrag, onUserMove, onFail }
+
+  /** 주행 보기로 내 차를 따라가는 중: 내 차는 화면에 고정(위를 향해요), 지도가 움직이고 진행 방향으로 돌아요 */
+  const following = !!follow && !!driveView
+  const followingRef = useRef(following)
+  followingRef.current = following
+
+  /** 확대 수준 ↔ 화면 1px 당 m 를 처음에 한 번 재 둬요 (티맵 zoom 숫자 기준이 카카오 레벨과 달라서) */
+  const scaleRef = useRef<{ zoom: number; mpp: number } | null>(null)
+  // 확대 수준은 정수로 써요 (소수를 못 받는 판이면 반올림돼서 내 차 위치 계산이 어긋나요). fit: 넘치지 않게 내림
+  const zoomForMpp = (mpp: number, fit = false) => {
+    const s = scaleRef.current
+    const z = s ? s.zoom + Math.log2(s.mpp / mpp) : 17 + Math.log2(0.48 / mpp) // 못 쟀으면 MapLibre 기준으로 짐작
+    return fit ? Math.floor(z) : Math.round(z)
+  }
+  const mppAtZoom = (zoom: number) => {
+    const s = scaleRef.current
+    return s ? s.mpp * 2 ** (s.zoom - zoom) : 0.48 * 2 ** (17 - zoom)
+  }
+
+  // 처음 지도 위치: 따라갈 곳 → 내 차 → 마지막으로 알던 내 위치 → 천안역
+  const initial = useRef({
+    center: follow?.center ?? vehicle?.pos ?? getLastKnownLocation() ?? DEFAULT_CENTER,
+    level: follow?.level ?? 4,
+  })
+
+  /* 1) 지도 만들기 */
+  useEffect(() => {
+    let cancelled = false
+    let loaded = false
+    let map: any = null
+    const listeners: [string, (...a: any[]) => void][] = []
+    const timer = window.setTimeout(() => {
+      if (!loaded && !cancelled) cb.current.onFail('티맵 지도를 제때 못 불러왔어요')
+    }, LOAD_TIMEOUT_MS)
+
+    loadTmapVector()
+      .then((T) => {
+        const box = boxRef.current
+        if (cancelled || !box) return
+        box.id ||= `tmap-drive-${++seq}`
+        const [x, y] = initial.current.center
+        try {
+          map = new T.Map(box.id, {
+            center: new T.LatLng(y, x),
+            zoom: 16,
+            width: '100%',
+            height: '100%',
+            mapType: isDark() ? 'NIGHT' : 'ROAD',
+            naviControl: false,
+            scaleBar: false,
+          })
+        } catch (err) {
+          cb.current.onFail(err instanceof Error ? err.message : '티맵 지도를 만들지 못했어요')
+          return
+        }
+        const on = (name: string, fn: (...a: any[]) => void) => {
+          map.on?.(name, fn)
+          listeners.push([name, fn])
+        }
+        const onReady = () => {
+          if (loaded || cancelled) return
+          loaded = true
+          window.clearTimeout(timer)
+          // 지금 확대 수준에서 화면 1px 이 몇 m 인지 재요 (화면 가운데 위아래 100px)
+          try {
+            const h = box.clientHeight
+            const w = box.clientWidth
+            const a = map.screenToReal(new T.Point(w / 2, h / 2 - 50))
+            const b = map.screenToReal(new T.Point(w / 2, h / 2 + 50))
+            const mpp = distanceM([lngOf(a), latOf(a)], [lngOf(b), latOf(b)]) / 100
+            if (mpp > 0 && Number.isFinite(mpp)) scaleRef.current = { zoom: map.getZoom(), mpp }
+          } catch {
+            /* 못 재면 짐작값으로 (zoomForMpp) */
+          }
+          map.setZoom(zoomForMpp(levelMpp(initial.current.level)))
+          mapRef.current = map
+          setReady(true)
+        }
+        on('ConfigLoad', onReady)
+        on('load', onReady) // 판에 따라 이름이 다를 수 있어서
+        // 지도 종류(낮·야간)를 바꾸면 그려 둔 선이 지워져요 → 다시 그리게
+        on('StyleLoad', () => setStyleRev((n) => n + 1))
+        on('DragStart', () => {
+          cb.current.onUserDrag?.()
+          cb.current.onUserMove?.()
+        })
+        on('Drag', () => cb.current.onUserMove?.())
+        on('Rotate', () => updateCarRotation())
+        // 손으로 확대·축소했으면 따라가는 동안 그 수준을 계속 써요
+        on('ZoomEnd', () => {
+          if (followingRef.current && Date.now() - userGestureAt.current < 1500) userZoomRef.current = map.getZoom()
+        })
+      })
+      .catch((err: Error) => {
+        if (!cancelled) cb.current.onFail(err.message === 'NO_KEY' ? '티맵 키가 없어요' : `티맵 지도를 못 불러왔어요 (${err.message})`)
+      })
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+      mapRef.current = null
+      if (map) {
+        for (const [name, fn] of listeners) map.off?.(name, fn)
+        try {
+          map.destroy?.()
+        } catch {
+          /* 이미 정리됐어요 */
+        }
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /* 1-1) 손으로 확대·축소(휠 · 두 손가락)도 '지도 움직임'으로 알려요 — 티맵 확대 이벤트는 코드로 바꿀 때도 나와서 직접 봐요 */
+  const userGestureAt = useRef(0)
+  const userZoomRef = useRef<number | null>(null)
+  useEffect(() => {
+    const box = boxRef.current
+    if (!ready || !box) return
+    const onWheel = () => {
+      userGestureAt.current = Date.now()
+      cb.current.onUserMove?.()
+    }
+    const onTouch = (e: TouchEvent) => {
+      if (e.touches.length < 2) return
+      userGestureAt.current = Date.now()
+      cb.current.onUserMove?.()
+    }
+    const opts = { capture: true, passive: true }
+    box.addEventListener('wheel', onWheel, opts)
+    box.addEventListener('touchmove', onTouch, opts)
+    return () => {
+      box.removeEventListener('wheel', onWheel, opts)
+      box.removeEventListener('touchmove', onTouch, opts)
+    }
+  }, [ready])
+
+  /* 2) 테마: 다크 = 야간 지도, 라이트 = 일반 지도 */
+  const themeReady = useRef(false)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    if (!themeReady.current) {
+      themeReady.current = true
+      return
+    }
+    // 테마 CSS(data-theme)가 바뀐 다음에 읽도록 한 박자 뒤에
+    const raf = requestAnimationFrame(() => map.setMapType?.(isDark() ? 'NIGHT' : 'ROAD'))
+    return () => cancelAnimationFrame(raf)
+  }, [ready, themeKey])
+
+  /* 3) 경로선 (바깥 테두리 + 안쪽 선) */
+  useEffect(() => {
+    const map = mapRef.current
+    const T = window.Tmapv3
+    if (!ready || !map || !T || !path || path.length < 2) return
+    const pts = path.map(([x, y]) => new T.LatLng(y, x))
+    const light = !isDark()
+    const lines = [
+      new T.Polyline({ path: pts, strokeColor: light ? '#FFFFFF' : '#15212C', strokeWeight: 11, strokeOpacity: 0.9, zIndex: 1, map }),
+      new T.Polyline({ path: pts, strokeColor: routeColor(), strokeWeight: 7, strokeOpacity: 1, zIndex: 2, map }),
+    ]
+    return () => lines.forEach(detach)
+  }, [ready, styleRev, path, themeKey])
+
+  /* 4) 코칭 지점 (단속 · 방지턱 등) */
+  useEffect(() => {
+    const map = mapRef.current
+    const T = window.Tmapv3
+    if (!ready || !map || !T || !markers?.length) return
+    const list = markers.map(
+      (m) =>
+        new T.Marker({
+          position: new T.LatLng(m.y, m.x),
+          iconHTML: `<div class="map-marker map-marker--${escapeHtml((m.type ?? 'etc').toLowerCase())}">${escapeHtml(m.label ?? MARKER_LABEL[m.type ?? ''] ?? '코칭')}</div>`,
+          anchor: 'center',
+          zIndex: 50,
+          map,
+        }),
+    )
+    return () => list.forEach(detach)
+  }, [ready, markers])
+
+  /* 5) 카메라 — 경로 전체 보기 또는 내 차 따라가기. 움직임은 직접 프레임마다 옮겨요(위치 사이를 일정한 속도로) */
+  const animRef = useRef<number | null>(null)
+  const stopAnim = () => {
+    if (animRef.current !== null) cancelAnimationFrame(animRef.current)
+    animRef.current = null
+  }
+  useEffect(() => stopAnim, [])
+  const moveCamera = (to: { center: LngLat; bearing: number; zoom?: number }, duration: number, linear: boolean) => {
+    const map = mapRef.current
+    const T = window.Tmapv3
+    if (!map || !T) return
+    stopAnim()
+    if (to.zoom !== undefined && Math.abs(map.getZoom() - to.zoom) > 0.01) map.setZoom(to.zoom)
+    const c = map.getCenter()
+    const from: LngLat = [lngOf(c), latOf(c)]
+    const fromB = Number(map.getBearing?.() ?? 0) || 0
+    const dB = ((((to.bearing - fromB) % 360) + 540) % 360) - 180 // 짧은 쪽으로 돌기
+    const start = performance.now()
+    const frame = (now: number) => {
+      const raw = duration > 0 ? Math.min(1, (now - start) / duration) : 1
+      const t = linear ? raw : 1 - (1 - raw) ** 3
+      map.setCenter(new T.LatLng(from[1] + (to.center[1] - from[1]) * t, from[0] + (to.center[0] - from[0]) * t))
+      if (Math.abs(dB) > 0.05) map.setBearing?.(fromB + dB * t)
+      updateCarRotation()
+      animRef.current = raw < 1 ? requestAnimationFrame(frame) : null
+    }
+    animRef.current = requestAnimationFrame(frame)
+  }
+
+  // 5-1) 경로 전체 보기 (북쪽 위) — 위·아래 카드에 가리지 않는 영역(fitPadding)에 경로를 맞춰요
+  const padKey = fitPadding.join(',')
+  useEffect(() => {
+    const box = boxRef.current
+    if (!ready || !box || !fitRoute || !path || path.length < 2) return
+    const xs = path.map((p) => p[0])
+    const ys = path.map((p) => p[1])
+    const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    const midY = (minY + maxY) / 2
+    const [top, right, bottom, left] = fitPadding
+    const w = Math.max(80, box.clientWidth - left - right)
+    const h = Math.max(80, box.clientHeight - top - bottom)
+    const mpp = Math.max(((maxX - minX) * mPerDegLng(midY)) / w, ((maxY - minY) * M_PER_DEG_LAT) / h, levelMpp(1))
+    // 보이는 영역의 가운데가 화면 가운데보다 아래·옆에 있는 만큼 지도 가운데를 옮겨요
+    const dx = (left - right) / 2
+    const dy = (top - bottom) / 2
+    const center: LngLat = [(minX + maxX) / 2 - (dx * mpp) / mPerDegLng(midY), (minY + maxY) / 2 + (dy * mpp) / M_PER_DEG_LAT]
+    moveCamera({ center, bearing: 0, zoom: zoomForMpp(mpp, true) }, 500, false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, path, fitRoute, padKey])
+
+  // 5-2) 따라가기 — 내 차가 화면 anchorY 높이에 오도록, 진행 방향(bearing)으로 지도를 돌려요
+  const fx = follow?.center[0]
+  const fy = follow?.center[1]
+  const fLevel = follow?.level
+  const anchorY = driveView?.anchorY ?? 0.5
+  // driveView 가 없으면 북쪽 위. bearing 이 null 이면 지금 각도 그대로 (손으로 둘러보는 중)
+  const targetBearing = driveView ? driveView.bearing : 0
+  useEffect(() => {
+    userZoomRef.current = null
+  }, [fLevel])
+  const lastFollowAt = useRef(0)
+  useEffect(() => {
+    const map = mapRef.current
+    const box = boxRef.current
+    if (!ready || !map || !box || fx === undefined || fy === undefined) return
+    const now = performance.now()
+    const gap = now - lastFollowAt.current
+    lastFollowAt.current = now
+    const zoom = userZoomRef.current ?? (fLevel ? zoomForMpp(levelMpp(fLevel)) : map.getZoom())
+    const bearing = targetBearing ?? (Number(map.getBearing?.() ?? 0) || 0)
+    // 지도 가운데를 내 차보다 진행 방향 앞쪽에 둬야 내 차가 화면 아래쪽(anchorY)에 와요
+    const aheadM = (anchorY - 0.5) * box.clientHeight * mppAtZoom(zoom)
+    const center = moveBy([fx, fy], bearing, aheadM)
+    // 위치가 연달아 들어오면 다음 위치가 올 때까지 같은 속도로 미끄러지게 (뚝뚝 끊기지 않게)
+    const streaming = gap < 2000
+    moveCamera({ center, bearing, zoom }, streaming ? Math.min(1200, Math.max(250, gap)) : 800, streaming)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, fx, fy, fLevel, anchorY, targetBearing])
+
+  /* 6) 내 차 화살표 — 따라가는 중이면 화면에 고정(아래 JSX), 아니면 지도 위 그 자리에 */
+  const vx = vehicle?.pos[0]
+  const vy = vehicle?.pos[1]
+  const vHeading = vehicle?.heading ?? 0
+  const vTone = vehicle?.tone ?? 'lavender'
+  const headingRef = useRef(vHeading)
+  headingRef.current = vHeading
+  // 지도 위 화살표는 지도가 돌아간 만큼 빼서 진짜 진행 방향을 가리키게 (CSS 변수 --heading 으로 넘겨요)
+  function updateCarRotation() {
+    const root = rootRef.current
+    const map = mapRef.current
+    if (!root || !map) return
+    const b = Number(map.getBearing?.() ?? 0) || 0
+    root.style.setProperty('--heading', `${headingRef.current - b}deg`)
+  }
+  const carRef = useRef<{ marker: any; tone: string } | null>(null)
+  useEffect(() => {
+    const map = mapRef.current
+    const T = window.Tmapv3
+    const remove = () => {
+      detach(carRef.current?.marker)
+      carRef.current = null
+    }
+    if (!ready || !map || !T || vx === undefined || vy === undefined || following) return remove()
+    if (carRef.current && carRef.current.tone !== vTone) remove()
+    if (!carRef.current) {
+      const marker = new T.Marker({
+        position: new T.LatLng(vy, vx),
+        iconHTML: `<div class="map-car map-car--${vTone}" aria-label="내 차 위치"></div>`,
+        iconSize: new T.Size(44, 44),
+        anchor: 'center',
+        zIndex: 60,
+        map,
+      })
+      carRef.current = { marker, tone: vTone }
+    } else {
+      carRef.current.marker.setPosition?.(new T.LatLng(vy, vx))
+    }
+    updateCarRotation()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, vx, vy, vHeading, vTone, following])
+  useEffect(
+    () => () => {
+      detach(carRef.current?.marker)
+      carRef.current = null
+    },
+    [],
+  )
+
+  // 화면 크기가 바뀌면 (시트 · 주소창 등) 지도에 알려요
+  useEffect(() => {
+    const box = boxRef.current
+    if (!ready || !box) return
+    const ro = new ResizeObserver(() => mapRef.current?.resize?.())
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [ready])
+
+  return (
+    <div ref={rootRef} className="map map--real map--tmap" aria-label="지도">
+      <div ref={boxRef} className="map__tmap" />
+      {following && vehicle && <span className={`map-car map-car--fixed map-car--${vTone}`} style={{ top: `${anchorY * 100}%` }} aria-label="내 차 위치" />}
+      {children}
+      <MapEmphasis emphasis={emphasis} emphasisKey={emphasisKey} />
+      {dimmed && <div className="map__dim" />}
+    </div>
+  )
+}
