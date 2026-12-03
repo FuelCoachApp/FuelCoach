@@ -8,7 +8,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, Icon, IconTile } from '../../components/ui'
-import { BumpChip, CoachingCard, LocateButton, MutedBar, NavArrow, SimSpeedControl, SpeedSign, useCoachVoice } from '../../components/drive/DriveParts'
+import { BumpChip, CoachingCard, LocateButton, MutedBar, NavArrow, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice } from '../../components/drive/DriveParts'
+import { PlaceSearch } from '../../components/search/PlaceSearch'
+import { shortAddress, type Place } from '../../lib/recentSearch'
+import { simOrigin } from '../../lib/simTrip'
+import { updateDriveSession } from '../../lib/driveSession'
 import { MapView, type Emphasis } from '../../components/map/MapView'
 import { useRoute } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
@@ -36,11 +40,13 @@ export function SafeDriveScreen() {
   const voice = voiceSettings.useValue()
   const coach = useCoachVoice()
 
-  // 모의 주행은 목업 경로를 따라 달려요 (실제 주행은 GPS)
-  const { route: simRoute } = useRoute(sim ? mockTrip.origin : undefined, sim ? mockTrip.destination : undefined)
+  // 모의 주행은 고른 출발지에서 목업 경로 끝 쪽으로 달려요 (실제 주행은 GPS)
+  const simStart = simOrigin.useValue()
+  const [simRestart, setSimRestart] = useState(0)
+  const { route: simRoute } = useRoute(sim ? simStart.lngLat : undefined, sim ? mockTrip.destination : undefined)
   const simKmh = simSpeed.useValue().kmh
   const simLimitKmh = simLimit.useValue().kmh
-  const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: simRoute?.path, simSpeedKmh: simKmh })
+  const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: simRoute?.path, simSpeedKmh: simKmh, simRestart })
   // 설정 '주행 중 화면 켜두기'
   useWakeLock(appSettings.useValue().keepScreenOn)
 
@@ -123,11 +129,36 @@ export function SafeDriveScreen() {
     if (toastTimer.current) clearTimeout(toastTimer.current)
     toastTimer.current = setTimeout(() => setToast(null), 2000)
   }
-  // TODO(기능): 목적지 검색 → 경로 안내로 전환 (주행 기록은 이어서)
-  const handleSetDestination = () => navigate('/search')
+  // 🔍 · 목적지 설정: 장소를 고르면 지금 자리에서 길안내(주행 화면)로 넘어가요
+  const [picker, setPicker] = useState<null | 'dest' | 'origin'>(null)
+  const handleSetDestination = () => setPicker('dest')
+  const handlePickPlace = (place: Place) => {
+    const at: [number, number] = [place.x, place.y]
+    if (picker === 'origin') {
+      simOrigin.set({ name: place.name, lngLat: at })
+      setSimRestart((n) => n + 1)
+      setCamera('intro')
+      setPicker(null)
+      return
+    }
+    // 여기까지 달린 안심주행은 따로 기록으로 남기고, 길안내를 새로 시작해요
+    stopSpeaking()
+    saveSoFar()
+    updateDriveSession({
+      destination: { name: place.name, area: shortAddress(place.address), lngLat: at },
+      vehicle: null,
+      options: { priority: 'RECOMMEND', avoid: [] },
+      summary: null,
+    })
+    navigate(sim ? '/drive?sim=1' : '/drive', { replace: true, state: live.pos ? { from: live.pos } : null })
+  }
   // 주행 기록 저장(안심주행) → 리포트. 저장이 끝나면 나의 정보 · 리포트 수치가 바로 바뀌어요
   const handleEnd = () => {
     stopSpeaking()
+    saveSoFar()
+    navigate('/report')
+  }
+  function saveSoFar() {
     const endedAt = Date.now()
     // 모의 주행(?sim=1)은 확인용이라 기록·점수에 넣지 않아요
     // 거의 안 움직였으면 기록·에코 점수를 남기지 않아요
@@ -145,7 +176,6 @@ export function SafeDriveScreen() {
         coachingEvents: coachingLog.current,
       })
     }
-    navigate('/report')
   }
 
   /* ---------- 화면 배치 ---------- */
@@ -223,21 +253,32 @@ export function SafeDriveScreen() {
         </div>
       )}
 
+      <SearchFab onClick={handleSetDestination} style={{ left: 14, bottom: 'calc(104px + env(safe-area-inset-bottom))' }} />
       <LocateButton onClick={handleLocate} style={{ right: 14, bottom: 'calc(104px + env(safe-area-inset-bottom))' }} />
       {sim && (
         <>
-          <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(106px + env(safe-area-inset-bottom))' }} />
-          <SimSpeedControl label="단속 속도" min={10} value={simLimitKmh} onChange={(kmh) => simLimit.set({ kmh })} style={{ left: 166, bottom: 'calc(106px + env(safe-area-inset-bottom))' }} />
+          <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(160px + env(safe-area-inset-bottom))' }} />
+          <SimSpeedControl label="단속 속도" min={10} value={simLimitKmh} onChange={(kmh) => simLimit.set({ kmh })} style={{ left: 166, bottom: 'calc(160px + env(safe-area-inset-bottom))' }} />
+          <SimTripBar origin={simStart.name} onOrigin={() => setPicker('origin')} style={{ right: 'auto', bottom: 'calc(212px + env(safe-area-inset-bottom))' }} />
         </>
       )}
 
       {status && (
-        <div className={`drive-status ${status.warn ? 'drive-status--warn' : ''}`} style={{ bottom: 'calc(170px + env(safe-area-inset-bottom))' }} role="status">
+        <div className={`drive-status ${status.warn ? 'drive-status--warn' : ''}`} style={{ bottom: `calc(${sim ? 258 : 170}px + env(safe-area-inset-bottom))` }} role="status">
           {status.text}
           {'simLink' in status && status.simLink && <Link to="/drive/safe?sim=1" replace>모의 주행으로 보기</Link>}
         </div>
       )}
 
+      {picker && (
+        <PlaceSearch
+          overlay
+          placeholder={picker === 'origin' ? '모의 주행 출발지 검색' : '어디로 갈까요? 목적지 검색'}
+          label={picker === 'origin' ? '출발지 검색' : '목적지 검색'}
+          onPick={handlePickPlace}
+          onBack={() => setPicker(null)}
+        />
+      )}
       <footer className="safe-bar">
         <Button variant="outline" leading={<Icon name="search" size={18} strokeWidth={2.4} />} onClick={handleSetDestination} style={{ flex: 1 }}>
           목적지 설정

@@ -8,9 +8,9 @@
 //
 // 이 화면을 바탕으로 쓰는 프레임: 코칭 강조(13) · 길안내 강조(14) · 다른 경로(15) · 세부설정(16)
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SimSpeedControl, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { MapView, type Emphasis } from '../../components/map/MapView'
@@ -27,7 +27,9 @@ import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
 import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
-import { mockTrip } from '../../mocks/data'
+import { PlaceSearch } from '../../components/search/PlaceSearch'
+import { shortAddress, type Place } from '../../lib/recentSearch'
+import { simOrigin } from '../../lib/simTrip'
 import './DriveScreen.css'
 
 export type DriveSheet = 'menu' | 'routes' | null
@@ -49,6 +51,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const sim = params.get('sim') === '1'
+  // 안심주행에서 목적지를 정하고 넘어왔으면 그 자리에서 이어서 달려요
+  const handoffFrom = (useLocation().state as { from?: LngLat } | null)?.from
+  const simStart = simOrigin.useValue()
   const session = driveSession.useValue()
   const voice = voiceSettings.useValue()
   const coach = useCoachVoice()
@@ -61,7 +66,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   /* ---------- 길찾기 요청 (처음 · 재탐색 때만 바뀌어요) ---------- */
   const optsRef = useRef<RouteOptions>(session.options)
-  const [req, setReq] = useState<{ origin?: LngLat; nonce: number }>({ origin: sim ? mockTrip.origin : undefined, nonce: 0 })
+  const [req, setReq] = useState<{ origin?: LngLat; nonce: number }>({ origin: sim ? (handoffFrom ?? simStart.lngLat) : undefined, nonce: 0 })
   const query: RouteQuery = useMemo(
     () => ({ ...(vehicle ? { fuel: vehicle.fuel, hipass: vehicle.hipass, carType: vehicle.carType } : {}), ...optsRef.current }),
     // 요청이 바뀔 때만 옵션을 다시 읽어요
@@ -74,7 +79,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   /* ---------- 실시간 내 위치 ---------- */
   const simKmh = simSpeed.useValue().kmh
   const simLimitKmh = simLimit.useValue().kmh
-  const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: route?.path, simSpeedKmh: simKmh })
+  const [simRestart, setSimRestart] = useState(0)
+  const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: route?.path, simSpeedKmh: simKmh, simRestart })
   // 실제 주행: GPS를 처음 받으면 그 자리를 출발지로 길찾기
   useEffect(() => {
     if (!req.origin && live.pos) setReq((r) => ({ ...r, origin: live.pos! }))
@@ -257,6 +263,27 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   }
   const handleLocate = () => setCamera('follow')
 
+  /* ---------- 목적지 바꾸기 (🔍) · 모의 주행 출발지 ---------- */
+  const [picker, setPicker] = useState<null | 'dest' | 'origin'>(null)
+  const handlePickPlace = (place: Place) => {
+    const at: LngLat = [place.x, place.y]
+    if (picker === 'origin') {
+      // 모의 출발지: 새 출발지에서 처음부터 다시 달려요
+      simOrigin.set({ name: place.name, lngLat: at })
+      setSimRestart((n) => n + 1)
+      setReq((r) => ({ origin: at, nonce: r.nonce + 1 }))
+      showToast(`출발지를 ${place.name}(으)로 바꿨어요`)
+    } else {
+      // 목적지: 지금 자리에서 새 목적지로 경로를 다시 찾아요 (주행 기록은 이어서)
+      updateDriveSession({ destination: { name: place.name, area: shortAddress(place.address), lngLat: at } })
+      setReq((r) => ({ origin: live.pos ?? r.origin, nonce: r.nonce + 1 }))
+      spoken.current.clear()
+      showToast(`목적지를 ${place.name}(으)로 바꿨어요`)
+    }
+    setPicker(null)
+    setCamera('overview')
+  }
+
   const [sheet, setSheet] = useState<DriveSheet>(initialSheet)
 
   /* ---------- 화면 배치 (안내 카드 높이에 맞춰 아래 요소를 내려요) ---------- */
@@ -355,16 +382,24 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         </button>
       )}
 
+      <SearchFab onClick={() => setPicker('dest')} style={{ left: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
       <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
       {sim && (
         <>
-          <SimSpeedControl label="단속 속도" min={10} value={simLimitKmh} onChange={(kmh) => simLimit.set({ kmh })} style={{ left: 166, bottom: 'calc(86px + env(safe-area-inset-bottom))' }} />
-          <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(86px + env(safe-area-inset-bottom))' }} />
+          <SimSpeedControl label="단속 속도" min={10} value={simLimitKmh} onChange={(kmh) => simLimit.set({ kmh })} style={{ left: 166, bottom: 'calc(140px + env(safe-area-inset-bottom))' }} />
+          <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(140px + env(safe-area-inset-bottom))' }} />
+          <SimTripBar
+            origin={handoffFrom && simRestart === 0 ? '안심주행 위치' : simStart.name}
+            destination={dest.name}
+            onOrigin={() => setPicker('origin')}
+            onDestination={() => setPicker('dest')}
+            style={{ bottom: 'calc(192px + env(safe-area-inset-bottom))' }}
+          />
         </>
       )}
 
       {status && (
-        <div className={`drive-status ${status.warn ? 'drive-status--warn' : ''}`} role="status">
+        <div className={`drive-status ${status.warn ? 'drive-status--warn' : ''}`} style={sim ? { bottom: 'calc(238px + env(safe-area-inset-bottom))' } : undefined} role="status">
           {status.text}
           {status.simLink && <Link to="/drive?sim=1" replace>모의 주행으로 보기</Link>}
         </div>
@@ -379,6 +414,16 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         refreshing={refreshing}
         onMenu={() => setSheet('menu')}
       />
+
+      {picker && (
+        <PlaceSearch
+          overlay
+          placeholder={picker === 'origin' ? '모의 주행 출발지 검색' : '새 목적지 검색'}
+          label={picker === 'origin' ? '출발지 검색' : '목적지 검색'}
+          onPick={handlePickPlace}
+          onBack={() => setPicker(null)}
+        />
+      )}
 
       {sheet === 'menu' && <DriveMenuSheet onClose={() => setSheet(null)} onChangeRoute={() => setSheet('routes')} onEnd={() => finish(false)} />}
       {sheet === 'routes' && (

@@ -101,3 +101,13 @@
 .search__empty--error {
   color: var(--red, #e5484d);
 }
+
+/* 주행 화면 위에 덮어 띄우는 검색 (목적지 바꾸기 · 모의 주행 출발지/목적지) */
+.search--overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  overflow-y: auto;
+  background: var(--bg);
+  padding-top: env(safe-area-inset-top);
+}

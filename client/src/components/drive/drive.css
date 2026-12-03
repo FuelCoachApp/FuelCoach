@@ -529,3 +529,39 @@
   letter-spacing: -0.3px;
 }
 
+
+/* 모의 주행: 출발지 · 목적지 고르기 */
+.sim-trip {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  z-index: 12;
+  display: flex;
+  gap: 6px;
+}
+.sim-trip button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--overlay-2);
+  border: 1px dashed rgba(240, 168, 92, 0.7);
+  color: var(--text);
+  cursor: pointer;
+}
+.sim-trip span {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.sim-trip b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}

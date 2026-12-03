@@ -24,6 +24,8 @@ type Options = {
   mode: 'gps' | 'sim'
   /** 모의 주행이 따라갈 경로 */
   simPath?: LngLat[]
+  /** 바뀌면 모의 주행을 경로 처음부터 다시 달려요 (출발지를 바꿨을 때) */
+  simRestart?: number
   /** 모의 주행 목표 속도 (기본 40km/h). 달리는 중에 바꾸면 서서히 따라가요 */
   simSpeedKmh?: number
   enabled?: boolean
@@ -31,7 +33,7 @@ type Options = {
 
 const SIM_TICK_MS = 500
 
-export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = true }: Options): LivePosition {
+export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = true, simRestart = 0 }: Options): LivePosition {
   const [pos, setPos] = useState<LngLat | null>(null)
   const [heading, setHeading] = useState<number | null>(null)
   const [speedKmh, setSpeedKmh] = useState(0)
@@ -89,6 +91,8 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
   /* ---------- 모의 주행 ---------- */
   // 목표 속도(simSpeedKmh)는 달리는 중에도 바꿀 수 있어요. 실제 차처럼 서서히 가속·감속해요.
   const simAlong = useRef(0)
+  const lastRestart = useRef(simRestart)
+  const restartFrom = useRef<LngLat[] | null>(null)
   const simKmh = useRef(0)
   const simTarget = useRef(simSpeedKmh)
   simTarget.current = simSpeedKmh
@@ -100,7 +104,17 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
     }
     const cum = cumulative(simPath)
     const total = cum[cum.length - 1]
-    // 경로가 바뀌면(경로 변경·재탐색) 지금 위치에서 이어서 달려요
+    // 출발지를 바꿨으면 처음부터, 경로만 바뀌었으면(경로 변경·재탐색) 지금 위치에서 이어서 달려요
+    // (출발지를 바꾸면 새 경로가 도착한 다음에 처음부터 달려요)
+    if (lastRestart.current !== simRestart) {
+      lastRestart.current = simRestart
+      restartFrom.current = simPath
+    } else if (restartFrom.current && restartFrom.current !== simPath) {
+      restartFrom.current = null
+      posRef.current = null
+      simAlong.current = 0
+      simKmh.current = 0
+    }
     if (posRef.current) simAlong.current = projectOnPath(simPath, cum, posRef.current)?.alongM ?? 0
     const dt = SIM_TICK_MS / 1000
     const step = () => {
@@ -124,7 +138,7 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
       if (step()) clearInterval(id)
     }, SIM_TICK_MS)
     return () => clearInterval(id)
-  }, [enabled, mode, simPath])
+  }, [enabled, mode, simPath, simRestart])
 
   const refresh = useCallback((): Promise<LngLat | null> => {
     if (mode === 'sim' || !navigator.geolocation) return Promise.resolve(posRef.current)

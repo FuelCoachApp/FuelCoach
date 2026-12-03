@@ -238,6 +238,35 @@ export function DriveBottomBar({ destName, destArea, arrive, remainKm, onRefresh
 }
 
 /* ---------------- 내 위치 버튼 ---------------- */
+/** 주행 중 목적지 바꾸기 (왼쪽 아래 돋보기) */
+export function SearchFab({ onClick, style }: { onClick?: () => void; style?: CSSProperties }) {
+  return (
+    <button type="button" className="locate-btn search-fab" onClick={onClick} aria-label="목적지 바꾸기" style={style}>
+      <Icon name="search" size={22} strokeWidth={2.3} />
+    </button>
+  )
+}
+
+/** 모의 주행: 출발지 · 목적지 따로 고르기 */
+export function SimTripBar({
+  origin, destination, onOrigin, onDestination, style,
+}: { origin: string; destination?: string; onOrigin: () => void; onDestination?: () => void; style?: CSSProperties }) {
+  return (
+    <div className="sim-trip" style={style} role="group" aria-label="모의 주행 출발지·목적지">
+      <button type="button" onClick={onOrigin} aria-label={`모의 출발지 바꾸기 (지금: ${origin})`}>
+        <span>출발</span>
+        <b>{origin}</b>
+      </button>
+      {onDestination && (
+        <button type="button" onClick={onDestination} aria-label={`모의 목적지 바꾸기 (지금: ${destination})`}>
+          <span>도착</span>
+          <b>{destination}</b>
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function LocateButton({
   onClick,
   style,
