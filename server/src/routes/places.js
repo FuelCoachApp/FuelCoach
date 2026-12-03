@@ -1,6 +1,6 @@
 // 장소 검색 & 즐겨찾기 장소 API
 //   GET    /api/places/search?q=검색어          천안 지역 장소 검색 (카카오 응답은 저장하지 않아요)
-//   GET    /api/places/reverse?x=경도&y=위도    지도 핀 좌표 → 주소 미리보기
+//   GET    /api/places/reverse?x=경도&y=위도    지도 핀 좌표 → 주소 미리보기 (+ 동 이름 region, 도로명 roadName)
 //   GET    /api/places                         내 즐겨찾기 장소 목록
 //   POST   /api/places                         즐겨찾기 장소 저장 (HOME은 1개 유지)
 //   PATCH  /api/places/:id                     즐겨찾기 장소 수정

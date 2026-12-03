@@ -182,12 +182,15 @@ async function reverseGeocode(x, y) {
     throw httpError(502, 'KAKAO_ERROR', `카카오 오류 (HTTP ${res.status}) ${body.msg || body.message || ''}`.trim());
   }
   const doc = (body.documents || [])[0];
-  if (!doc) return { name: '', address: '' };
+  if (!doc) return { name: '', address: '', region: '', roadName: '' };
   const road = doc.road_address;
   const jibun = doc.address;
   const address = (road && road.address_name) || (jibun && jibun.address_name) || '';
   const name = (road && road.building_name) || (jibun && jibun.region_3depth_name) || address;
-  return { name, address };
+  // region: 동·읍·면 이름 (길안내 '○○동 방면'), roadName: 도로명
+  const region = (jibun && jibun.region_3depth_name) || (road && road.region_3depth_name) || '';
+  const roadName = (road && road.road_name) || '';
+  return { name, address, region, roadName };
 }
 
 module.exports.reverseGeocode = reverseGeocode;

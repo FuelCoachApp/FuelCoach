@@ -48,7 +48,8 @@ export function SafeDriveScreen() {
   const simLimitKmh = simLimit.useValue().kmh
   const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: simRoute?.path, simSpeedKmh: simKmh, simRestart })
   // 설정 '주행 중 화면 켜두기'
-  useWakeLock(appSettings.useValue().keepScreenOn)
+  const { keepScreenOn, mapNorthUp: northUp } = appSettings.useValue()
+  useWakeLock(keepScreenOn)
 
   /* ---------- 주행 기록 (끝낼 때 서버에 저장) ---------- */
   const startedAt = useRef(Date.now())
@@ -205,7 +206,7 @@ export function SafeDriveScreen() {
         markers={nearby.points}
         fitRoute={false}
         follow={camera !== 'free' && live.pos ? { center: live.pos, level: camera === 'intro' ? 5 : 2 } : null}
-        driveView={camera === 'intro' ? null : { anchorY: 0.64, bearing: camera === 'follow' ? (live.heading ?? 0) : null }}
+        driveView={camera === 'intro' ? null : { anchorY: 0.64, bearing: camera === 'follow' ? (northUp ? 0 : (live.heading ?? 0)) : null, fixedCar: camera === 'follow' && !northUp }}
         vehicle={live.pos ? { pos: live.pos, heading: live.heading, tone: 'mint' } : null}
         onUserDrag={() => setCamera('free')}
       >

@@ -118,20 +118,34 @@ export function guidesOnPath(guides: RouteGuide[], path: LngLat[], cum: number[]
   const roadStarts = roads
     .map((r) => ({ name: (r.name ?? '').trim(), alongM: cum[r.from] ?? 0 }))
     .filter((r) => r.name)
-  return guides
+  const list = guides
     .filter((g) => g.type !== 100 && !/^출발/.test(g.guidance ?? ''))
     .map((g) => {
       const alongM = projectOnPath(path, cum, [g.x, g.y])?.alongM ?? 0
       const kind = kindOf(g)
-      let direction = directionFromText(`${g.guidance ?? ''}`)
-      if (!direction && (kind.group === 'turn' || kind.group === 'highway')) {
-        // 돌고 나서 처음 들어가는 이름 있는 도로 (안내 지점에서 150m 안)
-        const next = roadStarts.find((r) => r.alongM >= alongM - 5 && r.alongM <= alongM + 150)
-        direction = next?.name ?? null
-      }
-      return { ...g, alongM, turn: kind.turn, word: kind.word, group: kind.group, direction }
+      return { ...g, alongM, turn: kind.turn, word: kind.word, group: kind.group, direction: directionFromText(`${g.guidance ?? ''}`) }
     })
     .sort((a, b) => a.alongM - b.alongM)
+  // 안내 문구에 방면이 없으면: 돌고 나서 다음 안내 전까지 처음 나오는 이름 있는 도로
+  //   (그것도 없으면 주행 화면에서 동 이름을 받아 와요 → withDirection)
+  list.forEach((g, i) => {
+    if (g.direction || !needsDirection(g)) return
+    const until = list[i + 1]?.alongM ?? Infinity
+    const road = roadStarts.find((r) => r.alongM >= g.alongM - 5 && r.alongM < until)
+    g.direction = road?.name ?? null
+  })
+  return list
+}
+
+/** 방면을 붙이는 안내인지 (회전 · 고속도로 출입구) */
+export function needsDirection(g: Pick<GuideOnPath, 'group' | 'turn'>) {
+  return (g.group === 'turn' || g.group === 'highway') && g.turn !== 'straight'
+}
+
+/** 방면을 나중에 알아냈을 때 (동 이름 등) */
+export function withDirection<T extends GuideOnPath | null>(g: T, direction: string | null | undefined): T {
+  if (!g || g.direction || !direction || !needsDirection(g)) return g
+  return { ...g, direction }
 }
 
 /** 지금 위치(경로 위 거리) 다음의 안내 2개 */

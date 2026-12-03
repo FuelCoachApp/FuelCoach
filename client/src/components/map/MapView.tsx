@@ -151,7 +151,11 @@ type Props = {
    *             null 이면 북쪽이 위 (지도를 손으로 끌어 둘러볼 때)
    * 카카오 지도 JS는 회전 기능이 없어서, 화면보다 큰 지도 판을 CSS로 돌리는 방식이에요.
    */
-  driveView?: { anchorY: number; bearing: number | null } | null
+  /**
+   * 주행 보기. bearing: 위로 둘 방향(도). null 이면 지금 돌아간 각도를 그대로 둬요(손으로 움직이는 중).
+   * fixedCar: 내 차 화살표를 화면에 고정 (기본: bearing 이 있을 때)
+   */
+  driveView?: { anchorY: number; bearing: number | null; fixedCar?: boolean } | null
   /** 지도 위에 얹을 것. 버튼 같은 건 그대로 보이고,
    *  그림 지도 전용 표시물(.map-route .map-arrow .map-dot .map-pin .route__stage)은 실제 지도에서 숨겨요 (map.css) */
   children?: ReactNode
@@ -222,12 +226,13 @@ export function MapView({
   // 회전 각도는 359° → 1° 처럼 넘어갈 때 한 바퀴 돌지 않게 이어서 계산해요
   const bearingRef = useRef(0)
   if (driveView) {
-    const target = driveView.bearing ?? 0
+    // 손으로 지도를 움직이는 동안(null)은 돌아간 각도를 그대로 둬요 — 갑자기 북쪽으로 돌면 손가락과 어긋나요
+    const target = driveView.bearing ?? bearingRef.current
     const diff = ((((target - bearingRef.current) % 360) + 540) % 360) - 180
     bearingRef.current += diff
   }
   const bearing = bearingRef.current
-  const headingUp = !!driveView && driveView.bearing !== null
+  const headingUp = !!driveView && (driveView.fixedCar ?? driveView.bearing !== null)
   const mapRef = useRef<any>(null)
   const meOverlayRef = useRef<any>(null)
   const myPosRef = useRef<LngLat | null>(getLastKnownLocation())
@@ -394,6 +399,9 @@ export function MapView({
   //    (실제 GPS로 멈춰 있으면 위치가 안 바뀌어서, 여기서 안 맞추면 어긋난 채로 남아요)
   const followRef = useRef(follow)
   followRef.current = follow
+  // 따라가는 중에 손으로 확대·축소하면 그 수준을 계속 써요 (앱이 정한 수준이 바뀌면 다시 앱 수준으로)
+  const userLevelRef = useRef<number | null>(null)
+  const followLevel = () => userLevelRef.current ?? followRef.current?.level
   useEffect(() => {
     if (state !== 'ready' || !boxRef.current) return
     const ro = new ResizeObserver(() => {
@@ -402,7 +410,8 @@ export function MapView({
       map.relayout()
       const f = followRef.current
       if (f) {
-        if (f.level && map.getLevel() !== f.level) map.setLevel(f.level)
+        const lv = followLevel()
+        if (lv && map.getLevel() !== lv) map.setLevel(lv)
         map.setCenter(new window.kakao.maps.LatLng(f.center[1], f.center[0]))
       }
     })
@@ -558,19 +567,24 @@ export function MapView({
   const fy = follow?.center[1]
   const fLevel = follow?.level
   useEffect(() => {
+    userLevelRef.current = null
+  }, [fLevel])
+  useEffect(() => {
     const map = mapRef.current
     if (state !== 'ready' || !map || fx === undefined || fy === undefined) return
     const { kakao } = window
     const here = new kakao.maps.LatLng(fy, fx)
-    if (fLevel && map.getLevel() !== fLevel) {
+    const lv = followLevel()
+    if (lv && map.getLevel() !== lv) {
       // 확대 수준이 바뀌면(경로 전체 → 주행 화면) 내 차를 기준으로 부드럽게 확대해요
-      map.setLevel(fLevel, { animate: { duration: 700 }, anchor: here })
+      map.setLevel(lv, { animate: { duration: 700 }, anchor: here })
       // 확대가 끝나면 내 차를 정확히 기준점에 (애니메이션 없이)
       const t = setTimeout(() => {
         const m = mapRef.current
         const f = followRef.current
         if (!m || !f) return
-        if (f.level && m.getLevel() !== f.level) m.setLevel(f.level)
+        const l2 = followLevel()
+        if (l2 && m.getLevel() !== l2) m.setLevel(l2)
         m.setCenter(new window.kakao.maps.LatLng(f.center[1], f.center[0]))
       }, 760)
       return () => clearTimeout(t)
@@ -715,6 +729,104 @@ export function MapView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locateTrigger, state, plain])
+
+  // 6) 주행 보기에서 손으로 지도 움직이기 · 확대/축소
+  //    지도 판을 CSS로 돌려 두면 카카오 지도는 그걸 몰라서, 끌면 손가락과 다른 방향으로 움직여요.
+  //    그래서 주행 보기에서는 카카오 기본 조작을 끄고 직접 계산해요 (돌린 각도만큼 되돌려서 이동).
+  const driving = !!driveView
+  const zoomAt = (map: any, next: number) => {
+    const lv = Math.max(1, Math.min(14, next))
+    if (lv === map.getLevel()) return
+    const f = followRef.current
+    const { kakao } = window
+    // 따라가는 중이면 내 차를 기준으로 확대해서 내 차가 제자리에 있어요
+    if (followingRef.current && f) map.setLevel(lv, { anchor: new kakao.maps.LatLng(f.center[1], f.center[0]) })
+    else map.setLevel(lv)
+    userLevelRef.current = lv
+  }
+  useEffect(() => {
+    const map = mapRef.current
+    const root = rootRef.current
+    if (state !== 'ready' || !map || !root || !driving) return
+    map.setDraggable?.(false)
+    map.setZoomable?.(false)
+    const pts = new Map<number, { x: number; y: number }>()
+    let dragging = false
+    let start: { x: number; y: number } | null = null
+    let pinch: { d: number; level: number } | null = null
+    const dist = () => {
+      const [a, b] = [...pts.values()]
+      return Math.hypot(a.x - b.x, a.y - b.y)
+    }
+    const panBy = (dx: number, dy: number) => {
+      const { kakao } = window
+      const rad = (bearingRef.current * Math.PI) / 180
+      // 화면에서 움직인 만큼을 돌아간 지도 판 기준으로 바꿔요
+      const ux = dx * Math.cos(rad) - dy * Math.sin(rad)
+      const uy = dx * Math.sin(rad) + dy * Math.cos(rad)
+      const proj = map.getProjection()
+      const c = proj.containerPointFromCoords(map.getCenter())
+      map.setCenter(proj.coordsFromContainerPoint(new kakao.maps.Point(c.x - ux, c.y - uy)))
+    }
+    const onDown = (e: PointerEvent) => {
+      if (e.button > 0) return
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pts.size === 1) start = { x: e.clientX, y: e.clientY }
+      if (pts.size === 2) pinch = { d: dist(), level: map.getLevel() }
+    }
+    const onMove = (e: PointerEvent) => {
+      const prev = pts.get(e.pointerId)
+      if (!prev) return
+      const cur = { x: e.clientX, y: e.clientY }
+      pts.set(e.pointerId, cur)
+      if (pts.size >= 2 && pinch) {
+        // 두 손가락: 벌린 만큼 확대 (2배마다 한 단계)
+        const step = Math.round(Math.log2(dist() / Math.max(1, pinch.d)))
+        zoomAt(map, pinch.level - step)
+        return
+      }
+      if (!dragging && start && Math.hypot(cur.x - start.x, cur.y - start.y) > 6) {
+        dragging = true
+        followingRef.current = false
+        onUserDragRef.current?.()
+      }
+      if (dragging) {
+        panBy(cur.x - prev.x, cur.y - prev.y)
+        onUserMoveRef.current?.()
+      }
+    }
+    const onUp = (e: PointerEvent) => {
+      pts.delete(e.pointerId)
+      if (pts.size < 2) pinch = null
+      if (pts.size === 0) {
+        dragging = false
+        start = null
+      }
+    }
+    let wheelAt = 0
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const now = Date.now()
+      if (now - wheelAt < 220 || Math.abs(e.deltaY) < 2) return
+      wheelAt = now
+      zoomAt(map, map.getLevel() + (e.deltaY > 0 ? 1 : -1))
+    }
+    root.addEventListener('pointerdown', onDown, true)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    root.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      root.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      root.removeEventListener('wheel', onWheel)
+      map.setDraggable?.(true)
+      map.setZoomable?.(true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, driving])
 
   const real = state !== 'fallback'
 

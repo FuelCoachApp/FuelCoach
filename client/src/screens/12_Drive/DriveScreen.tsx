@@ -18,7 +18,8 @@ import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
-import { guideShort, guideTitle, guideVoice, guidesOnPath, nextGuides, voiceStage } from '../../lib/guidance'
+import { guideShort, guideTitle, guideVoice, guidesOnPath, nextGuides, voiceStage, withDirection } from '../../lib/guidance'
+import { useGuideRegions } from '../../lib/guideDirection'
 import { driveSession, toDriveVehicle, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
 import { useVehicles } from '../../lib/vehicles'
 import { MIN_TRIP_M, saveTrip } from '../../lib/trips'
@@ -62,7 +63,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const defaultVehicle = useVehicles().list.find((v) => v.isDefault) ?? null
   const vehicle = useMemo(() => session.vehicle ?? toDriveVehicle(defaultVehicle), [session.vehicle, defaultVehicle])
   // 설정 '주행 중 화면 켜두기'
-  useWakeLock(appSettings.useValue().keepScreenOn)
+  const { keepScreenOn, mapNorthUp: northUp } = appSettings.useValue()
+  useWakeLock(keepScreenOn)
 
   /* ---------- 길찾기 요청 (처음 · 재탐색 때만 바뀌어요) ---------- */
   const optsRef = useRef<RouteOptions>(session.options)
@@ -118,8 +120,12 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null
 
   /* ---------- 회전 안내 ---------- */
-  const { next: guide, after: afterGuide } = geo && prog ? nextGuides(geo.guides, myAlong) : { next: null, after: null }
-  const guideDist = guide ? guide.alongM - myAlong : 0
+  const { next: rawGuide, after: rawAfter } = geo && prog ? nextGuides(geo.guides, myAlong) : { next: null, after: null }
+  const guideDist = rawGuide ? rawGuide.alongM - myAlong : 0
+  // 방면을 모르면 돌고 나서 가는 쪽 동 이름 ('신부동 방면')
+  const regionOf = useGuideRegions([rawGuide, rawAfter], guideDist, route?.path, geo?.cum)
+  const guide = withDirection(rawGuide, regionOf(rawGuide))
+  const afterGuide = withDirection(rawAfter, regionOf(rawAfter))
 
   /* ---------- 지도 화면: 경로 전체 → 주행 화면(따라가기) ---------- */
   const [camera, setCamera] = useState<'overview' | 'follow' | 'free'>('overview')
@@ -323,7 +329,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         follow={camera === 'follow' && live.pos ? { center: live.pos, level: FOLLOW_LEVEL } : null}
         vehicle={live.pos ? { pos: live.pos, heading: live.heading } : null}
         onUserDrag={() => setCamera('free')}
-        driveView={camera === 'overview' ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (mapBearing ?? 0) : null }}
+        driveView={camera === 'overview' ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (northUp ? 0 : (mapBearing ?? 0)) : null, fixedCar: camera === 'follow' && !northUp }}
       >
         {/* 그림 지도(카카오 키 없을 때)용 내 차 화살표 */}
         <span className="map-arrow" style={{ left: '50%', bottom: 132 }}>

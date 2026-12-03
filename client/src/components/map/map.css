@@ -300,7 +300,11 @@
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 40'%3E%3Cpath d='M17 0 34 40 17 31 0 40Z' fill='%23000'/%3E%3C/svg%3E");
 }
 
-/* 주행 보기 (티맵처럼): 큰 지도 판을 돌려서 진행 방향을 위로 */
+/* 주행 보기 (티맵처럼): 큰 지도 판을 돌려서 진행 방향을 위로
+   손 조작은 MapView 가 직접 받아요 (브라우저 기본 스크롤·확대 끄기) */
+.map--drive {
+  touch-action: none;
+}
 .map--drive .map__kakao {
   transition: transform 0.6s linear;
   will-change: transform;
