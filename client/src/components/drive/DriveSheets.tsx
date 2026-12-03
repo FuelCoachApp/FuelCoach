@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BottomSheet, Button, Icon, Slider, Toggle } from '../ui'
 import { updateVoice, voiceSettings } from '../../lib/voice'
+import { appSettings, updateAppSettings } from '../../lib/appSettings'
 import { fetchRoute, type RouteQuery, type RouteResult } from '../../hooks/useRoute'
 import { formatArrival, formatDistance, type LngLat } from '../../lib/geo'
 import type { RouteOptions } from '../../lib/driveSession'
@@ -19,6 +20,7 @@ type MenuProps = {
 
 export function DriveMenuSheet({ onClose, onChangeRoute, onEnd }: MenuProps) {
   const v = voiceSettings.useValue()
+  const northUp = appSettings.useValue().driveNorthUp
   const [confirmEnd, setConfirmEnd] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => {
@@ -59,6 +61,16 @@ export function DriveMenuSheet({ onClose, onChangeRoute, onEnd }: MenuProps) {
         </div>
         <div className={v.guideOn ? '' : 'dm-dim'}>
           <Slider label="길안내 볼륨" value={v.guideVol} onChange={(n) => updateVoice({ guideVol: n })} />
+        </div>
+      </section>
+
+      <section className="dm-group" aria-label="지도 방향">
+        <div className="setting-row dm-row">
+          <div>
+            <div className="setting-row__title">진행 방향으로 지도 돌리기</div>
+            <div className="setting-row__sub">끄면 북쪽이 위 · 지도 글자가 똑바로 보여요</div>
+          </div>
+          <Toggle checked={!northUp} onChange={(on) => updateAppSettings({ driveNorthUp: !on })} label="진행 방향으로 지도 돌리기" />
         </div>
       </section>
 

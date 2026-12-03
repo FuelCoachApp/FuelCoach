@@ -290,6 +290,22 @@ export function LocateButton({
   )
 }
 
+/* ---------------- 지도 방향 바꾸기 (북쪽 위 ↔ 진행 방향 위) ---------------- */
+export function MapDirectionButton({ northUp, onToggle, style }: { northUp: boolean; onToggle: () => void; style?: CSSProperties }) {
+  return (
+    <button
+      type="button"
+      className={`locate-btn map-dir-btn ${northUp ? '' : 'map-dir-btn--heading'}`}
+      onClick={onToggle}
+      aria-label={northUp ? '지도 방향: 북쪽이 위 (누르면 진행 방향이 위로)' : '지도 방향: 진행 방향이 위 (누르면 북쪽이 위로)'}
+      style={style}
+    >
+      {northUp ? <b>N</b> : <Icon name="navigate" size={20} />}
+      <small>{northUp ? '북쪽' : '진행'}</small>
+    </button>
+  )
+}
+
 /* ---------------- 주행 방향 화살표 ---------------- */
 export function NavArrow({ tone = 'lavender' }: { tone?: 'lavender' | 'mint' }) {
   return tone === 'mint' ? (
