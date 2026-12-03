@@ -13,6 +13,8 @@ export type LivePosition = {
   heading: number | null
   speedKmh: number
   accuracyM: number | null
+  /** 기기가 직접 잰 속도와 그 시각(ms). 위치 차이로 어림한 속도는 흔들려서 넣지 않아요 (급가속 판단용) */
+  measured: { kmh: number; t: number } | null
   status: LiveStatus
   /** 위치를 새로 받아요 (GPS 새로고침). 모의 주행이면 지금 위치를 그대로 돌려줘요 */
   refresh: () => Promise<LngLat | null>
@@ -34,6 +36,7 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
   const [heading, setHeading] = useState<number | null>(null)
   const [speedKmh, setSpeedKmh] = useState(0)
   const [accuracyM, setAccuracyM] = useState<number | null>(null)
+  const [measured, setMeasured] = useState<{ kmh: number; t: number } | null>(null)
   const [status, setStatus] = useState<LiveStatus>(mode === 'sim' ? 'waiting-path' : 'locating')
 
   const last = useRef<{ pos: LngLat; t: number } | null>(null)
@@ -56,6 +59,7 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
     }
     if (!prev || distanceM(prev.pos, here) > 5) last.current = { pos: here, t: now }
     setPos(here)
+    setMeasured(p.coords.speed != null && p.coords.speed >= 0 ? { kmh: p.coords.speed * 3.6, t: now } : null)
     setAccuracyM(p.coords.accuracy ?? null)
     setSpeedKmh(Number.isNaN(kmh) ? 0 : Math.round(kmh))
     if (!Number.isNaN(dir)) setHeading(dir)
@@ -139,7 +143,7 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
     })
   }, [mode, apply, onError])
 
-  return { pos, heading, speedKmh, accuracyM, status, refresh }
+  return { pos, heading, speedKmh, accuracyM, measured, status, refresh }
 }
 
 /** 위치 상태를 사람이 읽는 문장으로 */

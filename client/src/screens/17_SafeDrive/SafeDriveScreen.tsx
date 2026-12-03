@@ -46,7 +46,7 @@ export function SafeDriveScreen() {
 
   /* ---------- 주행 기록 (끝낼 때 서버에 저장) ---------- */
   const startedAt = useRef(Date.now())
-  const { traveled, maxKmh } = useTripMeter(live)
+  const { traveled, maxKmh, hardAccel } = useTripMeter(live)
   useEffect(() => {
     refreshVehicles()
   }, [])
@@ -141,6 +141,7 @@ export function SafeDriveScreen() {
         distanceM: Math.round(traveled.current),
         durationS: Math.round((endedAt - startedAt.current) / 1000),
         maxKmh: maxKmh.current,
+        hardAccel: hardAccel.current,
         coachingEvents: coachingLog.current,
       })
     }

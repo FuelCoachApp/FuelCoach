@@ -187,7 +187,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   /* ---------- 주행 기록 · 도착 ---------- */
   const startedAt = useRef(Date.now())
-  const { traveled, maxKmh } = useTripMeter(live)
+  const { traveled, maxKmh, hardAccel } = useTripMeter(live)
 
   const finished = useRef(false)
   const finish = (arrived: boolean) => {
@@ -215,6 +215,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       distanceM: summary.distanceM,
       durationS: summary.durationS,
       maxKmh: maxKmh.current,
+      hardAccel: hardAccel.current,
       coachingEvents: coachingLog.current,
     }).then((trip) => {
       if (trip) updateDriveSession({ summary: { ...summary, savedWon: trip.savedWon, savedL: trip.savedL } })
