@@ -128,7 +128,10 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const afterGuide = withDirection(rawAfter, regionOf(rawAfter))
 
   /* ---------- 지도 화면: 경로 전체 → 주행 화면(따라가기) ---------- */
-  const [camera, setCamera] = useState<'overview' | 'follow' | 'free'>('overview')
+  const [camera, setCamera] = useState<'overview' | 'follow' | 'free' | 'free-overview'>('overview')
+  // 손으로 지도를 움직이면 자동 이동을 멈춰요. 경로 전체 보기였으면 그 화면 그대로 둘러봐요
+  const lookAround = () => setCamera((c) => (c === 'overview' || c === 'free-overview' ? 'free-overview' : 'free'))
+  const overview = camera === 'overview' || camera === 'free-overview'
   const hasRoute = !!route
   useEffect(() => {
     if (camera !== 'overview' || !hasRoute) return
@@ -328,8 +331,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         fitRoute={camera === 'overview'}
         follow={camera === 'follow' && live.pos ? { center: live.pos, level: FOLLOW_LEVEL } : null}
         vehicle={live.pos ? { pos: live.pos, heading: live.heading } : null}
-        onUserDrag={() => setCamera('free')}
-        driveView={camera === 'overview' ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (northUp ? 0 : (mapBearing ?? 0)) : null, fixedCar: camera === 'follow' && !northUp }}
+        onUserDrag={lookAround}
+        onUserMove={overview ? lookAround : undefined}
+        driveView={overview ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (northUp ? 0 : (mapBearing ?? 0)) : null, fixedCar: camera === 'follow' && !northUp }}
       >
         {/* 그림 지도(카카오 키 없을 때)용 내 차 화살표 */}
         <span className="map-arrow" style={{ left: '50%', bottom: 132 }}>

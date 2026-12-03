@@ -576,18 +576,10 @@ export function MapView({
     const here = new kakao.maps.LatLng(fy, fx)
     const lv = followLevel()
     if (lv && map.getLevel() !== lv) {
-      // 확대 수준이 바뀌면(경로 전체 → 주행 화면) 내 차를 기준으로 부드럽게 확대해요
-      map.setLevel(lv, { animate: { duration: 700 }, anchor: here })
-      // 확대가 끝나면 내 차를 정확히 기준점에 (애니메이션 없이)
-      const t = setTimeout(() => {
-        const m = mapRef.current
-        const f = followRef.current
-        if (!m || !f) return
-        const l2 = followLevel()
-        if (l2 && m.getLevel() !== l2) m.setLevel(l2)
-        m.setCenter(new window.kakao.maps.LatLng(f.center[1], f.center[0]))
-      }, 760)
-      return () => clearTimeout(t)
+      // 확대 애니메이션은 쓰지 않아요. 주행 보기로 바뀔 때는 지도 판 크기도 같이 바뀌는데,
+      // 애니메이션 도중에 크기가 바뀌면 카카오 지도가 멈추고 그림이 깨져요
+      map.setLevel(lv)
+      map.setCenter(here)
     } else {
       map.panTo(here)
     }
@@ -752,7 +744,9 @@ export function MapView({
     map.setZoomable?.(false)
     const pts = new Map<number, { x: number; y: number }>()
     let dragging = false
+    // 조금씩 더하면 반올림 오차가 쌓여서, 항상 끌기 시작점을 기준으로 계산해요
     let start: { x: number; y: number } | null = null
+    let startCenter: any = null
     let pinch: { d: number; level: number } | null = null
     const dist = () => {
       const [a, b] = [...pts.values()]
@@ -765,7 +759,7 @@ export function MapView({
       const ux = dx * Math.cos(rad) - dy * Math.sin(rad)
       const uy = dx * Math.sin(rad) + dy * Math.cos(rad)
       const proj = map.getProjection()
-      const c = proj.containerPointFromCoords(map.getCenter())
+      const c = proj.containerPointFromCoords(startCenter)
       map.setCenter(proj.coordsFromContainerPoint(new kakao.maps.Point(c.x - ux, c.y - uy)))
     }
     const onDown = (e: PointerEvent) => {
@@ -775,8 +769,7 @@ export function MapView({
       if (pts.size === 2) pinch = { d: dist(), level: map.getLevel() }
     }
     const onMove = (e: PointerEvent) => {
-      const prev = pts.get(e.pointerId)
-      if (!prev) return
+      if (!pts.has(e.pointerId)) return
       const cur = { x: e.clientX, y: e.clientY }
       pts.set(e.pointerId, cur)
       if (pts.size >= 2 && pinch) {
@@ -787,21 +780,22 @@ export function MapView({
       }
       if (!dragging && start && Math.hypot(cur.x - start.x, cur.y - start.y) > 6) {
         dragging = true
+        map.setCenter(map.getCenter()) // 따라가던 움직임을 멈추고 여기서부터
+        startCenter = map.getCenter()
         followingRef.current = false
         onUserDragRef.current?.()
       }
-      if (dragging) {
-        panBy(cur.x - prev.x, cur.y - prev.y)
+      if (dragging && start) {
+        panBy(cur.x - start.x, cur.y - start.y)
         onUserMoveRef.current?.()
       }
     }
     const onUp = (e: PointerEvent) => {
       pts.delete(e.pointerId)
       if (pts.size < 2) pinch = null
-      if (pts.size === 0) {
-        dragging = false
-        start = null
-      }
+      // 두 손가락 중 하나만 떼면 남은 손가락 자리에서 새로 끌기 시작
+      dragging = false
+      start = pts.size === 1 ? { ...[...pts.values()][0] } : null
     }
     let wheelAt = 0
     const onWheel = (e: WheelEvent) => {
