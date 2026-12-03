@@ -13,8 +13,8 @@ import { fetchCarFamilies, fetchCarVariants, searchCarModels, type CarFamily, ty
 type Props = {
   maker: string
   selectedId: string | null
-  /** null = 목록에 내 차가 없어요 (평균 연비로 계산) */
-  onPick: (m: CarModel | null) => void
+  /** null = 목록에 내 차가 없어요 → 보고 있던 차 이름·연식을 같이 넘겨서 직접 입력 칸에 미리 채워요 */
+  onPick: (m: CarModel | null, ctx?: { family?: string; year?: number | null }) => void
   onClose: () => void
 }
 
@@ -261,8 +261,14 @@ export function CarModelSheet({ maker, selectedId, onPick, onClose }: Props) {
           ))}
       </div>
 
-      <button type="button" className="carpick-none" onClick={() => onPick(null)}>
-        목록에 내 차가 없어요 <small>평균 연비로 계산해요</small>
+      <button
+        type="button"
+        className="carpick-none"
+        onClick={() =>
+          onPick(null, step.kind === 'family' ? {} : { family: step.family.family, year: step.kind === 'variant' ? step.carYear : null })
+        }
+      >
+        목록에 내 차가 없어요 <small>연비를 직접 적을 수 있어요</small>
       </button>
     </BottomSheet>
   )

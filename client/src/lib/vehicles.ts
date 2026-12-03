@@ -3,7 +3,7 @@ import { apiFetch, ApiError, getUser } from './auth'
 import { createStore } from './store'
 import { FUELS, HYBRID_FUELS, MANUFACTURERS, MODELS, VEHICLE_TYPES, type Fuel, type HybridFuel, type VehicleType } from '../mocks/data'
 import type { CarFormValue } from '../components/car/CarForm'
-import { tollClassFor, type ServerFuel } from './carModels'
+import { parseManualKmL, tollClassFor, type ServerFuel } from './carModels'
 
 export type { ServerFuel }
 
@@ -85,7 +85,21 @@ export function formToVehicle(v: CarFormValue) {
       tollClass: tollClassFor(v.vehicleType),
     }
   }
-  // 예시 목록에서 골랐거나(예전 방식) '목록에 내 차가 없어요' → 공인연비 없이 (서버가 연료별 평균으로 계산)
+  // '목록에 내 차가 없어요' → 사람이 적은 이름·연식·공인연비 (연비를 비우면 서버가 연료별 평균으로 계산)
+  if (v.notListed) {
+    const kml = parseManualKmL(v.manualKmL)
+    return {
+      ...base,
+      carModelId: null,
+      modelYear: v.manualYear ?? null,
+      maker: v.maker,
+      model: '',
+      modelLabel: (v.manualName ?? '').trim().slice(0, 30),
+      officialKmL: typeof kml === 'number' ? kml : null,
+      tollClass: tollClassFor(v.vehicleType),
+    }
+  }
+  // 예시 목록에서 골랐을 때(예전 방식)
   const legacy = (MODELS[v.maker] ?? []).find((m) => m.value === v.model)
   return {
     ...base,
@@ -108,6 +122,10 @@ export function vehicleToForm(v: Vehicle): CarFormValue {
       ? { id: v.carModelId, maker: v.maker, model: v.model, label: v.modelLabel || v.model, year: v.modelYear, combinedKmL: v.officialKmL ?? 0 }
       : null,
     notListed: !v.carModelId && !v.model,
+    // 목록에 없는 차로 저장했으면 적어 둔 값을 다시 채워요
+    manualName: !v.carModelId && !v.model ? v.modelLabel : '',
+    manualKmL: !v.carModelId && !v.model && v.officialKmL ? String(v.officialKmL) : '',
+    manualYear: !v.carModelId && !v.model ? v.modelYear : null,
     fuel: v.fuel.toLowerCase() as Fuel,
     hybridFuel: v.hybridFuel,
   }

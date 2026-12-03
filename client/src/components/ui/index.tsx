@@ -96,6 +96,9 @@ type TextFieldProps = {
   value?: string
   onChange?: (v: string) => void
   type?: 'text' | 'password' | 'email'
+  /** 폰 키보드 종류 (예: 'decimal' = 숫자·점) */
+  inputMode?: 'text' | 'decimal' | 'numeric'
+  maxLength?: number
   /** 입력창 아래 안내 문구 */
   help?: string
   /** 'success'면 초록 ✓, 'error'면 빨간 글씨로 표시 */
@@ -107,7 +110,7 @@ type TextFieldProps = {
   autoComplete?: string
 }
 export function TextField({
-  label, placeholder, value, onChange, type = 'text', help, status = 'default', trailing, addon, autoComplete,
+  label, placeholder, value, onChange, type = 'text', help, status = 'default', trailing, addon, autoComplete, inputMode, maxLength,
 }: TextFieldProps) {
   const id = useId()
   // 비밀번호 칸은 눈 버튼으로 글자를 보였다 가렸다 할 수 있어요.
@@ -126,6 +129,8 @@ export function TextField({
             value={value}
             onChange={(e) => onChange?.(e.target.value)}
             autoComplete={autoComplete}
+            inputMode={inputMode}
+            maxLength={maxLength}
           />
           {trailing && <span className="field__trailing">{trailing}</span>}
           {isPassword && (

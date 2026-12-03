@@ -83,21 +83,22 @@ function pick(b = {}, partial = false) {
  *  current: 고치는 중인 차 — 같은 모델 그대로면 다시 찾지 않아요 (데이터를 새로 넣어 옛 모델이 지워졌어도 저장돼요) */
 async function applyCarModel(data, b = {}, partial = false, current = null) {
   const keepName = ['maker', 'model', 'modelLabel', 'officialKmL'];
-  if (!Object.prototype.hasOwnProperty.call(b, 'carModelId')) {
-    if (!partial) {
-      data.carModelId = null;
-      data.modelYear = null;
-    }
-    return data;
-  }
-  if (!b.carModelId) {
-    data.carModelId = null;
-    data.modelYear = null;
-    return data;
-  }
   // 내 차 연식: 화면에서 고른 해 (신고 연도와 다를 수 있어요 — 2019년 신고 엔진을 2020년식 차가 그대로 써요)
   const year = Number(b.modelYear);
   const pickedYear = Number.isInteger(year) && year >= 1990 && year <= 2100 ? year : null;
+  if (!Object.prototype.hasOwnProperty.call(b, 'carModelId')) {
+    if (!partial) {
+      data.carModelId = null;
+      data.modelYear = pickedYear;
+    }
+    return data;
+  }
+  // 목록에 없는 차: 이름·공인연비는 사람이 적은 값(pick 에서 걸러요), 연식도 적었으면 저장
+  if (!b.carModelId) {
+    data.carModelId = null;
+    data.modelYear = pickedYear;
+    return data;
+  }
   if (current?.carModelId && String(current.carModelId) === String(b.carModelId)) {
     for (const k of keepName) delete data[k];
     if (pickedYear) data.modelYear = pickedYear;

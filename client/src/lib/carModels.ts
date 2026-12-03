@@ -118,5 +118,16 @@ export function carModelMeta(m: CarModelPick) {
 /** 고른 모델을 한 줄로 (예: '카니발 2.2 디젤 · 2020년식') */
 export const carModelTitle = (m: CarModelPick) => [m.label || m.model, m.year ? `${m.year}년식` : null].filter(Boolean).join(' · ')
 
+/** 목록에 없는 차를 연비 없이 저장하면 서버가 쓰는 연료별 평균 (server/src/services/fuelSaving.js DEFAULT_KML 과 같게) */
+export const AVERAGE_KML: Record<Fuel, number> = { gasoline: 12, diesel: 14, lpg: 9, hybrid: 17 }
+
+/** 직접 적은 공인연비: 비었으면 null, 3~40 숫자면 그 값, 아니면 'bad' */
+export function parseManualKmL(text?: string): number | null | 'bad' {
+  const t = (text ?? '').trim().replace(',', '.')
+  if (!t) return null
+  const n = Number(t)
+  return Number.isFinite(n) && n >= 3 && n <= 40 ? Math.round(n * 10) / 10 : 'bad'
+}
+
 /** 고속도로 통행료 차종: 승용·SUV·16인승 이하 승합은 1종, 경차는 1종에서 50% 할인 */
 export const tollClassFor = (vehicleType: VehicleType) => (vehicleType === 'compact' ? '1종(경차 50% 할인)' : '1종(소형차)')
