@@ -16,7 +16,7 @@
   height: 64px;
   padding: 0 14px;
   border-radius: var(--r-lg);
-  background: rgba(30, 45, 58, 0.96);
+  background: var(--overlay);
   font-size: 17px;
 }
 .safe-bar {

@@ -4,6 +4,7 @@
 // 좌표는 서버와 똑같이 [경도, 위도] 순서로 받아요. (카카오 LatLng은 위도가 먼저라 안에서 바꿔 줘요)
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
+import { themeStore } from '../../lib/theme'
 import { loadKakaoMap } from '../../lib/kakaoMap'
 import { Icon } from '../ui/Icon'
 import './map.css'
@@ -168,10 +169,15 @@ const MARKER_LABEL: Record<string, string> = {
 // 화면 위·아래 카드에 경로가 가리지 않도록 여백(px): 위, 오른쪽, 아래, 왼쪽
 const ROUTE_PADDING: [number, number, number, number] = [190, 48, 230, 48]
 const MINT = '#2CC7B4'
+/** 경로 선 색: 지금 테마의 강조색(--mint)을 따라가요 */
+function routeColor() {
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--mint').trim()
+  return /^#[0-9a-f]{6}$/i.test(v) ? v : MINT
+}
 function trafficColor(state?: number) {
   if (state === 3) return '#F2C14E' // 서행
   if (state === 1 || state === 2 || state === 6) return '#F0605D' // 정체·지체·사고
-  return MINT // 원활·정보없음
+  return routeColor() // 원활·정보없음
 }
 
 type MapState = 'loading' | 'ready' | 'fallback'
@@ -184,6 +190,9 @@ export function MapView({
 }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  // 테마(바탕·강조색)가 바뀌면 경로 선을 다시 그려요
+  const theme = themeStore.useValue()
+  const themeKey = `${theme.mode}|${theme.base}|${theme.accent}`
   // 강조는 꺼질 때도 가장자리로 스르륵 빠지게, 잠깐 남겨 두고 사라지는 애니메이션을 줘요
   const [shownEmphasis, setShownEmphasis] = useState<Emphasis>(emphasis)
   const [emphasisLeaving, setEmphasisLeaving] = useState(false)
@@ -425,14 +434,16 @@ export function MapView({
 
     if (path && path.length > 1) {
       const points = path.map(([x, y]) => new kakao.maps.LatLng(y, x))
-      const casing = new kakao.maps.Polyline({ path: points, strokeWeight: 11, strokeColor: '#15212C', strokeOpacity: 0.9, zIndex: 2 })
+      // 바깥 테두리: 다크는 진한 남색, 라이트는 흰색 (지도 위에서 선이 또렷하게)
+      const light = document.documentElement.dataset.theme === 'light'
+      const casing = new kakao.maps.Polyline({ path: points, strokeWeight: 11, strokeColor: light ? '#FFFFFF' : '#15212C', strokeOpacity: 0.9, zIndex: 2 })
       casing.setMap(map)
       drawn.push(casing)
 
       const pieces =
         traffic && roads?.length
           ? roads.map((r) => ({ pts: points.slice(r.from, r.to + 1), color: trafficColor(r.trafficState) }))
-          : [{ pts: points, color: MINT }]
+          : [{ pts: points, color: routeColor() }]
       for (const piece of pieces) {
         if (piece.pts.length < 2) continue
         const line = new kakao.maps.Polyline({ path: piece.pts, strokeWeight: 7, strokeColor: piece.color, strokeOpacity: 1, zIndex: 3 })
@@ -473,7 +484,7 @@ export function MapView({
     }
 
     return () => drawn.forEach((o) => o.setMap(null))
-  }, [state, path, altPaths, routePoints, markers, roads, traffic])
+  }, [state, path, altPaths, routePoints, markers, roads, traffic, themeKey])
 
   // 3-0) 고정 핀: 그 좌표에 꽂아 둬요 (화면 가운데 핀(centerPin)과 달리 지도를 움직여도 위치가 안 바뀌어요)
   const pinKey = pin ? `${pin[0]},${pin[1]}` : ''

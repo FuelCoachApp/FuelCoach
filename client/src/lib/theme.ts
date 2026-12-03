@@ -1,5 +1,5 @@
 // 테마 — 다크 / 라이트 / 사용자 설정(바탕 밝기 + 강조색을 직접 고르기)
-// <html data-theme> 와 CSS 변수(--mint 등)를 바꿔서 앱 전체에 바로 반영해요. 주행 화면은 항상 다크예요.
+// <html data-theme> 와 CSS 변수(--mint 등)를 바꿔서 앱 전체(주행 · 안심주행 포함)에 바로 반영해요.
 import { createStore } from './store'
 
 export type ThemeMode = 'dark' | 'light' | 'custom'

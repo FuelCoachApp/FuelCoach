@@ -173,7 +173,7 @@ export function SafeDriveScreen() {
           : null
 
   return (
-    <main className="screen screen--map" data-theme="dark" /* 주행 화면은 테마와 상관없이 항상 다크 */>
+    <main className="screen screen--map">
       <MapView
         emphasis={overspeed ? 'camera' : pulse}
         emphasisKey={pulseKey}

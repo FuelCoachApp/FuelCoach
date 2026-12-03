@@ -1,6 +1,6 @@
 // [화면] 테마 · 사용자 설정 팔레트  |  주소: /settings/theme
 // 바탕(다크·라이트)과 강조색을 골라요. 고르는 동안은 앱 전체에 '미리 보기'로만 바뀌고,
-// [저장하기]를 눌러야 저장돼요. 저장하지 않고 뒤로 가면 들어오기 전 테마로 돌아가요. 주행 화면은 항상 다크예요.
+// [저장하기]를 눌러야 저장돼요. 저장하지 않고 뒤로 가면 들어오기 전 테마로 돌아가요. 주행 · 안심주행 화면에도 적용돼요.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, Header, Screen, Segmented, Toggle } from '../../components/ui'

@@ -291,7 +291,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : overspeed ? 'camera' : pulse
 
   return (
-    <main className="screen screen--map" data-theme="dark" /* 주행 화면은 테마와 상관없이 항상 다크 */>
+    <main className="screen screen--map">
       <MapView
         emphasis={emphasis}
         emphasisKey={pulseKey}

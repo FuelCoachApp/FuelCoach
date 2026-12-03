@@ -92,7 +92,7 @@ export function SettingsScreen() {
             {theme.base === 'light' ? '밝은 바탕' : '어두운 바탕'} · 강조색 바꾸기 ›
           </button>
         )}
-        <p className="hint" style={{ marginTop: 10, borderTop: 'none' }}>주행 화면은 눈부심을 줄이기 위해 항상 다크로 보여요</p>
+        <p className="hint" style={{ marginTop: 10, borderTop: 'none' }}>주행 · 안심주행 화면에도 같이 적용돼요</p>
       </Card>
 
       <p className="section-label" style={{ margin: '24px 0 8px' }}>약관 및 정책</p>

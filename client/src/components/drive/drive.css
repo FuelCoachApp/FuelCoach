@@ -7,7 +7,7 @@
   z-index: 10;
   padding: 10px 14px 10px;
   border-radius: var(--r-lg);
-  background: rgba(30, 45, 58, 0.96);
+  background: var(--overlay);
   border: 2px solid var(--lavender);
 }
 .nav-card--right,
@@ -123,7 +123,7 @@
   width: min(246px, calc(100% - 20px));
   padding: 8px 12px 10px;
   border-radius: var(--r);
-  background: rgba(30, 45, 58, 0.96);
+  background: var(--overlay);
   border: 1px solid var(--mint);
   color: var(--mint);
   touch-action: none;
@@ -272,7 +272,7 @@
   border-radius: 50%;
   background: #fff;
   border: 6px solid var(--sign-red);
-  color: var(--bg);
+  color: #15212c; /* 표지판 숫자는 테마와 상관없이 검정 */
   font-size: 24px;
   font-weight: 900;
   display: grid;
@@ -293,7 +293,7 @@
   padding: 4px 9px;
   border-radius: 8px;
   border: 1px solid var(--lavender);
-  background: rgba(21, 33, 44, 0.95);
+  background: var(--overlay-2);
   font-size: 12.5px;
   font-weight: 800;
   white-space: nowrap;
@@ -363,8 +363,8 @@
 }
 .locate-btn--tracking {
   border-color: var(--mint);
-  background: rgba(44, 199, 180, 0.16);
-  box-shadow: 0 0 0 3px rgba(44, 199, 180, 0.18), 0 4px 12px rgba(0, 0, 0, 0.28);
+  background: var(--mint-tint);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mint) 18%, transparent), 0 4px 12px rgba(0, 0, 0, 0.28);
 }
 .locate-btn--locating svg {
   animation: locate-pulse 0.9s ease-in-out infinite;
@@ -422,7 +422,7 @@
   max-width: calc(100% - 40px);
   padding: 8px 14px;
   border-radius: 18px;
-  background: rgba(21, 33, 44, 0.94);
+  background: var(--overlay-2);
   border: 1px solid var(--line);
   font-size: 12.5px;
   font-weight: 700;
@@ -471,7 +471,7 @@
   gap: 2px;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(21, 33, 44, 0.94);
+  background: var(--overlay-2);
   border: 1px dashed rgba(240, 168, 92, 0.7);
 }
 .sim-speed button {

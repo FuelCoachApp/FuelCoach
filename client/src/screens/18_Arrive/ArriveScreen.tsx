@@ -52,7 +52,7 @@ export function ArriveScreen() {
   const handleContinue = () => navigate('/drive/safe')
 
   return (
-    <main className="screen screen--map" data-theme="dark" /* 주행 화면은 테마와 상관없이 항상 다크 */>
+    <main className="screen screen--map">
       <MapView plain>
         <span className="map-pin" style={{ left: '84%', top: '30%', color: 'var(--blue)' }}>
           <Icon name="pin" size={36} strokeWidth={2.2} />
