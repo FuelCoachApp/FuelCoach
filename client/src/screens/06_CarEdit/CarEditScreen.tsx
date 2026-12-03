@@ -3,14 +3,14 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button, Header, Screen } from '../../components/ui'
-import { CarForm, type CarFormValue } from '../../components/car/CarForm'
+import { CarForm, carFormProblem, type CarFormValue } from '../../components/car/CarForm'
 import type { HybridFuel } from '../../mocks/data'
 import { HybridSheet } from '../05_CarPresetHybrid/CarPresetHybridScreen'
 import {
   addVehicle, getDefaultVehicle, getVehicles, refreshVehicles, removeVehicle, updateVehicle, useVehicles, vehicleToForm,
 } from '../../lib/vehicles'
 
-const EMPTY: CarFormValue = { vehicleType: 'sedan', maker: 'hyundai', model: 'avante-cn7-26', fuel: null, hybridFuel: null }
+const EMPTY: CarFormValue = { vehicleType: 'sedan', maker: '', model: '', carModel: null, notListed: false, fuel: null, hybridFuel: null }
 
 export function CarEditScreen({ mode = 'edit' }: { mode?: 'edit' | 'add' }) {
   const navigate = useNavigate()
@@ -46,8 +46,8 @@ export function CarEditScreen({ mode = 'edit' }: { mode?: 'edit' | 'add' }) {
   }
 
   const handleSave = async () => {
-    if (!value.fuel) return setError('연료를 골라 주세요.')
-    if (value.fuel === 'hybrid' && !value.hybridFuel) return setError('하이브리드 유종을 골라 주세요.')
+    const problem = carFormProblem(value)
+    if (problem) return setError(problem)
     setSaving(true)
     setError(null)
     try {

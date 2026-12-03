@@ -6,11 +6,11 @@ const vehicleSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     nickname: { type: String, trim: true, maxlength: 20 },
-    // 화면에서 고른 값 (공공데이터 car_models 연결 전까지 이 값으로 보여줘요)
+    // 화면에서 고른 값. car_models(공공데이터)에서 골랐으면 carModelId가 있고, maker·model은 그 이름을 복사해 둬요
     vehicleType: { type: String, enum: ['sedan', 'suv', 'compact', 'van'], default: 'sedan' },
     maker: { type: String, trim: true, maxlength: 40 },
-    model: { type: String, trim: true, maxlength: 60 },
-    modelLabel: { type: String, trim: true, maxlength: 60 },
+    model: { type: String, trim: true, maxlength: 100 },
+    modelLabel: { type: String, trim: true, maxlength: 100 },
     hybridFuel: { type: String, enum: ['gasoline', 'diesel', 'lpg', null], default: null },
     tollClass: { type: String, trim: true, maxlength: 30 },
     carModelId: { type: Schema.Types.ObjectId, ref: 'CarModel' },

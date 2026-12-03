@@ -4,9 +4,11 @@
 //   PATCH  /api/vehicles/:id          차 정보 수정
 //   POST   /api/vehicles/:id/default  본인 차량으로 바꾸기
 //   DELETE /api/vehicles/:id          차 삭제 (본인 차량을 지우면 남은 차 중 하나가 본인 차량)
+// carModelId(차종·공인연비 목록에서 고른 모델)를 보내면 제조사·모델 이름·공인연비는 서버가 그 데이터로 채워요.
 const router = require('express').Router();
 const mongoose = require('mongoose');
 const Vehicle = require('../models/Vehicle');
+const CarModel = require('../models/CarModel');
 const { FUELS } = require('../models/common');
 const { httpError } = require('../utils/httpError');
 
@@ -30,6 +32,7 @@ function toClient(v) {
     maker: v.maker || '',
     model: v.model || '',
     modelLabel: v.modelLabel || '',
+    carModelId: v.carModelId ? String(v.carModelId) : null,
     fuel: v.fuel,
     hybridFuel: v.hybridFuel || null,
     officialKmL: v.officialKmL ?? null,
@@ -65,7 +68,7 @@ function pick(b = {}, partial = false) {
     out.kakaoCarType = CAR_TYPE[t];
   }
   for (const k of ['nickname', 'maker', 'model', 'modelLabel', 'tollClass']) {
-    if (!partial || has(k)) out[k] = String(b[k] ?? '').trim().slice(0, 60);
+    if (!partial || has(k)) out[k] = String(b[k] ?? '').trim().slice(0, k === 'model' || k === 'modelLabel' ? 100 : 60);
   }
   if (!partial || has('officialKmL')) {
     const n = Number(b.officialKmL);
@@ -73,6 +76,26 @@ function pick(b = {}, partial = false) {
   }
   if (!partial || has('hipass')) out.hipass = Boolean(b.hipass);
   return out;
+}
+
+/** carModelId를 보냈으면 car_models에서 찾아 이름·공인연비를 덮어써요 (화면이 보낸 값보다 이 데이터가 우선) */
+async function applyCarModel(data, b = {}, partial = false) {
+  if (!Object.prototype.hasOwnProperty.call(b, 'carModelId')) {
+    if (!partial) data.carModelId = null;
+    return data;
+  }
+  if (!b.carModelId) {
+    data.carModelId = null;
+    return data;
+  }
+  const cm = mongoose.isValidObjectId(b.carModelId) ? await CarModel.findById(b.carModelId).lean() : null;
+  if (!cm) throw httpError(400, 'BAD_REQUEST', '고른 차종을 찾을 수 없어요. 모델을 다시 골라 주세요.', 'carModelId');
+  data.carModelId = cm._id;
+  data.maker = cm.maker;
+  data.model = cm.model.slice(0, 100);
+  data.modelLabel = cm.model.slice(0, 100);
+  data.officialKmL = cm.combinedKmL;
+  return data;
 }
 
 async function list(userId) {
@@ -94,7 +117,7 @@ router.get('/', async (req, res) => {
 
 router.post('/', async (req, res) => {
   ensureDb();
-  const data = pick(req.body);
+  const data = await applyCarModel(pick(req.body), req.body);
   const count = await Vehicle.countDocuments({ userId: req.user.id });
   if (count >= MAX_VEHICLES) throw httpError(400, 'TOO_MANY', `차량은 ${MAX_VEHICLES}대까지 등록할 수 있어요.`);
   const makeDefault = count === 0 || Boolean(req.body?.isDefault);
@@ -106,7 +129,7 @@ router.post('/', async (req, res) => {
 router.patch('/:id', async (req, res) => {
   ensureDb();
   const v = await findMine(req);
-  const data = pick(req.body, true);
+  const data = await applyCarModel(pick(req.body, true), req.body, true);
   if (data.fuel && data.fuel !== 'HYBRID') data.hybridFuel = null;
   v.set(data);
   await v.save();

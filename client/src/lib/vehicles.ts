@@ -3,8 +3,9 @@ import { apiFetch, ApiError, getUser } from './auth'
 import { createStore } from './store'
 import { FUELS, HYBRID_FUELS, MANUFACTURERS, MODELS, VEHICLE_TYPES, type Fuel, type HybridFuel, type VehicleType } from '../mocks/data'
 import type { CarFormValue } from '../components/car/CarForm'
+import { tollClassFor, type ServerFuel } from './carModels'
 
-export type ServerFuel = 'GASOLINE' | 'DIESEL' | 'LPG' | 'HYBRID'
+export type { ServerFuel }
 
 export type Vehicle = {
   id: string
@@ -13,6 +14,8 @@ export type Vehicle = {
   maker: string
   model: string
   modelLabel: string
+  /** 공공데이터(차종·공인연비 목록)에서 고른 모델 id — 없으면 null */
+  carModelId: string | null
   fuel: ServerFuel
   hybridFuel: HybridFuel | null
   officialKmL: number | null
@@ -60,26 +63,47 @@ export async function refreshVehicles() {
   }
 }
 
-/** 화면 폼 값 → 서버에 보낼 값 */
+/** 화면 폼 값 → 서버에 보낼 값
+ *  공공데이터에서 고른 모델이면 carModelId만 믿고, 이름·공인연비는 서버가 그 데이터로 다시 채워요. */
 export function formToVehicle(v: CarFormValue) {
-  const model = (MODELS[v.maker] ?? []).find((m) => m.value === v.model)
-  return {
+  const base = {
     vehicleType: v.vehicleType,
-    maker: v.maker,
-    model: v.model,
-    modelLabel: model?.label ?? '',
-    officialKmL: model?.avgKmL ?? null,
-    tollClass: model?.tollClass ?? '',
     fuel: (v.fuel ?? 'gasoline').toUpperCase() as ServerFuel,
     hybridFuel: v.fuel === 'hybrid' ? v.hybridFuel : null,
+  }
+  if (v.carModel) {
+    return {
+      ...base,
+      carModelId: v.carModel.id,
+      maker: v.carModel.maker,
+      model: v.carModel.model,
+      modelLabel: v.carModel.model,
+      officialKmL: v.carModel.combinedKmL,
+      tollClass: tollClassFor(v.vehicleType),
+    }
+  }
+  // 예시 목록에서 골랐거나(예전 방식) '목록에 내 차가 없어요' → 공인연비 없이 (서버가 연료별 평균으로 계산)
+  const legacy = (MODELS[v.maker] ?? []).find((m) => m.value === v.model)
+  return {
+    ...base,
+    carModelId: null,
+    maker: v.maker,
+    model: legacy ? v.model : '',
+    modelLabel: legacy?.label ?? '',
+    officialKmL: legacy?.avgKmL ?? null,
+    tollClass: legacy?.tollClass ?? tollClassFor(v.vehicleType),
   }
 }
 /** 서버 값 → 화면 폼 값 */
 export function vehicleToForm(v: Vehicle): CarFormValue {
   return {
     vehicleType: v.vehicleType,
-    maker: v.maker || MANUFACTURERS[0].value,
-    model: v.model,
+    maker: v.maker,
+    model: v.carModelId ?? v.model,
+    carModel: v.carModelId
+      ? { id: v.carModelId, maker: v.maker, model: v.modelLabel || v.model, combinedKmL: v.officialKmL ?? 0 }
+      : null,
+    notListed: !v.carModelId && !v.model,
     fuel: v.fuel.toLowerCase() as Fuel,
     hybridFuel: v.hybridFuel,
   }
@@ -107,9 +131,11 @@ export async function removeVehicle(id: string) {
 
 /* ---------- 보여 주기용 글자 ---------- */
 const label = <T extends string>(list: { value: T; label: string }[], v: string) => list.find((x) => x.value === v)?.label ?? ''
-export const vehicleName = (v: Vehicle) => v.nickname || v.modelLabel || label(MANUFACTURERS, v.maker) || '내 차'
+// 공공데이터 제조사는 이름 그대로('기아'), 예시 목록은 'hyundai' → '현대'
+const makerLabel = (v: Vehicle) => label(MANUFACTURERS, v.maker) || v.maker
+export const vehicleName = (v: Vehicle) => v.nickname || v.modelLabel || makerLabel(v) || '내 차'
 export const vehicleTypeLabel = (v: Vehicle) => label(VEHICLE_TYPES, v.vehicleType)
-export const makerModelLabel = (v: Vehicle) => [label(MANUFACTURERS, v.maker), v.modelLabel].filter(Boolean).join(' ')
+export const makerModelLabel = (v: Vehicle) => [makerLabel(v), v.modelLabel].filter(Boolean).join(' ')
 export function fuelLabel(v: Pick<Vehicle, 'fuel' | 'hybridFuel'>) {
   if (v.fuel === 'HYBRID') {
     const h = HYBRID_FUELS.find((x) => x.value === v.hybridFuel)

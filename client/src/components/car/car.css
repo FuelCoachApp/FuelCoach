@@ -59,3 +59,124 @@
   color: var(--text-2);
   margin-top: 2px;
 }
+.fuel-card__sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* 모델 칸 — 누르면 '모델 고르기' 시트가 열려요 */
+.carpick-field {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border-radius: var(--r);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 15px;
+  text-align: left;
+}
+.carpick-field > span {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+.carpick-field svg {
+  flex: none;
+  color: var(--text-2);
+}
+.carpick-field--empty > span {
+  color: var(--text-3);
+}
+.carpick-field:disabled {
+  opacity: 0.6;
+}
+
+/* 모델 고르기 시트 */
+.carpick-search {
+  margin-top: 14px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 14px;
+  border-radius: var(--r);
+  background: var(--bg);
+  border: 1px solid var(--mint);
+  color: var(--text-2);
+}
+.carpick-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+.carpick-search__clear {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text-2);
+}
+.carpick-list {
+  margin-top: 10px;
+  max-height: min(46vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.carpick-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.carpick-item b {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.carpick-item span {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.carpick-item--on b {
+  color: var(--mint);
+}
+.carpick-empty,
+.carpick-more {
+  padding: 16px 4px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  text-align: center;
+  line-height: 1.5;
+}
+.carpick-none {
+  width: 100%;
+  margin-top: 10px;
+  padding: 13px;
+  border-radius: var(--r);
+  border: 1px dashed var(--line);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.carpick-none small {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}

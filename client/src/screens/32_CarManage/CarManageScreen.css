@@ -45,6 +45,20 @@
   font-size: 17px;
   font-weight: 900;
 }
+/* 공공데이터 모델명은 길어서 두 줄까지만 보여 줘요 */
+.cm-card__label {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.cm-card__name .badge {
+  flex: none;
+}
 .cm-card__body p {
   margin-top: 3px;
   font-size: 12px;
