@@ -1,29 +1,66 @@
 // [화면] 테마 · 사용자 설정 팔레트  |  주소: /settings/theme
-// 바탕(다크·라이트)과 강조색을 직접 골라요. 고르는 즉시 앱 전체에 반영돼요. 주행 화면은 항상 다크예요.
-import { useEffect } from 'react'
+// 바탕(다크·라이트)과 강조색을 골라요. 고르는 동안은 앱 전체에 '미리 보기'로만 바뀌고,
+// [저장하기]를 눌러야 저장돼요. 저장하지 않고 뒤로 가면 들어오기 전 테마로 돌아가요. 주행 화면은 항상 다크예요.
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, Header, Screen, Segmented, Toggle } from '../../components/ui'
-import { ACCENT_PRESETS, DEFAULT_ACCENT, themeStore, updateTheme } from '../../lib/theme'
+import { ACCENT_PRESETS, applyTheme, DEFAULT_ACCENT, themeStore, updateTheme, type Theme } from '../../lib/theme'
 import './ThemePaletteScreen.css'
 
 export function ThemePaletteScreen() {
-  const theme = themeStore.useValue()
-  // 이 화면에 들어오면 사용자 설정 테마로 바꿔요
+  const navigate = useNavigate()
+  // 들어올 때 저장돼 있던 테마에서 시작 (다크·라이트였으면 그 바탕으로)
+  const [draft, setDraft] = useState<Theme>(() => {
+    const saved = themeStore.get()
+    return { mode: 'custom', base: saved.mode === 'custom' ? saved.base : saved.mode, accent: saved.accent }
+  })
+  const update = (patch: Partial<Theme>) => setDraft((d) => ({ ...d, ...patch }))
+
+  // 고르는 동안 미리 보기 (저장은 안 해요)
   useEffect(() => {
-    if (themeStore.get().mode !== 'custom') updateTheme({ mode: 'custom' })
-  }, [])
+    applyTheme(draft)
+  }, [draft])
+  // 화면을 떠날 때: 저장된 테마로 다시 칠해요 → 저장 안 했으면 원래 테마로 돌아가요
+  useEffect(() => () => applyTheme(themeStore.get()), [])
+
+  const saved = themeStore.useValue()
+  const dirty = saved.mode !== 'custom' || saved.base !== draft.base || saved.accent.toLowerCase() !== draft.accent.toLowerCase()
+
+  const handleSave = () => {
+    updateTheme(draft)
+    // 설정 화면에서 들어왔으면 뒤로, 주소로 바로 열었으면 설정 화면으로
+    if ((window.history.state as { idx?: number } | null)?.idx) navigate(-1)
+    else navigate('/settings', { replace: true })
+  }
+
+  const theme = draft
   const accent = theme.accent.toLowerCase()
 
   return (
-    <Screen padded footer={<Button variant="secondary" onClick={() => updateTheme({ base: 'dark', accent: DEFAULT_ACCENT })}>기본 색으로 되돌리기</Button>}>
+    <Screen
+      padded
+      footer={
+        <div style={{ display: 'flex', gap: 10 }}>
+          <Button variant="secondary" onClick={() => update({ base: 'dark', accent: DEFAULT_ACCENT })} style={{ flex: 1 }}>
+            기본 색
+          </Button>
+          <Button onClick={handleSave} disabled={!dirty} style={{ flex: 2 }}>
+            저장하기
+          </Button>
+        </div>
+      }
+    >
       <Header title="사용자 설정 테마" />
-      <p className="page-desc" style={{ margin: '4px 0 18px' }}>바탕 밝기와 강조색을 골라 나만의 테마를 만들어요. 바로 적용돼요.</p>
+      <p className="page-desc" style={{ margin: '4px 0 18px' }}>
+        바탕 밝기와 강조색을 골라 나만의 테마를 만들어요. [저장하기]를 눌러야 적용돼요.
+      </p>
 
       <p className="section-label" style={{ marginBottom: 8 }}>바탕</p>
       <Segmented
         tone="dark"
         ariaLabel="바탕 밝기"
         value={theme.base}
-        onChange={(base) => updateTheme({ mode: 'custom', base })}
+        onChange={(base) => update({ base })}
         options={[
           { value: 'dark', label: '어둡게' },
           { value: 'light', label: '밝게' },
@@ -40,7 +77,7 @@ export function ThemePaletteScreen() {
             aria-label={c.name}
             className={`palette__swatch ${accent === c.value ? 'palette__swatch--on' : ''}`}
             style={{ background: c.value }}
-            onClick={() => updateTheme({ mode: 'custom', accent: c.value })}
+            onClick={() => update({ accent: c.value })}
           />
         ))}
         <label className={`palette__swatch palette__custom ${ACCENT_PRESETS.some((c) => c.value === accent) ? '' : 'palette__swatch--on'}`} title="직접 고르기">
@@ -48,7 +85,7 @@ export function ThemePaletteScreen() {
             type="color"
             value={accent}
             aria-label="강조색 직접 고르기"
-            onChange={(e) => updateTheme({ mode: 'custom', accent: e.target.value })}
+            onChange={(e) => update({ accent: e.target.value })}
           />
           <span aria-hidden>+</span>
         </label>
