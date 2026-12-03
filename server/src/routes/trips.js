@@ -1,5 +1,6 @@
 // 주행 기록 API (로그인 필요)
 //   POST /api/trips        주행이 끝나면 기록 저장 → 서버가 연료·절감 금액·에코 점수를 계산해요 → 201 { trip }
+//                          300m도 안 움직였으면 저장하지 않아요 → 200 { trip: null }
 //   GET  /api/trips/:id    주행 1건 자세히 → { trip }
 //
 // POST 보낼 값 (거리·시간은 카카오 예상값이 아니라 앱이 GPS로 잰 값)
@@ -20,7 +21,7 @@ const User = require('../models/User');
 const Vehicle = require('../models/Vehicle');
 const { COACH_TYPES, PRIORITIES, AVOIDS } = require('../models/common');
 const { httpError } = require('../utils/httpError');
-const { calcTrip, pickPricePerL } = require('../services/fuelSaving');
+const { MIN_TRIP_M, calcTrip, pickPricePerL } = require('../services/fuelSaving');
 
 const MAX_DISTANCE_M = 2_000_000; // 2,000km
 const MAX_DURATION_S = 2 * 24 * 60 * 60; // 이틀
@@ -110,6 +111,9 @@ router.post('/', async (req, res) => {
   if (measured.avgKmh === undefined && measured.durationS > 0) {
     measured.avgKmh = Math.round((measured.distanceM / measured.durationS) * 3.6 * 10) / 10;
   }
+
+  // 거의 안 움직였으면 저장하지 않아요 (안 그러면 감점할 것이 없어서 에코 점수가 100점이 돼요)
+  if (measured.distanceM < MIN_TRIP_M) return res.json({ trip: null });
 
   // 3) 코칭 기록 (모르는 종류는 빼요)
   const rawEvents = Array.isArray(b.coachingEvents) ? b.coachingEvents.slice(0, MAX_EVENTS) : [];

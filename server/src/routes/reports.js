@@ -9,7 +9,11 @@ const router = require('express').Router();
 const mongoose = require('mongoose');
 const Trip = require('../models/Trip');
 const { httpError } = require('../utils/httpError');
+const { MIN_TRIP_M } = require('../services/fuelSaving');
 const { tripView } = require('./trips');
+
+// 거의 안 움직인 기록(예전에 잘못 저장된 것)은 점수·합계·목록에서 빼요
+const MOVED = { 'measured.distanceM': { $gte: MIN_TRIP_M } };
 
 const KST_MS = 9 * 60 * 60 * 1000;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -49,8 +53,8 @@ router.get('/monthly', async (req, res) => {
   const userId = req.user.id;
   const prevMonth = shiftMonth(month, -1);
   const [trips, prevTrips] = await Promise.all([
-    Trip.find({ userId, month }).sort({ startedAt: -1 }).lean(),
-    Trip.find({ userId, month: prevMonth }).lean(),
+    Trip.find({ userId, month, ...MOVED }).sort({ startedAt: -1 }).lean(),
+    Trip.find({ userId, month: prevMonth, ...MOVED }).lean(),
   ]);
 
   const sum = sumTrips(trips);
@@ -79,7 +83,7 @@ router.get('/monthly', async (req, res) => {
 /* ---------- 누적 (나의 정보, 레포트 위쪽) ---------- */
 router.get('/summary', async (req, res) => {
   ensureDb();
-  const trips = await Trip.find({ userId: req.user.id }).sort({ startedAt: -1 }).lean();
+  const trips = await Trip.find({ userId: req.user.id, ...MOVED }).sort({ startedAt: -1 }).lean();
   const sum = sumTrips(trips);
   const km = sum.distanceM / 1000;
 

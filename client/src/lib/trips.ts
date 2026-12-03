@@ -2,6 +2,9 @@
 import { apiFetch, getUser } from './auth'
 import { createStore } from './store'
 
+/** 이만큼(m)은 움직여야 주행으로 기록해요. 서버(services/fuelSaving.js)에도 같은 값이 있어요 */
+export const MIN_TRIP_M = 300
+
 export type TripSummary = {
   trips: number
   distanceM: number

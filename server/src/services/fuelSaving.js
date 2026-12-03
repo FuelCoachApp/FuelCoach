@@ -10,6 +10,7 @@
 // 숫자를 바꾸고 싶으면 아래 상수만 고치면 돼요. (팀에서 정해서 바꿔도 돼요)
 const FuelPrice = require('../models/FuelPrice');
 
+const MIN_TRIP_M = 300; // 이만큼(m)은 움직여야 주행으로 쳐요 (앱: client/src/lib/trips.ts 와 같은 값)
 const REAL_WORLD_FACTOR = 0.85; // 실제 도로 연비 = 공인연비 × 0.85
 const DEFAULT_KML = { GASOLINE: 12, DIESEL: 14, LPG: 9, HYBRID: 17 }; // 차 정보가 없을 때 쓰는 연비(km/L)
 const DEFAULT_PRICE = { GASOLINE: 1700, DIESEL: 1600, LPG: 1000 }; // 유가 정보가 없을 때 쓰는 값(원/L)
@@ -91,4 +92,4 @@ function calcTrip(measured, events, vehicle, pricePerL) {
   };
 }
 
-module.exports = { calcTrip, pickPricePerL, DEFAULT_KML, DEFAULT_PRICE };
+module.exports = { MIN_TRIP_M, calcTrip, pickPricePerL, DEFAULT_KML, DEFAULT_PRICE };

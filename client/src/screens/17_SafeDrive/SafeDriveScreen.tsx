@@ -13,14 +13,15 @@ import { MapView, type Emphasis } from '../../components/map/MapView'
 import { useRoute } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { useNearbyCoaching } from '../../hooks/useNearbyCoaching'
-import { angleDiff, bearingDeg, distanceM, type LngLat } from '../../lib/geo'
+import { angleDiff, bearingDeg, distanceM } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingCamera } from '../../lib/coaching'
 import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
 import { mockTrip } from '../../mocks/data'
-import { saveTrip } from '../../lib/trips'
+import { MIN_TRIP_M, saveTrip } from '../../lib/trips'
 import { getDefaultVehicle, refreshVehicles } from '../../lib/vehicles'
 import { appSettings } from '../../lib/appSettings'
 import { useWakeLock } from '../../hooks/useWakeLock'
+import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
 import '../12_Drive/DriveScreen.css'
 import './SafeDriveScreen.css'
@@ -45,18 +46,10 @@ export function SafeDriveScreen() {
 
   /* ---------- 주행 기록 (끝낼 때 서버에 저장) ---------- */
   const startedAt = useRef(Date.now())
-  const traveled = useRef(0)
-  const maxKmh = useRef(0)
-  const lastPos = useRef<LngLat | null>(null)
+  const { traveled, maxKmh } = useTripMeter(live)
   useEffect(() => {
     refreshVehicles()
   }, [])
-  useEffect(() => {
-    if (!live.pos) return
-    if (lastPos.current) traveled.current += distanceM(lastPos.current, live.pos)
-    lastPos.current = live.pos
-    maxKmh.current = Math.max(maxKmh.current, live.speedKmh)
-  }, [live.pos, live.speedKmh])
   const nearby = useNearbyCoaching(live.pos)
 
   /* ---------- 진행 방향 앞쪽 코칭 지점 ---------- */
@@ -137,7 +130,8 @@ export function SafeDriveScreen() {
     stopSpeaking()
     const endedAt = Date.now()
     // 모의 주행(?sim=1)은 확인용이라 기록·점수에 넣지 않아요
-    if (!sim && traveled.current > 0) {
+    // 거의 안 움직였으면 기록·에코 점수를 남기지 않아요
+    if (!sim && traveled.current >= MIN_TRIP_M) {
       const car = getDefaultVehicle()
       saveTrip({
         startedAt: startedAt.current,

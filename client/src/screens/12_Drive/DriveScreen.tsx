@@ -16,14 +16,15 @@ import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSh
 import { MapView, type Emphasis } from '../../components/map/MapView'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
-import { bearingDeg, cumulative, distanceM, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
+import { bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { guideShort, guideTitle, guideVoice, guidesOnPath, nextGuides } from '../../lib/guidance'
 import { driveSession, toDriveVehicle, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
 import { useVehicles } from '../../lib/vehicles'
-import { saveTrip } from '../../lib/trips'
+import { MIN_TRIP_M, saveTrip } from '../../lib/trips'
 import { appSettings } from '../../lib/appSettings'
 import { useWakeLock } from '../../hooks/useWakeLock'
+import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
 import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
 import { mockTrip } from '../../mocks/data'
@@ -186,17 +187,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   /* ---------- 주행 기록 · 도착 ---------- */
   const startedAt = useRef(Date.now())
-  const traveled = useRef(0)
-  const lastPos = useRef<LngLat | null>(null)
-  const maxKmh = useRef(0)
-  useEffect(() => {
-    maxKmh.current = Math.max(maxKmh.current, live.speedKmh)
-  }, [live.speedKmh])
-  useEffect(() => {
-    if (!live.pos) return
-    if (lastPos.current) traveled.current += distanceM(lastPos.current, live.pos)
-    lastPos.current = live.pos
-  }, [live.pos])
+  const { traveled, maxKmh } = useTripMeter(live)
 
   const finished = useRef(false)
   const finish = (arrived: boolean) => {
@@ -211,10 +202,12 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       arrivedAt: endedAt,
       arrived,
     }
-    updateDriveSession({ summary })
+    // 거의 안 움직였으면 기록·에코 점수를 남기지 않아요 (절감 금액은 0원)
+    const tooShort = summary.distanceM < MIN_TRIP_M
+    updateDriveSession({ summary: tooShort ? { ...summary, savedWon: 0, savedL: 0 } : summary })
     // 주행 기록 저장 → 서버가 절감 연료·금액을 계산 → 도착 화면 · 나의 정보에 바로 반영
     // 모의 주행(?sim=1)은 확인용이라 기록·점수에 넣지 않아요
-    if (!sim) saveTrip({
+    if (!sim && !tooShort) saveTrip({
       startedAt: startedAt.current,
       endedAt,
       vehicleId: vehicle?.id,
