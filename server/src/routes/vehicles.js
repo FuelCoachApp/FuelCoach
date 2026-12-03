@@ -95,8 +95,12 @@ async function applyCarModel(data, b = {}, partial = false, current = null) {
     data.modelYear = null;
     return data;
   }
+  // 내 차 연식: 화면에서 고른 해 (신고 연도와 다를 수 있어요 — 2019년 신고 엔진을 2020년식 차가 그대로 써요)
+  const year = Number(b.modelYear);
+  const pickedYear = Number.isInteger(year) && year >= 1990 && year <= 2100 ? year : null;
   if (current?.carModelId && String(current.carModelId) === String(b.carModelId)) {
     for (const k of keepName) delete data[k];
+    if (pickedYear) data.modelYear = pickedYear;
     return data;
   }
   const cm = mongoose.isValidObjectId(b.carModelId) ? await CarModel.findById(b.carModelId).lean() : null;
@@ -105,7 +109,7 @@ async function applyCarModel(data, b = {}, partial = false, current = null) {
   data.maker = cm.maker;
   data.model = cm.model.slice(0, 100);
   data.modelLabel = (cm.label || cm.model).slice(0, 100);
-  data.modelYear = cm.year ?? null;
+  data.modelYear = pickedYear ?? cm.year ?? null;
   data.officialKmL = cm.combinedKmL;
   return data;
 }

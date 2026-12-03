@@ -81,6 +81,7 @@ TWO_WORD_NAMES = {
     "디스커버리": {"스포츠", "Sport"},
     "렉스턴": {"스포츠", "Sports"},
     "코란도": {"투리스모", "스포츠", "C"},
+    "티볼리": {"에어", "Air"},  # 티볼리와 티볼리 에어는 다른 차
 }
 MINI_NAMES = ("Countryman", "Clubman", "Convertible", "Paceman", "Roadster", "Coupe")
 FUEL_WORD = {"GASOLINE": "가솔린", "DIESEL": "디젤", "LPG": "LPG", "HYBRID": "하이브리드"}

@@ -77,6 +77,7 @@ export function formToVehicle(v: CarFormValue) {
     return {
       ...base,
       carModelId: v.carModel.id,
+      modelYear: v.carModel.year ?? null, // 내 차 연식 (고른 해)
       maker: v.carModel.maker,
       model: v.carModel.model,
       modelLabel: v.carModel.label || v.carModel.model,
@@ -89,6 +90,7 @@ export function formToVehicle(v: CarFormValue) {
   return {
     ...base,
     carModelId: null,
+    modelYear: null,
     maker: v.maker,
     model: legacy ? v.model : '',
     modelLabel: legacy?.label ?? '',

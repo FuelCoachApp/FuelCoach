@@ -208,6 +208,20 @@
   border-color: var(--mint);
   color: var(--mint);
 }
+.carpick-year--nodata {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1.1;
+  color: var(--text-3);
+  border-style: dashed;
+}
+.carpick-year--nodata small {
+  font-size: 10px;
+  font-weight: 600;
+}
 .carpick-year--none {
   grid-column: span 2;
   font-size: 13px;
@@ -266,6 +280,14 @@
   padding: 8px 4px 4px;
   font-size: 12.5px;
   color: var(--text-2);
+  line-height: 1.5;
+}
+.carpick-note--top {
+  margin-bottom: 4px;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--text);
 }
 .carpick-empty {
   padding: 16px 4px;

@@ -1,6 +1,9 @@
 // 모델 고르기 시트 — 차 이름 → 연식 → 엔진 순서로 좁혀요
 //   1) 차 이름: '카니발', '쏘렌토'… (위 칸에 치면 바로 걸러져요. 차 이름에 없으면 세부 모델·다른 제조사까지 찾아요)
-//   2) 연식: 2024, 2023 … (출시년도 기준. 내 차 연식이 없으면 가장 가까운 해)
+//   2) 연식: 내 차 연식(2026 … 가장 오래된 자료의 해)
+//      에너지공단 자료의 '출시연도'는 그 엔진이 처음 신고된 해라서, 같은 차라도 해마다 있지 않아요.
+//      그래서 고른 연식 '이전에 가장 최근 신고된 해'의 연비를 보여 줘요 (예: 2020년식 티볼리 → 2019년 신고)
+//      자료보다 오래된 차는 가장 오래된 자료를 보여 주면서 '목록에 내 차가 없어요'를 안내해요
 //   3) 엔진: '2.2 디젤 · 2WD · 9인승 · 18인치' + 공인 복합연비
 // 공공데이터는 같은 차도 타이어·인승·연식별로 줄이 나뉘어 있어서, 한 번에 늘어놓지 않고 단계별로 보여 줘요.
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -15,8 +18,13 @@ type Props = {
   onClose: () => void
 }
 
-type Step = { kind: 'family' } | { kind: 'year'; family: CarFamily } | { kind: 'variant'; family: CarFamily; year: number | 'none' | null }
+type Step =
+  | { kind: 'family' }
+  | { kind: 'year'; family: CarFamily }
+  /** carYear: 사람이 고른 내 차 연식, certYear: 실제로 불러올 신고 연도 */
+  | { kind: 'variant'; family: CarFamily; carYear: number | null; certYear: number | 'none' | null; note?: string }
 
+const OLDEST_YEAR = 2010 // data/load_car_models.py 의 --from-year 와 같게
 const squash = (s: string) => s.replace(/\s+/g, '').toLowerCase()
 const yearRange = (years: number[]) =>
   years.length ? (years.length === 1 ? `${years[0]}년` : `${years[years.length - 1]}~${years[0]}년`) : '연식 정보 없음'
@@ -46,7 +54,7 @@ export function CarModelSheet({ maker, selectedId, onPick, onClose }: Props) {
     if (step.kind !== 'variant') return
     const ctrl = new AbortController()
     setVariants(null)
-    fetchCarVariants(maker, step.family.family, step.year, ctrl.signal).then((b) => setVariants(b.models)).catch(fail)
+    fetchCarVariants(maker, step.family.family, step.certYear, ctrl.signal).then((b) => setVariants(b.models)).catch(fail)
     return () => ctrl.abort()
   }, [maker, step])
 
@@ -84,17 +92,36 @@ export function CarModelSheet({ maker, selectedId, onPick, onClose }: Props) {
 
   const openFamily = (f: CarFamily) => {
     setError(null)
-    // 연식 정보가 없거나 한 해뿐이면 연식 단계는 건너뛰어요
-    if (f.years.length === 0) return setStep({ kind: 'variant', family: f, year: null })
-    if (f.years.length === 1 && !f.noYear) return setStep({ kind: 'variant', family: f, year: f.years[0] })
+    // 연식 정보가 없는 데이터(CSV)면 연식 단계는 건너뛰어요
+    if (f.years.length === 0) return setStep({ kind: 'variant', family: f, carYear: null, certYear: null })
     setStep({ kind: 'year', family: f })
+  }
+  // 내 차 연식 → 그해까지 가장 최근에 신고된 연비 (years 는 최신 먼저)
+  const chooseYear = (f: CarFamily, carYear: number) => {
+    const cert = f.years.find((y) => y <= carYear)
+    if (cert === undefined) {
+      const oldest = f.years[f.years.length - 1]
+      return setStep({
+        kind: 'variant', family: f, carYear, certYear: oldest,
+        note: `${carYear}년식 자료는 없어서 가장 오래된 ${oldest}년 자료를 보여 드려요. 엔진(배기량·연료)이 다르면 아래 ‘목록에 내 차가 없어요’를 눌러 주세요.`,
+      })
+    }
+    setStep({
+      kind: 'variant', family: f, carYear, certYear: cert,
+      note: cert !== carYear ? `${carYear}년식은 ${cert}년에 신고된 연비를 그대로 써요.` : undefined,
+    })
   }
   const back = () => {
     setError(null)
-    if (step.kind === 'variant' && (step.family.years.length > 1 || (step.family.years.length && step.family.noYear))) {
-      return setStep({ kind: 'year', family: step.family })
-    }
+    if (step.kind === 'variant' && step.family.years.length) return setStep({ kind: 'year', family: step.family })
     setStep({ kind: 'family' })
+  }
+  // 연식 버튼: 올해부터 2010년식까지 (자료보다 오래된 해는 흐리게 — 눌러도 가장 가까운 자료와 '목록에 없어요'를 안내)
+  const thisYear = new Date().getFullYear()
+  const yearButtons = (f: CarFamily) => {
+    const top = Math.max(thisYear, f.years[0])
+    const bottom = Math.min(OLDEST_YEAR, f.years[f.years.length - 1])
+    return Array.from({ length: top - bottom + 1 }, (_, i) => top - i)
   }
 
   const title =
@@ -102,12 +129,12 @@ export function CarModelSheet({ maker, selectedId, onPick, onClose }: Props) {
       ? '모델 고르기'
       : step.kind === 'year'
         ? step.family.family
-        : `${step.family.family}${typeof step.year === 'number' ? ` · ${step.year}년` : ''}`
+        : `${step.family.family}${step.carYear ? ` · ${step.carYear}년식` : ''}`
   const desc =
     step.kind === 'family'
       ? `${maker} · 차 이름을 골라 주세요`
       : step.kind === 'year'
-        ? '연식(출시년도)을 골라 주세요. 내 차 연식이 없으면 가장 가까운 해를 고르면 돼요.'
+        ? '내 차 연식을 골라 주세요. 그해에 맞는 공인연비를 찾아 드려요.'
         : '엔진을 골라 주세요. 오른쪽 숫자는 에너지공단 공인 복합연비예요.'
 
   const variantRow = (m: CarModel, showWhere = false) => (
@@ -117,7 +144,8 @@ export function CarModelSheet({ maker, selectedId, onPick, onClose }: Props) {
       role="option"
       aria-selected={m.id === selectedId}
       className={`carpick-variant ${m.id === selectedId ? 'carpick-variant--on' : ''}`}
-      onClick={() => onPick(m)}
+      // 연식 단계에서 골랐으면 내 차 연식으로 저장해요 (신고 연도가 아니라)
+      onClick={() => onPick(step.kind === 'variant' && step.carYear ? { ...m, year: step.carYear } : m)}
     >
       <span className="carpick-variant__body">
         <b>{showWhere ? [m.family, m.year && `${m.year}년`, m.trim].filter(Boolean).join(' · ') : m.trim || m.model}</b>
@@ -190,20 +218,40 @@ export function CarModelSheet({ maker, selectedId, onPick, onClose }: Props) {
           ))}
 
         {!error && step.kind === 'year' && (
-          <div className="carpick-years">
-            {step.family.years.map((y) => (
-              <button key={y} type="button" className="carpick-year" onClick={() => setStep({ kind: 'variant', family: step.family, year: y })}>
-                {y}
-              </button>
-            ))}
-            {step.family.noYear > 0 && (
-              <button type="button" className="carpick-year carpick-year--none" onClick={() => setStep({ kind: 'variant', family: step.family, year: 'none' })}>
-                연식 표시 없음
-              </button>
-            )}
-          </div>
+          <>
+            <div className="carpick-years">
+              {yearButtons(step.family).map((y) => {
+                const noData = y < step.family.years[step.family.years.length - 1]
+                return (
+                  <button
+                    key={y}
+                    type="button"
+                    className={`carpick-year ${noData ? 'carpick-year--nodata' : ''}`}
+                    onClick={() => chooseYear(step.family, y)}
+                    aria-label={noData ? `${y}년식 (자료 없음)` : `${y}년식`}
+                  >
+                    {y}
+                    {noData && <small>자료 없음</small>}
+                  </button>
+                )
+              })}
+              {step.family.noYear > 0 && (
+                <button
+                  type="button"
+                  className="carpick-year carpick-year--none"
+                  onClick={() => setStep({ kind: 'variant', family: step.family, carYear: null, certYear: 'none' })}
+                >
+                  연식 표시 없음
+                </button>
+              )}
+            </div>
+            <p className="carpick-note">
+              에너지공단 자료는 지금 신고가 남아 있는 차만 있어서 {step.family.years[step.family.years.length - 1]}년 이전 자료는 없어요.
+            </p>
+          </>
         )}
 
+        {!error && step.kind === 'variant' && step.note && <p className="carpick-note carpick-note--top">{step.note}</p>}
         {!error &&
           step.kind === 'variant' &&
           (variants === null ? (
