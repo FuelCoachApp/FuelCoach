@@ -1,10 +1,13 @@
-// [프레임] 장소 등록  |  주소: /places/new — 지도에서 위치를 정하고 이름 붙여 저장
-import { useEffect, useRef, useState } from 'react'
+// [프레임] 장소 등록  |  주소: /places/new — 검색으로 위치를 정하고 이름 붙여 저장
+// 핀은 검색으로 고른 자리에 꽂혀 있어요. 지도를 움직여도 핀·주소는 그대로이고,
+// 위치를 바꾸려면 위 검색창에서 다시 검색해요. (지도를 끌어서 바꾸는 방식은 쓰지 않아요)
+//
+// ⚠ 검색 결과(카카오) 좌표를 그대로 저장해요 → coordSource: 'search' 로 표시해 둬요.
+//    정식 출시 전에는 행안부 도로명주소(juso) 검색으로 바꾸는 게 좋아요. (server/src/models/Place.js 참고)
+import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { BottomSheet, Button, ChoiceChips, Icon, IconTile, TextField } from '../../components/ui'
-import { LocateButton } from '../../components/drive/DriveParts'
-import { getLastKnownLocation, MapView, type LngLat, type LocateState } from '../../components/map/MapView'
-import { apiFetch } from '../../lib/auth'
+import { getLastKnownLocation, MapView, type LngLat } from '../../components/map/MapView'
 import { addFavoritePlace, type FavoritePlaceKind } from '../../lib/favorites'
 import type { Place } from '../../lib/recentSearch'
 import './PlaceRegisterScreen.css'
@@ -17,11 +20,14 @@ const PLACE_NAMES: { value: PlaceName; label: string }[] = [
   { value: 'custom', label: '직접 입력' },
 ]
 
-const DEFAULT_PIN: LngLat = [127.1464, 36.8101] // 천안역 근처
+const DEFAULT_CENTER: LngLat = [127.1464, 36.8101] // 천안역 근처
 
 type RegisterLocationState = {
   presetKind?: PlaceName
+  /** 검색 화면에서 고른 장소 */
   pickedPlace?: Place
+  /** 이미 등록된 장소를 고칠 때 (예: 즐겨찾기 관리 > 집 > 수정) — 지금 위치를 먼저 보여 줘요 */
+  currentPlace?: Place
 }
 
 /** '집으로', '회사로'처럼 받침에 맞춰 조사를 붙여요 */
@@ -35,77 +41,33 @@ export function PlaceRegisterScreen() {
   const navigate = useNavigate()
   const location = useLocation()
   const navState = (location.state as RegisterLocationState | null) ?? null
-  const picked = navState?.pickedPlace
+  const picked = navState?.pickedPlace ?? null
 
   const [name, setName] = useState<PlaceName>(navState?.presetKind ?? 'home')
   const [customName, setCustomName] = useState(picked?.name ?? '')
   const [nameError, setNameError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [locateTrigger, setLocateTrigger] = useState(0)
-  const [locateState, setLocateState] = useState<LocateState>('idle')
 
-  const initialCoords: LngLat = picked ? [picked.x, picked.y] : (getLastKnownLocation() ?? DEFAULT_PIN)
-  const [mapCenter, setMapCenter] = useState<LngLat>(initialCoords)
-  const [pinCenter, setPinCenter] = useState<LngLat>(initialCoords)
-  const [placeInfo, setPlaceInfo] = useState<{ name: string; address: string }>({
-    name: picked?.name || '지도를 움직여 위치를 맞춰 주세요',
-    address: picked?.address || '핀이 가리키는 위치가 저장돼요',
-  })
-
-  // 검색에서 고른 장소로 돌아왔을 때 핀·정보를 바로 반영해요
-  const skipFirstReverseRef = useRef(Boolean(picked))
+  // 핀이 꽂힐 장소: 검색에서 고른 곳 > 고치려는 원래 장소 > 없음(검색 전)
+  const [chosen, setChosen] = useState<Place | null>(picked ?? navState?.currentPlace ?? null)
   useEffect(() => {
     if (!picked) return
-    const coords: LngLat = [picked.x, picked.y]
-    skipFirstReverseRef.current = true
-    setMapCenter(coords)
-    setPinCenter(coords)
-    setPlaceInfo({ name: picked.name, address: picked.address })
+    setChosen(picked)
     if (name === 'custom') setCustomName(picked.name)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picked?.id, picked?.x, picked?.y])
 
-  // 지도 핀이 멈추면 현재 핀 위치의 주소를 미리보기로 보여 줘요
-  const pinKey = `${pinCenter[0].toFixed(5)},${pinCenter[1].toFixed(5)}`
-  useEffect(() => {
-    if (skipFirstReverseRef.current) {
-      skipFirstReverseRef.current = false
-      return
-    }
-    const ctrl = new AbortController()
-    const t = window.setTimeout(() => {
-      apiFetch(`/api/places/reverse?x=${pinCenter[0]}&y=${pinCenter[1]}`, { signal: ctrl.signal })
-        .then(async (res) => {
-          if (!res.ok) return
-          const data = (await res.json()) as { name?: string; address?: string }
-          if (data.address || data.name) {
-            setPlaceInfo({
-              name: data.name || data.address || '선택한 위치',
-              address: data.address || data.name || '',
-            })
-          }
-        })
-        .catch(() => {
-          /* 역지오코딩 실패해도 핀 좌표로 저장 가능 */
-        })
-    }, 250)
-    return () => {
-      window.clearTimeout(t)
-      ctrl.abort()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pinKey])
-
+  const pin: LngLat | null = chosen ? [chosen.x, chosen.y] : null
+  const mapCenter: LngLat = pin ?? getLastKnownLocation() ?? DEFAULT_CENTER
   const nameLabel = PLACE_NAMES.find((n) => n.value === name)!.label
 
   const handleSearch = () => {
     navigate('/search', { state: { mode: 'pick-place', presetKind: name } })
   }
 
-  const handleLocate = () => setLocateTrigger((n) => n + 1)
-
   const handleSave = async () => {
     if (saving) return
+    if (!chosen) return handleSearch()
     const finalLabel = name === 'custom' ? customName.trim() : nameLabel
     if (!finalLabel) {
       setNameError('장소 이름을 입력해 주세요.')
@@ -118,10 +80,10 @@ export function PlaceRegisterScreen() {
       await addFavoritePlace({
         kind,
         name: finalLabel,
-        address: placeInfo.address || finalLabel,
-        x: pinCenter[0],
-        y: pinCenter[1],
-        coordSource: 'pin',
+        address: chosen.address || finalLabel,
+        x: chosen.x,
+        y: chosen.y,
+        coordSource: picked ? 'search' : 'pin', // 검색으로 고른 좌표인지 표시 (원래 장소 그대로면 원래대로)
       })
       navigate('/favorites', { replace: true })
     } finally {
@@ -131,39 +93,22 @@ export function PlaceRegisterScreen() {
 
   return (
     <main className="screen screen--map">
-      <MapView
-        parks
-        centerPin
-        center={mapCenter}
-        myLocation={!picked}
-        locateTrigger={locateTrigger}
-        onLocateStateChange={setLocateState}
-        onCenterChange={setPinCenter}
-      >
-        <span className="map-pin" style={{ left: '50%', top: '40%' }}>
-          <Icon name="pin" size={40} strokeWidth={2.2} className="map-pin__icon" />
-        </span>
-      </MapView>
+      <MapView parks level={3} center={mapCenter} pin={pin} myLocation={!chosen} />
       <div className="map-top">
         <button className="square-btn" onClick={() => navigate(-1)} aria-label="뒤로 가기">
           <Icon name="back" size={22} strokeWidth={2.4} />
         </button>
         <button className="map-search map-search--active" onClick={handleSearch}>
           <Icon name="search" size={18} />
-          {picked ? picked.name : '장소 이름으로 검색'}
+          {chosen ? chosen.name : '장소 이름이나 주소로 검색'}
         </button>
       </div>
-      <LocateButton
-        onClick={handleLocate}
-        state={locateState}
-        style={{ right: 16, top: 'calc(env(safe-area-inset-top) + 74px)' }}
-      />
       <BottomSheet flat label="장소 정보">
         <div className="place-head">
           <IconTile name={name === 'home' ? 'home' : 'pin'} size={44} bg="var(--green-card)" />
           <div>
-            <b>{placeInfo.name}</b>
-            <p>{placeInfo.address}</p>
+            <b>{chosen ? chosen.name : '위치를 검색해 주세요'}</b>
+            <p>{chosen ? chosen.address : '위 검색창에서 장소 이름이나 주소를 찾아 주세요'}</p>
           </div>
         </div>
         <p className="field-label" style={{ marginTop: 18 }}>이름</p>
@@ -174,7 +119,7 @@ export function PlaceRegisterScreen() {
           onChange={(v) => {
             setName(v)
             setNameError('')
-            if (v === 'custom' && !customName && picked?.name) setCustomName(picked.name)
+            if (v === 'custom' && !customName && chosen?.name) setCustomName(chosen.name)
           }}
         />
         {name === 'custom' && (
@@ -191,9 +136,11 @@ export function PlaceRegisterScreen() {
             />
           </div>
         )}
-        <p className="hint" style={{ marginTop: 14 }}>지도를 움직여서 위치를 정확히 맞출 수 있어요.</p>
+        <p className="hint" style={{ marginTop: 14 }}>
+          {chosen ? '위치를 바꾸려면 위 검색창에서 다시 검색해 주세요. 지도를 움직여도 핀은 그 자리에 있어요.' : '검색해서 고른 곳에 핀이 꽂혀요.'}
+        </p>
         <Button style={{ marginTop: 20 }} loading={saving} onClick={() => void handleSave()}>
-          {name === 'custom' ? '저장' : `${withRo(nameLabel)} 저장`}
+          {!chosen ? '장소 검색하기' : name === 'custom' ? '저장' : `${withRo(nameLabel)} 저장`}
         </Button>
       </BottomSheet>
     </main>

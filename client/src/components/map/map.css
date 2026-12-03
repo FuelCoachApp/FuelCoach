@@ -257,6 +257,13 @@
   border: 3px solid var(--bg);
 }
 /* 가운데 핀 (장소 등록) — 핀 끝이 지도 정중앙을 가리켜요 */
+/* 고정 핀 (장소 등록) — 지도 좌표에 꽂혀 있어요 */
+.map-place-pin {
+  color: var(--mint);
+  line-height: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
+}
 .map-center-pin {
   position: absolute;
   left: 50%;

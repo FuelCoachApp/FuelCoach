@@ -129,6 +129,8 @@ type Props = {
   onLocateStateChange?: (state: LocateState, errorMessage?: string) => void
   /** 화면 가운데 핀 (장소 등록처럼 지도 중심을 고를 때) */
   centerPin?: boolean
+  /** 고정 핀 [경도, 위도] — 지도에 꽂혀 있어서 지도를 움직이면 같이 움직여요 (장소 등록: 검색으로 고른 위치) */
+  pin?: LngLat | null
   /** 지도를 움직일 때마다 가운데 좌표 [경도, 위도] 를 알려 줘요 */
   onCenterChange?: (center: LngLat) => void
   /** 경로가 바뀌면 경로 전체가 보이게 화면을 맞출지 (기본 true). 주행 중 따라가기에서는 false */
@@ -175,7 +177,7 @@ type MapState = 'loading' | 'ready' | 'fallback'
 export function MapView({
   emphasis = 'none', emphasisKey = 0, dimmed, parks, plain, center, level = 4, path, altPaths, routePoints, markers, gasStations,
   selectedGasStationId, onGasStationClick, roads, traffic, fitPadding = ROUTE_PADDING,
-  myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, onCenterChange,
+  myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, pin, onCenterChange,
   fitRoute = true, follow, vehicle, onUserDrag, driveView, children,
 }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
@@ -447,6 +449,29 @@ export function MapView({
 
     return () => drawn.forEach((o) => o.setMap(null))
   }, [state, path, altPaths, routePoints, markers, roads, traffic])
+
+  // 3-0) 고정 핀: 그 좌표에 꽂아 둬요 (화면 가운데 핀(centerPin)과 달리 지도를 움직여도 위치가 안 바뀌어요)
+  const pinKey = pin ? `${pin[0]},${pin[1]}` : ''
+  useEffect(() => {
+    const map = mapRef.current
+    const kakao = window.kakao
+    if (state !== 'ready' || !map || !kakao?.maps || !pin) return
+    const el = document.createElement('div')
+    el.className = 'map-place-pin'
+    el.innerHTML =
+      '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M12 21c-5-6-6.5-8.5-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 12.5 17 15 12 21z"/><circle cx="12" cy="9.5" r="2.2"/></svg>'
+    const overlay = new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(pin[1], pin[0]),
+      content: el,
+      xAnchor: 0.5,
+      yAnchor: 0.96, // 핀 끝이 그 좌표를 가리키게
+      zIndex: 6,
+    })
+    overlay.setMap(map)
+    return () => overlay.setMap(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, pinKey])
 
   // 3-1) 경로 전체가 보이게 화면 맞추기 (경로가 바뀌었거나, 따라가기에서 전체 보기로 돌아올 때)
   useEffect(() => {

@@ -13,7 +13,7 @@ const { searchPlaces, reverseGeocode, searchGasStations } = require('../services
 const { httpError } = require('../utils/httpError');
 
 const KINDS = ['HOME', 'WORK', 'CUSTOM'];
-const COORD_SOURCES = ['pin', 'gps', 'juso'];
+const COORD_SOURCES = ['pin', 'gps', 'juso', 'search']; // search: 카카오 검색 좌표 (임시, models/Place.js 참고)
 
 function ensureDb() {
   if (mongoose.connection.readyState !== 1) {

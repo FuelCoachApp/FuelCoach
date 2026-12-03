@@ -1,5 +1,5 @@
 // [프레임] 즐겨찾기 관리  |  주소: /favorites
-// - 탭: 장소 / 경로 (고른 묶음이 위로 와요)
+// - 탭: 장소 / 경로 — 고른 탭의 목록만 보여 줘요
 // - 편집 모드 없이, 줄마다 바로 [수정] [삭제]
 //     수정: 경로·장소 이름은 그 자리에서 바꾸기, 집은 위치를 다시 고르는 화면으로
 //     삭제: 한 번 더 눌러야 지워져요 (3초 안에 '정말 삭제'를 누르기)
@@ -121,8 +121,7 @@ export function FavoritesScreen() {
   )
 
   const routesSection = (
-    <section key="routes" aria-label="경로">
-      {tab === 'places' && <p className="section-label" style={{ margin: '24px 0 10px' }}>경로</p>}
+    <section aria-label="경로">
       <Card style={{ padding: '2px 16px' }}>
         {favoriteRoutes.length === 0 ? (
           <p className="fav-empty">저장된 경로가 아직 없어요.</p>
@@ -153,8 +152,7 @@ export function FavoritesScreen() {
   )
 
   const placesSection = (
-    <section key="places" aria-label="장소">
-      <p className="section-label" style={{ margin: tab === 'places' ? '8px 0 10px' : '24px 0 10px' }}>장소</p>
+    <section aria-label="장소">
       <Card style={{ padding: '0 16px' }}>
         {/* 집: 수정 = 위치 다시 고르기 */}
         <div className="fav-item fav-item--place">
@@ -164,7 +162,15 @@ export function FavoritesScreen() {
                 <b className="fav-place__title"><Icon name="home" size={18} /><span className="fav-place__name">집</span></b>
                 <span>{shortAddress(home.address) || '위치 등록됨'}</span>
               </button>
-              {actions('집', home.id, () => navigate('/places/new', { state: { presetKind: 'home' } }), () => removePlace(home.id))}
+              {actions(
+                '집',
+                home.id,
+                () =>
+                  navigate('/places/new', {
+                    state: { presetKind: 'home', currentPlace: { id: home.id, name: '집', address: home.address, x: home.x, y: home.y } },
+                  }),
+                () => removePlace(home.id),
+              )}
             </>
           ) : (
             <>
@@ -220,7 +226,7 @@ export function FavoritesScreen() {
           { value: 'routes', label: '경로' },
         ]}
       />
-      <div style={{ marginTop: 16, paddingBottom: 24 }}>{tab === 'routes' ? [routesSection, placesSection] : [placesSection, routesSection]}</div>
+      <div style={{ marginTop: 16, paddingBottom: 24 }}>{tab === 'routes' ? routesSection : placesSection}</div>
     </Screen>
   )
 }
