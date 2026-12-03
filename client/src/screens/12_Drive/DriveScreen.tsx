@@ -48,6 +48,7 @@ const FOLLOW_LEVEL = 2 // 주행 화면 확대 수준 (작을수록 가까이)
 const CAR_ANCHOR_Y = 0.7 // 주행 화면에서 내 차가 놓일 높이 (화면 아래쪽 70%)
 const ARRIVE_M = 30 // 이 거리 안이면 도착
 const OFF_ROUTE_M = 50 // 경로선에서 이만큼 벗어나면 재탐색 후보
+const TURN_WINDOW_M = 10 // 지도를 돌릴 방향을 내 차 앞뒤 몇 m 사이로 볼지 (작을수록 모퉁이에 딱 맞춰 돌아요)
 
 export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = null }: DriveScreenProps) {
   const navigate = useNavigate()
@@ -104,9 +105,14 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   const prog = geo && route && live.pos ? projectOnPath(route.path, geo.cum, live.pos) : null
   // 지도를 돌릴 방향: 경로 위에 있으면 경로 방향(GPS 흔들림 없이 부드럽게), 아니면 GPS 진행 방향
+  //   내 차 '앞뒤 TURN_WINDOW_M' 사이의 방향이라 모퉁이에 닿을 때 돌기 시작해서 모퉁이 한가운데서 반쯤, 지나면서 다 돌아요
+  //   (예전엔 25m 앞 지점을 봐서 모퉁이 25m 전부터 돌기 시작해 너무 일찍 꺾었어요)
   const mapBearing =
     prog && route && geo && prog.offsetM < 30 && geo.total - prog.alongM > 5
-      ? bearingDeg(prog.point, pointAlong(route.path, geo.cum, Math.min(geo.total, prog.alongM + 25)).point)
+      ? bearingDeg(
+          pointAlong(route.path, geo.cum, Math.max(0, prog.alongM - TURN_WINDOW_M)).point,
+          pointAlong(route.path, geo.cum, Math.min(geo.total, prog.alongM + TURN_WINDOW_M)).point,
+        )
       : live.heading
   const myAlong = prog?.alongM ?? 0
   const remainingM = geo ? Math.max(0, geo.total - myAlong) : 0
