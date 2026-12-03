@@ -13,7 +13,7 @@ export type FavoritePlace = {
   address: string
   x: number
   y: number
-  coordSource: 'pin' | 'gps' | 'juso'
+  coordSource: 'pin' | 'gps' | 'juso' | 'search'
   createdAt?: string
   updatedAt?: string
 }
@@ -154,7 +154,7 @@ export type NewFavoritePlaceInput = {
   address: string
   x: number
   y: number
-  coordSource?: 'pin' | 'gps' | 'juso'
+  coordSource?: 'pin' | 'gps' | 'juso' | 'search'
 }
 
 /** 즐겨찾기 장소 추가 (즉시 화면 반영 + 서버 저장) */
