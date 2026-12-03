@@ -418,24 +418,25 @@
   bottom: calc(150px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: 30;
+  width: max-content; /* 길면 잘리지 않고 다음 줄로 */
   max-width: calc(100% - 40px);
   padding: 8px 14px;
-  border-radius: 999px;
+  border-radius: 18px;
   background: rgba(21, 33, 44, 0.94);
   border: 1px solid var(--line);
   font-size: 12.5px;
   font-weight: 700;
+  line-height: 1.45;
   color: var(--text-2);
   text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  word-break: keep-all;
 }
 .drive-status--warn {
   border-color: var(--orange);
   color: var(--orange);
 }
 .drive-status a {
+  display: inline-block;
   color: var(--mint);
   margin-left: 6px;
 }
