@@ -1,5 +1,6 @@
 // 주소(경로) ↔ 화면 연결표 — 와이어프레임 1개 = 폴더 1개 = 주소 1개
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { ScrollKeeper } from './components/layout/ScrollKeeper'
 import { RequireAuth } from './components/auth/RequireAuth'
 import { WithdrawScreen } from './screens/36_Withdraw/WithdrawScreen'
 import { ScreenListScreen } from './screens/00_ScreenList/ScreenListScreen'
@@ -46,6 +47,7 @@ import { ThemePaletteScreen } from './screens/39_ThemePalette/ThemePaletteScreen
 export default function App() {
   return (
     <BrowserRouter>
+      <ScrollKeeper />
       <Routes>
         {/* 앱 시작: 로딩 화면 → 로그인 → 메인 */}
         <Route path="/" element={<Navigate to="/splash" replace />} />
