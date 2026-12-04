@@ -59,16 +59,19 @@ function formatRouteCard(id: RouteOptionId, label: string, route: RouteResult | 
         arrive: '경로 계산 중...',
         detail: '실시간 교통 정보를 불러오고 있어요',
         cost: '계산 중',
-        costSub: '기름값 + 통행료',
+        fuelLabel: '기름값 -',
+        tollLabel: '통행료 -',
       }
     }
+    const [fallbackFuel = '0', fallbackToll = '0'] = (fallback?.costSub ?? '0 + 0').split('+').map((s) => s.trim())
     return {
       id,
       label,
       arrive: fallback?.arrive ?? '도착 예정',
       detail: fallback?.detail ?? '경로 정보를 불러오지 못했어요',
       cost: fallback?.cost ?? '약 0원',
-      costSub: fallback?.costSub ?? '0 + 0',
+      fuelLabel: `기름값 ${fallbackFuel}원`,
+      tollLabel: `통행료 ${fallbackToll}원`,
     }
   }
   const minutes = Math.max(1, Math.round(route.duration / 60))
@@ -82,7 +85,8 @@ function formatRouteCard(id: RouteOptionId, label: string, route: RouteResult | 
     arrive: formatArrivalTime(route.duration),
     detail: `${minutes}분 · ${km}km · 코칭 ${route.coachingPoints.length}곳`,
     cost: `약 ${totalWon.toLocaleString()}원`,
-    costSub: `${fuelWon.toLocaleString()} + ${tollWon.toLocaleString()}`,
+    fuelLabel: `기름값 ${fuelWon.toLocaleString()}원`,
+    tollLabel: `통행료 ${tollWon.toLocaleString()}원`,
   }
 }
 
@@ -601,7 +605,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
           </button>
           <div className="route__cols">
             <span>경로 · 도착 예정</span>
-            <span>총 이동 비용 (기름값 + 통행료)</span>
+            <span>예상 비용 (기름값 · 통행료)</span>
           </div>
           <div role="radiogroup">
             {routeCards.map((o) => {
@@ -624,7 +628,8 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
                   </div>
                   <div className="route-opt__cost">
                     <b>{o.cost}</b>
-                    <span>{o.costSub}</span>
+                    <span>{o.fuelLabel}</span>
+                    <span>{o.tollLabel}</span>
                   </div>
                 </button>
               )

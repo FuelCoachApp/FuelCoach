@@ -400,11 +400,14 @@
 }
 .route-opt__cost b {
   display: block;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 900;
+  margin-bottom: 2px;
 }
 .route-opt__cost span {
+  display: block;
   font-size: 11px;
+  line-height: 1.35;
   color: var(--text-2);
 }
 .route-opt--on .route-opt__cost span {
