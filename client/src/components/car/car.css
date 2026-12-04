@@ -372,3 +372,9 @@
   color: var(--mint);
   white-space: nowrap;
 }
+
+/* 통행료 카드 덧붙임 (하이브리드 등) */
+.toll-card .toll-card__note {
+  margin-top: 4px;
+  color: var(--amber, var(--text-2));
+}

@@ -82,7 +82,7 @@ export function formToVehicle(v: CarFormValue) {
       model: v.carModel.model,
       modelLabel: v.carModel.label || v.carModel.model,
       officialKmL: v.carModel.combinedKmL,
-      tollClass: tollClassFor(v.vehicleType, v.vanSize),
+      tollClass: tollClassFor(v.vehicleType, v.vanSize, { fuel: v.fuel, cc: v.carModel.displacementCc }),
     }
   }
   // '목록에 내 차가 없어요' → 사람이 적은 이름·연식·공인연비 (연비를 비우면 서버가 연료별 평균으로 계산)
@@ -96,7 +96,7 @@ export function formToVehicle(v: CarFormValue) {
       model: '',
       modelLabel: (v.manualName ?? '').trim().slice(0, 30),
       officialKmL: typeof kml === 'number' ? kml : null,
-      tollClass: tollClassFor(v.vehicleType, v.vanSize),
+      tollClass: tollClassFor(v.vehicleType, v.vanSize, { fuel: v.fuel }),
     }
   }
   // 예시 목록에서 골랐을 때(예전 방식)
@@ -109,7 +109,7 @@ export function formToVehicle(v: CarFormValue) {
     model: legacy ? v.model : '',
     modelLabel: legacy?.label ?? '',
     officialKmL: legacy?.avgKmL ?? null,
-    tollClass: tollClassFor(v.vehicleType, v.vanSize),
+    tollClass: tollClassFor(v.vehicleType, v.vanSize, { fuel: v.fuel }),
   }
 }
 /** 서버 값 → 화면 폼 값 */
@@ -153,7 +153,8 @@ export async function removeVehicle(id: string) {
 }
 
 /** 이 차의 고속도로 통행료 차종 — 저장된 통행료 이름(승합차 인승)까지 봐요 */
-export const vehicleToll = (v: Pick<Vehicle, 'vehicleType' | 'tollClass'>) => tollInfo(v.vehicleType, vanSizeFromToll(v.tollClass))
+export const vehicleToll = (v: Pick<Vehicle, 'vehicleType' | 'tollClass'> & Partial<Pick<Vehicle, 'fuel'>>) =>
+  tollInfo(v.tollClass?.includes('경차') ? 'compact' : v.vehicleType, vanSizeFromToll(v.tollClass), { fuel: v.fuel === 'HYBRID' ? 'hybrid' : null })
 /** 길찾기에 넘길 카카오 차종 (통행료 차종) */
 export const vehicleCarType = (v: Pick<Vehicle, 'vehicleType' | 'tollClass'> | null | undefined) => (v ? vehicleToll(v).carType : 1)
 

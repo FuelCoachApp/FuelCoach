@@ -17,8 +17,10 @@ const HYBRID_FUELS = ['gasoline', 'diesel', 'lpg'];
 // 카카오 car_type (= 고속도로 통행료 차종): 1 = 1종(승용차·16인승 이하 승합·2.5톤 이하 화물), 2 = 2종(17~32인승 승합),
 //   6 = 경차(1종에서 50% 할인), 7 = 이륜차. 카니발·스타리아 같은 16인승 이하 승합차도 1종이에요.
 const CAR_TYPE = { sedan: 1, suv: 1, compact: 6, van: 1 };
-// 승합차는 인승에 따라 통행료 차종이 달라요 — 화면이 저장한 통행료 이름으로 알아내요 ('2종(17~32인승 승합)' → 2, '3종(…)' → 3)
+// 승합차 인승 · 경차(배기량)에 따라 통행료 차종이 달라요 — 화면이 저장한 통행료 이름으로 알아내요 ('2종(…)' → 2, '3종(…)' → 3, '…경차…' → 6)
 function carTypeFor(vehicleType, tollClass) {
+  // 차종 버튼이 승용이어도 배기량 1,000cc 미만이면 화면이 '1종(경차 50% 할인)'으로 저장해요
+  if (String(tollClass || '').includes('경차')) return 6;
   if (vehicleType === 'van') {
     const t = String(tollClass || '');
     if (t.startsWith('2종')) return 2;

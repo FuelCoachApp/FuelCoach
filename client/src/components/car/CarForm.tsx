@@ -95,13 +95,15 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
       })
     }
     const knownFuel = !m.fuelGuessed
+    // 배기량 1,000cc 미만이면 경차예요 (통행료 50% 할인) — 데이터에 차종이 승용으로 돼 있어도 경차로 골라 둬요
+    const isCompact = !!m.displacementCc && m.displacementCc > 0 && m.displacementCc < 1000
     onChange({
       ...value,
       maker: m.maker,
       model: m.id,
       carModel: m,
       notListed: false,
-      vehicleType: m.vehicleType ?? value.vehicleType,
+      vehicleType: isCompact ? 'compact' : (m.vehicleType ?? value.vehicleType),
       fuel: knownFuel ? toFormFuel(m.fuel) : value.fuel,
       hybridFuel: knownFuel ? (m.fuel === 'HYBRID' ? m.hybridFuel : null) : value.hybridFuel,
     })
@@ -115,7 +117,12 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
   const average = catalog && value.notListed && value.fuel ? AVERAGE_KML[value.fuel] : null
   const kmL = picked?.combinedKmL ?? legacyModel?.avgKmL ?? (typeof manual === 'number' ? manual : average)
   const kmLKind = picked ? 'official' : legacyModel ? 'example' : typeof manual === 'number' ? 'manual' : 'average'
-  const toll = picked || value.notListed || legacyModel ? tollInfo(value.vehicleType, value.vanSize) : null
+  // 통행료 차종: 차종 버튼 · 승합차 인승 · 배기량(경차) · 연료(하이브리드)를 바꾸면 바로 바뀌어요
+  //   내 차 수정에서는 늘 보이고, 처음 설정에서는 모델을 고른 뒤에 보여요 (그 전엔 차종을 몰라요)
+  const toll =
+    mode === 'edit' || picked || value.notListed || legacyModel
+      ? tollInfo(value.vehicleType, value.vanSize, { fuel: value.fuel, cc: picked?.displacementCc })
+      : null
   const thisYear = new Date().getFullYear()
   const yearOptions = [{ value: '', label: '모름' }, ...Array.from({ length: thisYear - 1999 }, (_, i) => ({ value: String(thisYear - i), label: `${thisYear - i}년식` }))]
 
@@ -276,6 +283,7 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
           <div>
             <b>고속도로 통행료 {toll.label}</b>
             <p>{toll.desc}</p>
+            {toll.note && <p className="toll-card__note">{toll.note}</p>}
           </div>
         </div>
       )}

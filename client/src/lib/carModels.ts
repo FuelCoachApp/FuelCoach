@@ -214,27 +214,48 @@ export type TollInfo = {
   label: string
   /** 카드 설명 */
   desc: string
+  /** 연료 등에 따른 덧붙임 (하이브리드는 할인이 없어요 등) */
+  note?: string
 }
+
+/** 경차 기준 배기량 (1,000cc 미만) */
+const COMPACT_MAX_CC = 1000
 
 /**
  * 고속도로 통행료 차종 (한국도로공사 기준)
- *   승용 · SUV · 16인승 이하 승합(카니발 · 스타리아) → 1종 / 경차 → 1종 요금에서 50% 할인
+ *   승용 · SUV · 16인승 이하 승합(카니발 · 스타리아) → 1종 / 경차(1,000cc 미만) → 1종 요금에서 50% 할인
  *   17~32인승 승합(쏠라티 · 카운티) → 2종 / 33인승 이상 승합(버스) → 3종
+ *   하이브리드는 통행료 할인이 없어요 (할인은 전기 · 수소차만)
+ * extra.cc: 고른 모델 배기량 — 1,000cc 미만이면 차종 버튼과 상관없이 경차로 봐요
  */
-export function tollInfo(vehicleType: VehicleType, vanSize: VanSize = 'small'): TollInfo {
-  if (vehicleType === 'compact')
-    return { carType: 6, badge: '경차', label: '1종(경차 50% 할인)', desc: '경차는 1종 요금에서 50% 할인돼요 (한국도로공사 기준). 경로 안내 때 할인된 통행료를 보여줘요.' }
-  if (vehicleType === 'van' && vanSize === 'mid')
-    return { carType: 2, badge: '2종', label: '2종(17~32인승 승합)', desc: '17~32인승 승합차는 2종이에요 (한국도로공사 기준). 경로 안내 때 2종 통행료를 보여줘요.' }
-  if (vehicleType === 'van' && vanSize === 'large')
-    return { carType: 3, badge: '3종', label: '3종(33인승 이상 승합)', desc: '33인승 이상 승합차는 3종이에요 (한국도로공사 기준). 경로 안내 때 3종 통행료를 보여줘요.' }
-  if (vehicleType === 'van')
-    return { carType: 1, badge: '1종', label: '1종(16인승 이하 승합)', desc: '16인승 이하 승합차(카니발 · 스타리아)는 1종이에요 (한국도로공사 기준). 경로 안내 때 이 기준으로 통행료를 보여줘요.' }
-  return { carType: 1, badge: '1종', label: '1종(승용차)', desc: '승용차 · SUV는 1종이에요 (한국도로공사 기준). 경로 안내 때 이 기준으로 통행료를 보여줘요.' }
+export function tollInfo(
+  vehicleType: VehicleType,
+  vanSize: VanSize = 'small',
+  extra: { fuel?: Fuel | null; cc?: number | null } = {},
+): TollInfo {
+  const compactByCc = !!extra.cc && extra.cc > 0 && extra.cc < COMPACT_MAX_CC
+  const note = extra.fuel === 'hybrid' ? '하이브리드는 통행료 할인 대상이 아니에요 (할인은 전기 · 수소차만). 일반 요금으로 계산해요.' : undefined
+  let base: Omit<TollInfo, 'note'>
+  if (vehicleType === 'compact' || compactByCc)
+    base = {
+      carType: 6, badge: '경차', label: '1종(경차 50% 할인)',
+      desc: `${compactByCc && vehicleType !== 'compact' ? '배기량 1,000cc 미만이라 경차로 봐요. ' : ''}경차는 1종 요금에서 50% 할인돼요 (한국도로공사 기준). 경로 안내 때 할인된 통행료를 보여줘요.`,
+    }
+  else if (vehicleType === 'van' && vanSize === 'mid')
+    base = { carType: 2, badge: '2종', label: '2종(17~32인승 승합)', desc: '17~32인승 승합차는 2종이에요 (한국도로공사 기준). 경로 안내 때 2종 통행료를 보여줘요.' }
+  else if (vehicleType === 'van' && vanSize === 'large')
+    base = { carType: 3, badge: '3종', label: '3종(33인승 이상 승합)', desc: '33인승 이상 승합차는 3종이에요 (한국도로공사 기준). 경로 안내 때 3종 통행료를 보여줘요.' }
+  else if (vehicleType === 'van')
+    base = { carType: 1, badge: '1종', label: '1종(16인승 이하 승합)', desc: '16인승 이하 승합차(카니발 · 스타리아)는 1종이에요 (한국도로공사 기준). 경로 안내 때 이 기준으로 통행료를 보여줘요.' }
+  else if (vehicleType === 'suv')
+    base = { carType: 1, badge: '1종', label: '1종(SUV)', desc: 'SUV는 승용차와 같은 1종이에요 (한국도로공사 기준). 경로 안내 때 이 기준으로 통행료를 보여줘요.' }
+  else base = { carType: 1, badge: '1종', label: '1종(승용차)', desc: '승용차는 1종이에요 (한국도로공사 기준). 경로 안내 때 이 기준으로 통행료를 보여줘요.' }
+  return note ? { ...base, note } : base
 }
 
 /** 저장된 통행료 이름('2종(17~32인승 승합)')에서 승합차 크기를 다시 읽어요 */
 export const vanSizeFromToll = (tollClass?: string | null): VanSize =>
   tollClass?.startsWith('2종') ? 'mid' : tollClass?.startsWith('3종') ? 'large' : 'small'
 
-export const tollClassFor = (vehicleType: VehicleType, vanSize?: VanSize) => tollInfo(vehicleType, vanSize).label
+export const tollClassFor = (vehicleType: VehicleType, vanSize?: VanSize, extra?: { fuel?: Fuel | null; cc?: number | null }) =>
+  tollInfo(vehicleType, vanSize, extra).label
