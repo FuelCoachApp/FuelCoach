@@ -1,6 +1,7 @@
 // 장소 검색 패널 (천안 지역): 검색 화면(/search)과 주행 중 목적지 바꾸기·모의 주행 출발지/목적지 고르기에 같이 써요.
 // - 입력하고 0.3초 쉬면 서버(/api/places/search)로 찾아요. 고른 곳은 '최근'에 올라가요.
 import { useEffect, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Badge, Icon } from '../ui'
 import { apiFetch } from '../../lib/auth'
 import { shortAddress, useRecentPlaces, type Place } from '../../lib/recentSearch'
@@ -32,6 +33,7 @@ type PlaceSearchProps = {
 }
 
 export function PlaceSearch({ placeholder, onPick, onBack, label = '목적지 검색', overlay = false, remember = true }: PlaceSearchProps) {
+  const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const { recent: recentAll, addRecent, removeRecent } = useRecentPlaces()
   const [places, setPlaces] = useState<Place[]>([])
@@ -95,6 +97,13 @@ export function PlaceSearch({ placeholder, onPick, onBack, label = '목적지 �
             </button>
           )}
         </label>
+      </div>
+
+      <div className="search__quick">
+        <button type="button" className="search__home-btn" onClick={() => navigate('/main')}>
+          <Icon name="home" size={16} strokeWidth={2.2} />
+          홈 화면
+        </button>
       </div>
 
       {recent.length > 0 && (
