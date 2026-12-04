@@ -108,21 +108,24 @@ export function PlaceSearch({ placeholder, onPick, onBack, label = '목적지 �
       {recent.length > 0 && (
         <section>
           <h2 className="search__section">최근</h2>
-          {recent.map((r) => (
-            <div key={r.id} className="search-row">
-              <button className="search-row__main" onClick={() => pick(r)}>
-                <Icon name="clock" size={22} />
-                <div className="search-row__body">
-                  <b>{highlight(r.name, q)}</b>
-                  <span>{shortAddress(r.address)}</span>
-                </div>
-                <Badge tone="mint-soft">{r.count > 1 ? `${r.count}회 방문` : formatRecentDate(r.at) || '최근'}</Badge>
-              </button>
-              <button className="search-row__remove" onClick={() => removeRecent(r.id)} aria-label={`${r.name} 최근 기록 지우기`}>
-                <Icon name="close" size={12} strokeWidth={2.4} />
-              </button>
-            </div>
-          ))}
+          {recent.map((r) => {
+            const recentDate = formatRecentDate(r.at)
+            return (
+              <div key={r.id} className="search-row">
+                <button className="search-row__main" onClick={() => pick(r)}>
+                  <Icon name="clock" size={22} />
+                  <div className="search-row__body">
+                    <b>{highlight(r.name, q)}</b>
+                    <span>{shortAddress(r.address)}</span>
+                  </div>
+                  {recentDate && <Badge tone="mint-soft">{recentDate}</Badge>}
+                </button>
+                <button className="search-row__remove" onClick={() => removeRecent(r.id)} aria-label={`${r.name} 최근 기록 지우기`}>
+                  <Icon name="close" size={12} strokeWidth={2.4} />
+                </button>
+              </div>
+            )
+          })}
         </section>
       )}
 
