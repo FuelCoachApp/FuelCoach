@@ -58,7 +58,6 @@ function formatRouteCard(id: RouteOptionId, label: string, route: RouteResult | 
         label,
         arrive: '경로 계산 중...',
         detail: '실시간 교통 정보를 불러오고 있어요',
-        cost: '계산 중',
         fuelLabel: '기름값 -',
         tollLabel: '통행료 -',
       }
@@ -69,7 +68,6 @@ function formatRouteCard(id: RouteOptionId, label: string, route: RouteResult | 
       label,
       arrive: fallback?.arrive ?? '도착 예정',
       detail: fallback?.detail ?? '경로 정보를 불러오지 못했어요',
-      cost: fallback?.cost ?? '약 0원',
       fuelLabel: `기름값 ${fallbackFuel}원`,
       tollLabel: `통행료 ${fallbackToll}원`,
     }
@@ -78,13 +76,11 @@ function formatRouteCard(id: RouteOptionId, label: string, route: RouteResult | 
   const km = (route.distance / 1000).toFixed(1)
   const fuelWon = Math.max(10, Math.round(((route.distance / 1000) / DEFAULT_KM_PER_L) * avgFuelWon / 10) * 10)
   const tollWon = Math.max(0, Math.round(route.toll || 0))
-  const totalWon = fuelWon + tollWon
   return {
     id,
     label,
     arrive: formatArrivalTime(route.duration),
     detail: `${minutes}분 · ${km}km · 코칭 ${route.coachingPoints.length}곳`,
-    cost: `약 ${totalWon.toLocaleString()}원`,
     fuelLabel: `기름값 ${fuelWon.toLocaleString()}원`,
     tollLabel: `통행료 ${tollWon.toLocaleString()}원`,
   }
@@ -605,7 +601,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
           </button>
           <div className="route__cols">
             <span>경로 · 도착 예정</span>
-            <span>예상 비용 (기름값 · 통행료)</span>
+            <span>기름값 · 통행료</span>
           </div>
           <div role="radiogroup">
             {routeCards.map((o) => {
@@ -627,9 +623,8 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
                     <div className="route-opt__detail">{o.detail}</div>
                   </div>
                   <div className="route-opt__cost">
-                    <b>{o.cost}</b>
-                    <span>{o.fuelLabel}</span>
-                    <span>{o.tollLabel}</span>
+                    <b>{o.fuelLabel}</b>
+                    <b>{o.tollLabel}</b>
                   </div>
                 </button>
               )
