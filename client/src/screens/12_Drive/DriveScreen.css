@@ -1,8 +1,45 @@
-/* 주행 — 음소거 바 위치 */
-.drive-muted {
+/* 주행 — 왼쪽 위 안내 묶음: 길안내 카드 → 코칭 알림 → 속도계 → 하이패스
+   위에서부터 차례로 쌓여서, 카드가 생기거나 길어지면 아래 것들이 그만큼 내려가요 (서로 겹치지 않게) */
+.drive-stack {
   position: absolute;
-  left: 10px;
-  right: 10px;
-  top: calc(env(safe-area-inset-top) + 132px);
+  top: calc(env(safe-area-inset-top) + 4px);
+  left: 12px;
+  right: 12px;
   z-index: 11;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none; /* 빈 곳은 지도를 끌 수 있게 */
+}
+.drive-stack__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.drive-stack > .nav-card,
+.drive-stack__side > * {
+  pointer-events: auto;
+}
+/* 다른 화면에서는 각자 자리에 떠 있는 부품들이라, 묶음 안에서는 차례대로 놓이게 */
+.drive-stack .nav-card,
+.drive-stack .coach-card,
+.drive-stack .bump-chip--live,
+.drive-stack .speed,
+.drive-stack .hipass {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+}
+.drive-stack .coach-card {
+  width: min(246px, calc(100vw - 24px));
+}
+/* 제한속도 표지판이 없어져도 현재 속도 숫자는 같은 자리(표지판 가운데)에 */
+.drive-stack .speed {
+  min-width: 62px;
+}
+/* 음소거 바는 가로로 꽉 차게 */
+.drive-stack .drive-muted {
+  align-self: stretch;
 }

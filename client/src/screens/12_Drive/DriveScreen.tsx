@@ -7,7 +7,7 @@
 //   4) 경로에서 벗어나면 지금 위치에서 다시 찾아요
 //
 // 이 화면을 바탕으로 쓰는 프레임: 코칭 강조(13) · 길안내 강조(14) · 다른 경로(15) · 세부설정(16)
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BumpChip, CoachingCard, DriveBottomBar, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
@@ -51,8 +51,6 @@ const ARRIVE_M = 30 // 이 거리 안이면 도착
 const OFF_ROUTE_M = 50 // 경로선에서 이만큼 벗어나면 재탐색 후보
 const TURN_WINDOW_M = 10 // 지도를 돌릴 방향을 내 차 앞뒤 몇 m 사이로 볼지 (작을수록 모퉁이에 딱 맞춰 돌아요)
 const END_COUNTDOWN_S = 5 // 주행 종료를 누르고 실제로 끝나기까지
-const SPEED_TOP = 86 // 속도계 자리 (길안내 카드 바로 아래, 알림이 떠도 움직이지 않아요)
-const SIDE_LEFT = 84 // 코칭 카드 · 알림 칩이 놓일 왼쪽 여백 (속도계 오른쪽이라 속도를 가리지 않아요)
 
 export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = null }: DriveScreenProps) {
   const navigate = useNavigate()
@@ -318,14 +316,13 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const [sheet, setSheet] = useState<DriveSheet>(initialSheet)
 
   /* ---------- 화면 배치 ----------
-     속도계는 왼쪽 위 한 자리에 고정, 코칭 카드 · 알림 칩은 그 오른쪽에 떠서 속도를 가리지 않아요 */
-  const top = (px: number) => `calc(env(safe-area-inset-top) + ${px}px)`
-  const navVisible = !!guide
-  const slotTop = navVisible ? SPEED_TOP : 10
+     왼쪽 위에 길안내 카드 → 코칭 알림 → 속도계 → 하이패스 순서로 위에서부터 쌓아요.
+     카드가 생기거나 길어지면 아래 것들이 그만큼 내려가서 서로 겹치지 않아요 (움직일 때는 부드럽게) */
+  const stackRef = useRef<HTMLDivElement>(null)
+  useStackSlide(stackRef)
   const cardShown = coachAlert && coachAlert.style === 'card'
   const chipShown = coachAlert && coachAlert.style === 'chip'
   const mutedShown = !coach.on && !coachAlert
-  const side = { top: top(slotTop), left: SIDE_LEFT }
   const showHipass = !!(vehicle?.hipass && route && route.toll > 0 && guide?.turn === 'toll' && guideDist < 2000)
 
   /* ---------- 화면 아래 상태 안내 ---------- */
@@ -366,50 +363,53 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         </span>
       </DriveMap>
 
-      {guide && (
-        <NavCard
-          maneuver={guide.turn}
-          title={guideTitle(guide)}
-          toll={guide.turn === 'toll' && route && route.toll > 0 ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
-          distance={formatDistance(guideDist)}
-          next={afterGuide ? guideShort(afterGuide, guide.alongM) : null}
-        />
-      )}
-
-      {cardShown && (
-        <CoachingCard
-          distance={coachAlert.distance}
-          target={coachAlert.target}
-          message={coachAlert.message}
-          nextHint={next ? nextHint(next.point, next.distM) : null}
-          onSwipeUp={() => {
-            coach.mute()
-            setDismissedId(coachAlert.id)
-          }}
-          style={{ ...side, width: `min(246px, calc(100% - ${SIDE_LEFT + 10}px))` }}
-        />
-      )}
-      {chipShown && (
-        <div className="bump-chip--live" style={side}>
-          <BumpChip>띵 · {coachAlert.distance} {coachAlert.target}</BumpChip>
+      <div className="drive-stack" ref={stackRef}>
+        {guide && (
+          <NavCard
+            maneuver={guide.turn}
+            title={guideTitle(guide)}
+            toll={guide.turn === 'toll' && route && route.toll > 0 ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
+            distance={formatDistance(guideDist)}
+            next={afterGuide ? guideShort(afterGuide, guide.alongM) : null}
+          />
+        )}
+        <div className="drive-stack__side">
+          {cardShown && (
+            <div data-flip="coach">
+              <CoachingCard
+                distance={coachAlert.distance}
+                target={coachAlert.target}
+                message={coachAlert.message}
+                nextHint={next ? nextHint(next.point, next.distM) : null}
+                onSwipeUp={() => {
+                  coach.mute()
+                  setDismissedId(coachAlert.id)
+                }}
+              />
+            </div>
+          )}
+          {chipShown && (
+            <div data-flip="chip" className="bump-chip--live">
+              <BumpChip>띵 · {coachAlert.distance} {coachAlert.target}</BumpChip>
+            </div>
+          )}
+          {mutedShown && (
+            <div data-flip="muted" className="drive-muted">
+              <MutedBar onPullDown={coach.unmute} />
+            </div>
+          )}
+          {live.pos && (
+            <div data-flip="speed">
+              <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.speedKmh} />
+            </div>
+          )}
+          {showHipass && guide && route && (
+            <div data-flip="hipass">
+              <HipassChip label={guide.name} fee={`${route.toll.toLocaleString('ko-KR')}원`} />
+            </div>
+          )}
         </div>
-      )}
-      {mutedShown && (
-        <div className="drive-muted" style={side}>
-          <MutedBar onPullDown={coach.unmute} />
-        </div>
-      )}
-
-      {live.pos && (
-        <div style={{ position: 'absolute', top: top(SPEED_TOP), left: 0 }}>
-          <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.speedKmh} />
-        </div>
-      )}
-      {showHipass && guide && route && (
-        <div style={{ position: 'absolute', left: 12, top: top(SPEED_TOP + 112) }}>
-          <HipassChip label={guide.name} fee={`${route.toll.toLocaleString('ko-KR')}원`} />
-        </div>
-      )}
+      </div>
 
       {camera === 'overview' && route && (
         <button className="drive-overview-chip" onClick={() => setCamera('follow')}>
@@ -501,4 +501,32 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       )}
     </main>
   )
+}
+
+/** 묶음 안에서 자리가 바뀐 [data-flip] 요소를 원래 자리에서 새 자리로 미끄러지게 해요 (FLIP).
+    코칭 카드가 생기거나 길어져서 속도계가 내려갈 때 툭 튀지 않게 */
+function useStackSlide(ref: RefObject<HTMLElement | null>) {
+  const last = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    const box = ref.current
+    if (!box) return
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const now = new Map<string, number>()
+    box.querySelectorAll<HTMLElement>('[data-flip]').forEach((el) => {
+      const key = el.dataset.flip ?? ''
+      const y = el.offsetTop // 움직이는 중이어도 transform 과 상관없는 실제 자리
+      now.set(key, y)
+      const before = last.current.get(key)
+      if (still || before === undefined || Math.abs(before - y) < 1) return
+      // 지금 눈에 보이는 자리(움직이는 중이면 그만큼 더해서)에서 출발
+      const t = getComputedStyle(el).transform
+      const moving = t && t !== 'none' ? new DOMMatrixReadOnly(t).m42 : 0
+      el.style.transition = 'none'
+      el.style.transform = `translateY(${before - y + moving}px)`
+      void el.offsetHeight
+      el.style.transition = 'transform 0.25s ease-out'
+      el.style.transform = ''
+    })
+    last.current = now
+  })
 }

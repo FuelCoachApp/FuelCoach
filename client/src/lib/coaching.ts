@@ -51,7 +51,8 @@ export function alertText(point: CoachPoint, distM: number) {
   const r = ruleOf(point.type)
   let target = r.target
   if (point.type === 'CAMERA' && point.attrs?.enforcement?.includes('신호')) target = '앞 신호 단속카메라'
-  if (point.type === 'CAMERA' && point.attrs?.limitKmh) target += ` · ${point.attrs.limitKmh}km`
+  // 제한속도는 카드에 쓰지 않아요: 왼쪽 속도 표지판에 이미 보이고, 숫자 길이에 따라 카드 크기가 바뀌어서요. 소리로만 읽어요
+  const limit = point.type === 'CAMERA' ? Number(point.attrs?.limitKmh) || null : null
   const distance = formatDistance(distM)
   return {
     distance,
@@ -59,7 +60,7 @@ export function alertText(point: CoachPoint, distM: number) {
     message: r.message,
     style: r.style,
     /** 소리로 읽을 문장 */
-    voice: r.style === 'chip' ? '' : `${spokenDistance(distance)} ${target.replace(/ · (\d+)km/, ', 제한속도 $1')}. ${r.message}`,
+    voice: r.style === 'chip' ? '' : `${spokenDistance(distance)} ${target}${limit ? `, 제한속도 ${limit}` : ''}. ${r.message}`,
   }
 }
 
