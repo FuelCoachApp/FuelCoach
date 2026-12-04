@@ -20,6 +20,14 @@ function highlight(text: string, query: string): ReactNode {
   )
 }
 
+/** 최근 기록 날짜를 'MM.DD' 형식으로 표시 */
+function formatRecentDate(at?: number): string {
+  if (!at || !Number.isFinite(at)) return ''
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
+}
+
 type PlaceSearchProps = {
   placeholder: string
   onPick: (place: Place) => void
@@ -117,7 +125,7 @@ export function PlaceSearch({ placeholder, onPick, onBack, label = '목적지 �
                   <b>{highlight(r.name, q)}</b>
                   <span>{shortAddress(r.address)}</span>
                 </div>
-                <Badge tone="mint-soft">{r.count > 1 ? `${r.count}회 방문` : '최근'}</Badge>
+                <Badge tone="mint-soft">{r.count > 1 ? `${r.count}회 방문` : formatRecentDate(r.at) || '최근'}</Badge>
               </button>
               <button className="search-row__remove" onClick={() => removeRecent(r.id)} aria-label={`${r.name} 최근 기록 지우기`}>
                 <Icon name="close" size={12} strokeWidth={2.4} />
