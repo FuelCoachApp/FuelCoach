@@ -485,6 +485,8 @@ def main():
     parser.add_argument("--prune", action="store_true", help="같은 종류 파일로 넣었던 것 중 이번 파일에 없는 모델 지우기")
     parser.add_argument("--replace", action="store_true", help="이번 파일에 없는 모델은 전부 지우기 (다른 파일로 넣은 것 포함)")
     parser.add_argument("--from-year", type=int, default=2010, help="이 해보다 오래된 연식은 빼기 (기본 2010)")
+    parser.add_argument("--export-json", metavar="PATH",
+                        help="DB 대신 JSON으로 저장 (단종 모델: ../server/src/data/discontinuedCarModels.json — 서버가 켜질 때 자동으로 넣어요)")
     parser.add_argument("--types", help="SUV 구분에 참고할 공공데이터포털 CSV (기본: 같은 폴더의 car_models.csv가 있으면 자동)")
     args = parser.parse_args()
 
@@ -524,6 +526,14 @@ def main():
 
     if args.dry_run:
         print("[미리보기] --dry-run이라 DB에는 넣지 않았어요.")
+        return
+    if args.export_json:
+        import json
+        out = [{**d, "source": {k: v for k, v in d["source"].items() if k != "fetchedAt"}} for d in docs]
+        out.sort(key=lambda d: (d["maker"], d["family"], d["year"] or 0, d["model"]))
+        lines = ",\n".join(json.dumps(d, ensure_ascii=False, separators=(",", ":")) for d in out)  # 한 줄에 모델 하나
+        Path(args.export_json).write_text(f"[\n{lines}\n]\n", encoding="utf-8")
+        print(f"[저장] {args.export_json} 에 {len(out)}개를 썼어요.")
         return
     inserted, updated, removed, overlap = save(docs, get_collection(), dataset, args.prune, args.replace)
     print(f"[저장] 새로 넣음 {inserted}개, 바뀐 값 갱신 {updated}개" + (f", 지움 {removed}개" if args.prune or args.replace else "")

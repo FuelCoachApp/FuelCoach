@@ -4,11 +4,13 @@
 //      에너지공단 자료의 '출시연도'는 그 엔진이 처음 신고된 해라서, 같은 차라도 해마다 있지 않아요.
 //      그래서 고른 연식 '이전에 가장 최근 신고된 해'의 연비를 보여 줘요 (예: 2020년식 티볼리 → 2019년 신고)
 //      자료보다 오래된 차는 가장 오래된 자료를 보여 주면서 '목록에 내 차가 없어요'를 안내해요
-//   3) 엔진: '2.2 디젤 · 2WD · 9인승 · 18인치' + 공인 복합연비
-// 공공데이터는 같은 차도 타이어·인승·연식별로 줄이 나뉘어 있어서, 한 번에 늘어놓지 않고 단계별로 보여 줘요.
+//   3) 차종 · 연료 · 구동방식: 'SUV · 경유 · 2WD' + 공인 복합연비
+// 공공데이터는 같은 차도 타이어·인승·빌트인캠마다 줄이 나뉘어 있어서, 차종·연료·구동방식으로만 묶어 보여 줘요 (lib/carModels groupVariants).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BottomSheet, Icon } from '../ui'
-import { fetchCarFamilies, fetchCarVariants, searchCarModels, type CarFamily, type CarModel } from '../../lib/carModels'
+import {
+  fetchCarFamilies, fetchCarVariants, fuelLabel, groupVariants, searchCarModels, type CarFamily, type CarModel, type VariantGroup,
+} from '../../lib/carModels'
 import { VEHICLE_TYPES, type VehicleType } from '../../mocks/data'
 
 type Props = {
@@ -143,25 +145,66 @@ export function CarModelSheet({ maker, vehicleType = null, selectedId, onPick, o
       ? `${maker}${typeLabel ? ` · ${typeLabel}` : ''} · 차 이름을 골라 주세요`
       : step.kind === 'year'
         ? '내 차 연식을 골라 주세요. 그해에 맞는 공인연비를 찾아 드려요.'
-        : '엔진을 골라 주세요. 오른쪽 숫자는 에너지공단 공인 복합연비예요.'
+        : '연료와 구동방식을 골라 주세요. 오른쪽 숫자는 공인 복합연비예요.'
 
-  const variantRow = (m: CarModel, showWhere = false) => (
+  const typeName = (t: VehicleType | null) => VEHICLE_TYPES.find((v) => v.value === t)?.label
+  const groups = useMemo(() => (variants ? groupVariants(variants) : []), [variants])
+  const manyTypes = new Set(groups.map((g) => g.vehicleType)).size > 1
+  // 묶음을 고르면 대표 모델(공인연비 중앙값)을 저장하고, 이름은 '쏘렌토 · 경유 · 2WD'로 보여 줘요
+  const pickGroup = (g: VariantGroup) => {
+    const name = [g.pick.family, fuelLabel(g.fuel, g.fuelGuessed), g.drive].join(' · ')
+    // 연식 단계에서 골랐으면 내 차 연식으로 저장해요 (신고 연도가 아니라)
+    const year = step.kind === 'variant' && step.carYear ? step.carYear : g.pick.year
+    onPick({ ...g.pick, label: name, trim: null, year })
+  }
+  const foundGroups = useMemo(
+    () => (found ? groupVariants(found.models, (m) => `${m.maker}|${m.family}|${m.year ?? ''}`) : []),
+    [found],
+  )
+  const groupRow = (g: VariantGroup) => {
+    const on = selectedId !== null && g.ids.includes(selectedId)
+    return (
+      <button
+        key={g.key}
+        type="button"
+        role="option"
+        aria-selected={Boolean(on)}
+        className={`carpick-variant ${on ? 'carpick-variant--on' : ''}`}
+        onClick={() => pickGroup(g)}
+      >
+        <span className="carpick-variant__body">
+          <b>{[manyTypes ? typeName(g.vehicleType) : null, fuelLabel(g.fuel, g.fuelGuessed), g.drive].filter(Boolean).join(' · ')}</b>
+          <small>
+            {[g.engines.length ? `${g.engines.join(' · ')}L` : null, g.minKmL !== g.maxKmL ? `${g.minKmL}~${g.maxKmL}km/L 중 가운데 값` : null]
+              .filter(Boolean)
+              .join(' · ') || '공인 복합연비'}
+          </small>
+        </span>
+        <span className="carpick-variant__kml">
+          <strong>{g.pick.combinedKmL}</strong>
+          <small>km/L</small>
+        </span>
+      </button>
+    )
+  }
+
+  // 검색 결과: 차 이름 · 연식 · 연료 · 구동방식
+  const foundRow = (g: VariantGroup) => (
     <button
-      key={m.id}
+      key={g.key}
       type="button"
       role="option"
-      aria-selected={m.id === selectedId}
-      className={`carpick-variant ${m.id === selectedId ? 'carpick-variant--on' : ''}`}
-      // 연식 단계에서 골랐으면 내 차 연식으로 저장해요 (신고 연도가 아니라)
-      onClick={() => onPick(step.kind === 'variant' && step.carYear ? { ...m, year: step.carYear } : m)}
+      aria-selected={selectedId !== null && g.ids.includes(selectedId)}
+      className={`carpick-variant ${selectedId !== null && g.ids.includes(selectedId) ? 'carpick-variant--on' : ''}`}
+      onClick={() => pickGroup(g)}
     >
       <span className="carpick-variant__body">
-        <b>{showWhere ? [m.family, m.year && `${m.year}년`, m.trim].filter(Boolean).join(' · ') : m.trim || m.model}</b>
-        <small>{showWhere ? `${m.maker} · ${m.model}` : m.model}</small>
+        <b>{[g.pick.family, g.pick.year ? `${g.pick.year}년` : null, fuelLabel(g.fuel, g.fuelGuessed), g.drive].filter(Boolean).join(' · ')}</b>
+        <small>{[g.pick.maker, typeName(g.vehicleType)].filter(Boolean).join(' · ')}</small>
       </span>
       <span className="carpick-variant__kml">
-        <strong>{m.combinedKmL}</strong>
-        <small>km/L{m.grade ? ` · ${m.grade}등급` : ''}</small>
+        <strong>{g.pick.combinedKmL}</strong>
+        <small>km/L</small>
       </span>
     </button>
   )
@@ -244,7 +287,7 @@ export function CarModelSheet({ maker, vehicleType = null, selectedId, onPick, o
               <p className="carpick-note">
                 {found.elsewhere ? `${maker}에는 ‘${q}’ 차가 없어서 다른 제조사에서 찾았어요.` : `‘${q}’이(가) 들어간 세부 모델이에요.`}
               </p>
-              {found.models.map((m) => variantRow(m, true))}
+              {foundGroups.map(foundRow)}
             </>
           ) : (
             <p className="carpick-empty">‘{q}’에 맞는 차가 없어요. 짧게(예: ‘카니발’) 검색해 보세요.</p>
@@ -279,7 +322,7 @@ export function CarModelSheet({ maker, vehicleType = null, selectedId, onPick, o
               )}
             </div>
             <p className="carpick-note">
-              에너지공단 자료는 지금 신고가 남아 있는 차만 있어서 {step.family.years[step.family.years.length - 1]}년 이전 자료는 없어요.
+              이 차는 {step.family.years[step.family.years.length - 1]}년식부터 공인연비 자료가 있어요. 그 전 연식은 ‘목록에 내 차가 없어요’로 적어 주세요.
             </p>
           </>
         )}
@@ -289,8 +332,10 @@ export function CarModelSheet({ maker, vehicleType = null, selectedId, onPick, o
           step.kind === 'variant' &&
           (variants === null ? (
             <p className="carpick-empty">불러오는 중…</p>
+          ) : groups.length ? (
+            groups.map(groupRow)
           ) : (
-            variants.map((m) => variantRow(m))
+            <p className="carpick-empty">이 연식 자료가 없어요. 아래 ‘목록에 내 차가 없어요’를 눌러 주세요.</p>
           ))}
       </div>
 

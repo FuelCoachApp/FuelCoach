@@ -225,7 +225,7 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
         <div className={`fuel-card ${mode === 'new' ? 'fuel-card--teal' : ''}`}>
           <div className="fuel-card__label">
             {{ official: '공인 복합연비', example: '이 차의 평균 연비', manual: '직접 적은 공인연비', average: '연료별 평균 연비' }[kmLKind]}{' '}
-            <Badge tone="dark">{{ official: '에너지공단', example: '예시', manual: '직접 입력', average: '평균' }[kmLKind]}</Badge>
+            <Badge tone="dark">{{ official: '정부 신고', example: '예시', manual: '직접 입력', average: '평균' }[kmLKind]}</Badge>
           </div>
           <div className="fuel-card__value">
             {kmL}

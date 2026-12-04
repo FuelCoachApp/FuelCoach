@@ -119,6 +119,70 @@ export function carModelMeta(m: CarModelPick) {
     .join(' · ')
 }
 
+/* ---------- 엔진 목록을 차종 · 연료 · 구동방식으로 묶기 ---------- */
+// 공공데이터는 같은 차도 타이어 크기·인승·빌트인캠마다 줄이 따로 있어서 늘어놓으면 너무 많아요.
+// 화면은 '차종 · 연료 · 구동방식'(예: SUV · 경유 · 2WD)만 고르게 하고, 묶인 줄들 가운데 가운데 값(중앙값)의 공인연비를 써요.
+export type Drive = '2WD' | '4WD' | 'AWD'
+const RE_AWD = /\bAWD\b|xDrive|quattro|4MATIC|ALL4|4motion|HTRAC/i
+const RE_4WD = /\b4WD\b|4X4|4륜/i
+/** 구동방식 — 모델명에 없으면 국산 기본인 2WD 로 봐요 */
+export function driveOf(m: Pick<CarModel, 'model'> & { trim?: string | null }): Drive {
+  const text = `${m.trim ?? ''} ${m.model}`
+  return RE_AWD.test(text) ? 'AWD' : RE_4WD.test(text) ? '4WD' : '2WD'
+}
+
+export type VariantGroup = {
+  key: string
+  vehicleType: VehicleType | null
+  fuel: ServerFuel
+  fuelGuessed: boolean
+  drive: Drive
+  /** 고르면 저장되는 대표 모델 (묶인 줄들의 공인연비 중앙값) */
+  pick: CarModel
+  /** 묶인 줄들의 복합연비 범위 */
+  minKmL: number
+  maxKmL: number
+  /** 배기량들 (예: ['2.0', '2.2']) */
+  engines: string[]
+  /** 묶인 모델 id 들 (이미 고른 모델이 어느 묶음인지 표시) */
+  ids: string[]
+}
+const FUEL_ORDER: ServerFuel[] = ['GASOLINE', 'DIESEL', 'LPG', 'HYBRID']
+const DRIVE_ORDER: Drive[] = ['2WD', '4WD', 'AWD']
+/** extraKey: 더 나눌 기준 (검색 결과처럼 여러 차·연식이 섞였을 때 제조사·차 이름·연식) */
+export function groupVariants(models: CarModel[], extraKey: (m: CarModel) => string = () => ''): VariantGroup[] {
+  const map = new Map<string, CarModel[]>()
+  for (const m of models) {
+    const key = [extraKey(m), m.vehicleType ?? '', m.fuel, driveOf(m)].join('|')
+    map.set(key, [...(map.get(key) ?? []), m])
+  }
+  return [...map.entries()]
+    .map(([key, list]) => {
+      const sorted = [...list].sort((a, b) => a.combinedKmL - b.combinedKmL)
+      const pick = sorted[Math.floor((sorted.length - 1) / 2)]
+      const engines = [...new Set(list.map((m) => (m.displacementCc ? (m.displacementCc / 1000).toFixed(1) : null)).filter(Boolean) as string[])].sort()
+      return {
+        key,
+        vehicleType: pick.vehicleType,
+        fuel: pick.fuel,
+        fuelGuessed: list.every((m) => m.fuelGuessed),
+        drive: driveOf(pick),
+        pick,
+        minKmL: sorted[0].combinedKmL,
+        maxKmL: sorted[sorted.length - 1].combinedKmL,
+        engines,
+        ids: list.map((m) => m.id),
+      }
+    })
+    .sort(
+      (a, b) =>
+        a.key.split('|')[0].localeCompare(b.key.split('|')[0], 'ko') ||
+        FUEL_ORDER.indexOf(a.fuel) - FUEL_ORDER.indexOf(b.fuel) || DRIVE_ORDER.indexOf(a.drive) - DRIVE_ORDER.indexOf(b.drive) ||
+        String(a.vehicleType).localeCompare(String(b.vehicleType)),
+    )
+}
+export const fuelLabel = (f: ServerFuel, guessed = false) => (guessed ? `${FUEL_LABEL[f]}(추정)` : FUEL_LABEL[f])
+
 /** 고른 모델을 한 줄로 (예: '카니발 2.2 디젤 · 2020년식') */
 export const carModelTitle = (m: CarModelPick) => [m.label || m.model, m.year ? `${m.year}년식` : null].filter(Boolean).join(' · ')
 

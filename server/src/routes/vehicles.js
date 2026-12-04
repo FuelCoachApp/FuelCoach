@@ -111,7 +111,9 @@ async function applyCarModel(data, b = {}, partial = false, current = null) {
   data.carModelId = cm._id;
   data.maker = cm.maker;
   data.model = cm.model.slice(0, 100);
-  data.modelLabel = (cm.label || cm.model).slice(0, 100);
+  // 화면은 차종·연료·구동방식으로 묶어 고르게 해서 '쏘렌토 · 경유 · 2WD' 같은 이름을 보내요 → 그 이름을 써요
+  const label = typeof b.modelLabel === 'string' ? b.modelLabel.trim() : '';
+  data.modelLabel = (label || cm.label || cm.model).slice(0, 100);
   data.modelYear = pickedYear ?? cm.year ?? null;
   data.officialKmL = cm.combinedKmL;
   return data;
