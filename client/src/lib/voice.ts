@@ -69,7 +69,7 @@ if (typeof window !== 'undefined' && window.speechSynthesis) {
 
 /* ---------- 서버 음성 (Azure, 모든 기기에서 같은 목소리) ----------
    서버 /api/tts 에서 mp3 를 받아 재생해요. 서버 음성이 꺼져 있거나, 늦거나, 실패하면 위의 기기 목소리로 읽어요. */
-const CLOUD_WAIT_MS = 2500 // 이 안에 소리를 못 받으면 기기 목소리로
+const CLOUD_WAIT_MS = 4000 // 이 안에 소리를 못 받으면 기기 목소리로 (폰 데이터망 · 서버 → Azure 왕복까지 넉넉히)
 const MAX_CLIPS = 80 // 기억해 둘 문장 수 (같은 안내는 다시 받지 않아요)
 const clips = new Map<string, Promise<string>>() // 문장 → mp3 주소(object URL)
 let cloudOff = false // 서버가 '음성 꺼짐'이라고 하면 이번에 앱을 켠 동안은 기기 목소리만
@@ -202,8 +202,11 @@ export function stopSpeaking() {
   window.speechSynthesis?.cancel()
 }
 
-/* 아이폰 · 사파리는 화면을 한 번 누르기 전에는 소리를 못 내요.
-   처음 누를 때 소리 없는 짧은 소리를 한 번 재생해 두면, 그 뒤로는 안내 음성을 바로 낼 수 있어요. */
+/* 소리 잠금 풀기 (아이폰 · 사파리)
+   아이폰은 사람이 화면을 '누른 그 순간' 안에서 소리를 한 번 내야, 그 뒤에도 안내 음성을 낼 수 있어요.
+   - 손가락을 뗄 때(touchend) · 클릭(click) · 키보드만 '누름'으로 쳐 줘요. 손가락이 닿는 순간(pointerdown)은 안 돼서 거기서 하면 막혀요
+   - 서버 음성(<audio>), 기기 목소리(speechSynthesis), '띵' 효과음(AudioContext)을 각각 한 번씩 열어 둬요
+   - 실패하면 다음 누름 때 다시 해요 (성공할 때까지) */
 function silentWav() {
   const n = 800 // 0.05초 (16kHz)
   const buf = new ArrayBuffer(44 + n * 2)
@@ -225,28 +228,67 @@ function silentWav() {
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }))
 }
 let unlocked = false
+let unlocking = false
+let synthUnlocked = false
+let silentUrl = ''
+const UNLOCK_EVENTS = ['touchend', 'click', 'keydown']
+
 function unlockAudio() {
-  if (unlocked) return
-  unlocked = true
-  const a = audio()
-  if (!a.src) {
-    a.src = silentWav()
-    a.play().then(() => a.pause(), () => {})
+  // '띵' 효과음: 누름 안에서 만들고 깨워야 아이폰에서 소리가 나요
+  try {
+    const ctx = soundCtx()
+    if (ctx?.state === 'suspended') void ctx.resume()
+  } catch {
+    /* 효과음을 못 내는 환경 */
   }
-  void audioCtx?.resume?.()
+  // 기기 목소리: 아이폰은 처음 한 번을 누름 안에서 시작해야 해요 (소리 없는 짧은 문장)
+  const synth = window.speechSynthesis
+  if (synth && !synthUnlocked) {
+    synthUnlocked = true
+    const u = new SpeechSynthesisUtterance(' ')
+    u.volume = 0
+    synth.speak(u)
+  }
+  // 서버 음성: 안내에 쓰는 바로 그 <audio> 로 소리 없는 소리를 한 번 재생
+  if (unlocked || unlocking) return
+  const a = audio()
+  if (!a.paused) {
+    unlocked = true // 이미 소리가 나는 중이면 풀린 거예요
+  } else {
+    unlocking = true
+    silentUrl ||= silentWav()
+    a.src = silentUrl
+    a.play()
+      .then(() => {
+        unlocked = true
+        if (a.src === silentUrl) a.pause() // 그 사이 안내가 시작됐으면 멈추지 않아요
+      })
+      .catch(() => {
+        /* 이번 누름으로는 못 열었어요 → 다음 누름 때 다시 */
+      })
+      .finally(() => {
+        unlocking = false
+        if (unlocked) for (const ev of UNLOCK_EVENTS) window.removeEventListener(ev, unlockAudio, true)
+      })
+  }
 }
 if (typeof window !== 'undefined') {
-  for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, unlockAudio, { capture: true, passive: true })
+  for (const ev of UNLOCK_EVENTS) window.addEventListener(ev, unlockAudio, { capture: true, passive: true })
 }
 
 let audioCtx: AudioContext | null = null
+function soundCtx() {
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  if (!Ctx) return null
+  audioCtx ??= new Ctx()
+  return audioCtx
+}
 /** 과속방지턱처럼 짧은 효과음 '띵' */
 export function ding(volume: number) {
   if (volume <= 0) return
   try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!Ctx) return
-    audioCtx ??= new Ctx()
+    audioCtx = soundCtx()
+    if (!audioCtx) return
     const osc = audioCtx.createOscillator()
     const gain = audioCtx.createGain()
     osc.frequency.value = 1320
