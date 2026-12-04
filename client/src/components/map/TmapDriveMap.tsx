@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
 import { distanceM } from '../../lib/geo'
 import { latOf, lngOf, loadTmapVector } from '../../lib/tmapVector'
-import { DEFAULT_CENTER, MARKER_LABEL, ROUTE_PADDING, getLastKnownLocation, routeColor, type LngLat } from './MapView'
+import { DEFAULT_CENTER, MARKER_LABEL, ROUTE_PADDING, getLastKnownLocation, routeColor, routePointHtml, type LngLat } from './MapView'
 import { MapEmphasis } from './MapEmphasis'
 import type { DriveMapProps } from './DriveMap'
 
@@ -25,6 +25,8 @@ type Props = DriveMapProps & {
 
 /** 이 시간 안에 지도가 안 뜨면 카카오 지도로 바꿔요 */
 const LOAD_TIMEOUT_MS = 12000
+/** 따라가기를 처음 시작할 때 지도 가운데가 내 차에서 이보다 멀면 미끄러지지 않고 바로 옮겨요 */
+const JUMP_IF_FARTHER_M = 300
 /** 카카오 레벨 → 화면 1px 당 m (레벨 3 ≈ 1m, 한 단계마다 두 배) */
 const levelMpp = (level: number) => 2 ** (level - 3)
 const M_PER_DEG_LAT = 110540
@@ -166,7 +168,7 @@ function escapeHtml(s: string) {
 const isDark = () => document.documentElement.dataset.theme !== 'light'
 
 export default function TmapDriveMap({
-  emphasis = 'none', emphasisKey = 0, dimmed, path, markers, fitRoute = true, fitPadding = ROUTE_PADDING,
+  emphasis = 'none', emphasisKey = 0, dimmed, path, routePoints, markers, fitRoute = true, fitPadding = ROUTE_PADDING,
   follow, vehicle, onUserDrag, onUserMove, driveView, children, onFail,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -199,10 +201,13 @@ export default function TmapDriveMap({
   }
 
   // 처음 지도 위치: 따라갈 곳 → 내 차 → 마지막으로 알던 내 위치 → 천안역
-  const initial = useRef({
+  //   티맵 지도는 스크립트를 받은 '뒤에' 만들어져요. 그사이 내 위치가 들어올 수 있어서, 화면을 처음 그릴 때가 아니라
+  //   지도를 만드는 순간의 값을 써요 (예전엔 처음 값에 묶여서 다른 곳에서 열린 뒤 내 차 쪽으로 미끄러졌어요)
+  const initial = useRef({ center: DEFAULT_CENTER as LngLat, level: 4 })
+  initial.current = {
     center: follow?.center ?? vehicle?.pos ?? getLastKnownLocation() ?? DEFAULT_CENTER,
     level: follow?.level ?? 4,
-  })
+  }
 
   /* 1) 지도 만들기 */
   useEffect(() => {
@@ -350,6 +355,26 @@ export default function TmapDriveMap({
     return () => lines.forEach(detach)
   }, [ready, styleRev, path, themeKey])
 
+  /* 3-1) 출발 · 경유 · 도착 (아이콘 + 글자, 카카오 지도와 같은 모양) */
+  const rpKey = (routePoints ?? []).map((p) => `${p.kind}:${p.x},${p.y}:${p.label ?? ''}`).join('|')
+  useEffect(() => {
+    const map = mapRef.current
+    const T = window.Tmapv3
+    if (!ready || !map || !T || !routePoints?.length) return
+    const list = routePoints.map(
+      (rp) =>
+        new T.Marker({
+          position: new T.LatLng(rp.y, rp.x),
+          iconHTML: `<div class="map-rpoint map-rpoint--${rp.kind} map-rpoint--tmap">${routePointHtml(rp)}</div>`,
+          anchor: 'bottom',
+          zIndex: rp.kind === 'end' ? 56 : 55,
+          map,
+        }),
+    )
+    return () => list.forEach(detach)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, styleRev, rpKey])
+
   /* 4) 코칭 지점 (단속 · 방지턱 등) */
   useEffect(() => {
     const map = mapRef.current
@@ -477,7 +502,6 @@ export default function TmapDriveMap({
     lastFollowAt.current = now
     // 위치가 연달아 들어오면 다음 위치가 올 때까지 같은 속도로 미끄러지게 (뚝뚝 끊기지 않게)
     const streaming = gap < 2000 && shownCarRef.current !== null
-    const duration = streaming ? Math.min(1200, Math.max(250, gap)) : 800
     const toCar: LngLat = [fx, fy]
     const toZ = userZoomRef.current ?? (fLevel ? zoomForMpp(levelMpp(fLevel)) : Number(map.getZoom()))
     const toB = targetBearing ?? currentBearing()
@@ -486,10 +510,14 @@ export default function TmapDriveMap({
     const fromB = currentBearing()
     const fromZ = Number(map.getZoom())
     // 처음 따라가기 시작할 때는 지금 화면 가운데에서 거꾸로 '내 차 자리'를 짐작해서 거기서 출발해요
-    const fromCar = shownCarRef.current ?? moveBy(currentCenter(), fromB, -ahead(fromZ))
+    const guessed = shownCarRef.current ?? moveBy(currentCenter(), fromB, -ahead(fromZ))
+    // 짐작한 자리가 실제 내 차와 멀면(지도를 다른 곳에서 열었을 때 · 첫 GPS) 미끄러지지 말고 바로 내 차로 가요
+    const far = !shownCarRef.current && distanceM(guessed, toCar) > JUMP_IF_FARTHER_M
+    const fromCar = far ? toCar : guessed
     const lerpCar = (t: number): LngLat => [fromCar[0] + (toCar[0] - fromCar[0]) * t, fromCar[1] + (toCar[1] - fromCar[1]) * t]
     const dB = shortest(toB - fromB)
     const engine = engineRef.current
+    const duration = far ? 0 : streaming ? Math.min(1200, Math.max(250, gap)) : 800
 
     if (engine) {
       // 확대는 목표 정수로 한 번에 (중간값은 티맵이 정수로 잘라서 계단처럼 보여요)
@@ -511,7 +539,7 @@ export default function TmapDriveMap({
     // 공개 함수만 있을 때 (setCenter 는 바로 옮기지만, 진행 중인 회전 · 확대 애니메이션을 끊어요)
     //  - 꺾을 때 · 확대를 바꿀 때: 위치를 한 번에 옮긴 뒤 방향 · 확대를 마지막에 명령해서 티맵이 끝까지 돌게 둬요
     //  - 직진할 때: 위치만 프레임마다 — 앞쪽 거리는 '지금 실제로 돌아가 있는 각도'로 계산해서 내 차가 가운데에 있어요
-    if (Math.abs(dB) > 1.5 || Math.abs(fromZ - toZ) > 0.01) {
+    if (far || Math.abs(dB) > 1.5 || Math.abs(fromZ - toZ) > 0.01) {
       stopAnim()
       setCenterNow(moveBy(toCar, toB, ahead(toZ)))
       if (Math.abs(fromZ - toZ) > 0.01) map.setZoom(toZ)

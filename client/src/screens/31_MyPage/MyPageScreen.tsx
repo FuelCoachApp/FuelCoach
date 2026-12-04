@@ -5,8 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { BottomSheet, Button, Icon, TabBar, TextField, type IconName } from '../../components/ui'
 import { ApiError, checkNickname, getUser, maskEmail, refreshMe, updateProfile } from '../../lib/auth'
 import { validate } from '../../lib/validate'
-import { fuelLabel, makerModelLabel, refreshVehicles, useVehicles, vehicleTypeLabel } from '../../lib/vehicles'
-import { tollClassFor } from '../../lib/carModels'
+import { fuelLabel, makerModelLabel, refreshVehicles, useVehicles, vehicleToll, vehicleTypeLabel } from '../../lib/vehicles'
 import { kmLabel, literLabel, refreshTripSummary, useTripSummary, wonLabel } from '../../lib/trips'
 import {
   latestFuelPrices, PRICE_FUEL_LABEL, priceFuelOf, refreshFuelPrices, saveFuelPrice, syncManualFuelPrice, useManualFuelPrice,
@@ -201,7 +200,7 @@ export function MyPageScreen() {
               <div><dt>차종</dt><dd>{vehicleTypeLabel(car)}</dd></div>
               <div><dt>제조사 · 모델</dt><dd>{makerModelLabel(car) || '-'}</dd></div>
               <div><dt>연료</dt><dd>{fuelLabel(car)}</dd></div>
-              <div><dt>통행료 기준</dt><dd>{tollClassFor(car.vehicleType)}</dd></div>
+              <div><dt>통행료 기준</dt><dd>{vehicleToll(car).label}</dd></div>
             </dl>
           ) : (
             <div className="mp-car__empty">

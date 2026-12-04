@@ -17,6 +17,15 @@ const HYBRID_FUELS = ['gasoline', 'diesel', 'lpg'];
 // 카카오 car_type (= 고속도로 통행료 차종): 1 = 1종(승용차·16인승 이하 승합·2.5톤 이하 화물), 2 = 2종(17~32인승 승합),
 //   6 = 경차(1종에서 50% 할인), 7 = 이륜차. 카니발·스타리아 같은 16인승 이하 승합차도 1종이에요.
 const CAR_TYPE = { sedan: 1, suv: 1, compact: 6, van: 1 };
+// 승합차는 인승에 따라 통행료 차종이 달라요 — 화면이 저장한 통행료 이름으로 알아내요 ('2종(17~32인승 승합)' → 2, '3종(…)' → 3)
+function carTypeFor(vehicleType, tollClass) {
+  if (vehicleType === 'van') {
+    const t = String(tollClass || '');
+    if (t.startsWith('2종')) return 2;
+    if (t.startsWith('3종')) return 3;
+  }
+  return CAR_TYPE[vehicleType] || 1;
+}
 const MAX_VEHICLES = 10;
 
 function ensureDb() {
@@ -40,7 +49,7 @@ function toClient(v) {
     officialKmL: v.officialKmL ?? null,
     tollClass: v.tollClass || '',
     // 저장된 값 대신 차종에서 다시 계산해요 (예전에 승합 2·경차 7로 잘못 저장된 차도 바로 맞게)
-    kakaoCarType: CAR_TYPE[v.vehicleType] || 1,
+    kakaoCarType: carTypeFor(v.vehicleType, v.tollClass),
     hipass: Boolean(v.hipass),
     isDefault: Boolean(v.isDefault),
     createdAt: v.createdAt,
@@ -68,11 +77,11 @@ function pick(b = {}, partial = false) {
     const t = String(b.vehicleType || 'sedan');
     if (!TYPES.includes(t)) throw httpError(400, 'BAD_REQUEST', '차종이 올바르지 않아요.', 'vehicleType');
     out.vehicleType = t;
-    out.kakaoCarType = CAR_TYPE[t];
   }
   for (const k of ['nickname', 'maker', 'model', 'modelLabel', 'tollClass']) {
     if (!partial || has(k)) out[k] = String(b[k] ?? '').trim().slice(0, k === 'model' || k === 'modelLabel' ? 100 : 60);
   }
+  if (out.vehicleType) out.kakaoCarType = carTypeFor(out.vehicleType, out.tollClass);
   if (!partial || has('officialKmL')) {
     const n = Number(b.officialKmL);
     out.officialKmL = Number.isFinite(n) && n > 0 && n < 100 ? n : undefined;

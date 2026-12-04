@@ -39,22 +39,35 @@ DATASET_CSV = "15083023"  # 공공데이터포털 CSV (연식 없음)
 DATASET_DISCONTINUED = "discontinued_official"  # data/discontinued_cars.csv (단종 국산차, 정부 신고 연비를 손으로 모은 것)
 
 # 제조사 이름 → 화면에 보여 줄 이름. 먼저 '주식회사' 같은 말과 띄어쓰기를 떼고 찾아요.
+#   지금 이름으로 맞춰요 (예전 이름 · 예전 수입사도 지금 이름으로 묶어요)
+#   - 쌍용 → KG모빌리티(KGM), 르노삼성 → 르노코리아, GM대우 → 한국지엠(쉐보레)
+#   - 푸조 · 시트로엥 · DS(옛 한불모터스 · PSA) 와 지프 · 크라이슬러(옛 FCA코리아) → 스텔란티스코리아 한 곳
+#   - 마세라티는 2024년부터 FMK 대신 마세라티코리아(스텔란티스) · FMK 는 페라리만 → 옛 FMK 줄은 차 이름으로 나눠요 (maserati_or_ferrari)
+STELLANTIS = "지프 · 푸조 (스텔란티스)"
+GM = "쉐보레 · 캐딜락 (GM)"
 MAKER_EXACT = {
     "현대": "현대 · 제네시스", "현대자동차": "현대 · 제네시스", "제네시스": "현대 · 제네시스",
     "기아": "기아", "기아자동차": "기아",
-    "케이지모빌리티": "KG모빌리티", "KG모빌리티": "KG모빌리티", "쌍용": "KG모빌리티", "쌍용자동차": "KG모빌리티",
+    "케이지모빌리티": "KG모빌리티", "KG모빌리티": "KG모빌리티", "KGM": "KG모빌리티", "쌍용": "KG모빌리티", "쌍용자동차": "KG모빌리티",
     "르노코리아": "르노코리아", "르노코리아자동차": "르노코리아", "르노삼성": "르노코리아", "르노삼성자동차": "르노코리아",
-    "한국지엠": "쉐보레 · 캐딜락 (GM)", "쉐보레": "쉐보레 · 캐딜락 (GM)", "GM": "쉐보레 · 캐딜락 (GM)", "GM대우": "쉐보레 · 캐딜락 (GM)", "지엠대우": "쉐보레 · 캐딜락 (GM)",
-    "지엠아시아퍼시픽지역본부": "쉐보레 · 캐딜락 (GM)",
+    "한국지엠": GM, "한국GM": GM, "쉐보레": GM, "GM": GM, "GM대우": GM, "지엠대우": GM, "GM코리아": GM, "지엠코리아": GM,
+    "지엠아시아퍼시픽지역본부": GM, "캐딜락": GM,
     "벤츠": "벤츠", "메르세데스-벤츠코리아": "벤츠", "메르세데스벤츠코리아": "벤츠",
     "BMW": "BMW", "BMW코리아": "BMW", "MINI": "MINI", "롤스로이스": "롤스로이스",
-    "PSAAutomobiles": "푸조 · DS", "스텔란티스코리아": "지프 · 푸조 (스텔란티스)", "크라이슬러": "지프 · 크라이슬러",
-    "폭스바겐그룹코리아": "폭스바겐 · 아우디", "한국토요타자동차": "토요타 · 렉서스", "토요타": "토요타 · 렉서스", "렉서스": "토요타 · 렉서스",
+    "스텔란티스코리아": STELLANTIS, "PSAAutomobiles": STELLANTIS, "한불모터스": STELLANTIS, "푸조": STELLANTIS,
+    "FCA코리아": STELLANTIS, "에프씨에이코리아": STELLANTIS, "크라이슬러코리아": STELLANTIS, "크라이슬러": STELLANTIS, "지프": STELLANTIS,
+    "폭스바겐그룹코리아": "폭스바겐 · 아우디", "아우디폭스바겐코리아": "폭스바겐 · 아우디",
+    "한국토요타자동차": "토요타 · 렉서스", "토요타": "토요타 · 렉서스", "렉서스": "토요타 · 렉서스",
     "포드세일즈서비스코리아": "포드 · 링컨", "포드": "포드 · 링컨", "링컨": "포드 · 링컨",
     "재규어랜드로버코리아": "재규어 · 랜드로버", "랜드로버": "재규어 · 랜드로버", "재규어": "재규어 · 랜드로버",
-    "볼보자동차코리아": "볼보", "혼다코리아": "혼다", "한국닛산": "닛산", "에프엠케이": "페라리 · 마세라티",
+    "볼보자동차코리아": "볼보", "혼다코리아": "혼다", "한국닛산": "닛산 · 인피니티", "인피니티": "닛산 · 인피니티",
+    "포르쉐코리아": "포르쉐", "벤틀리모터스코리아": "벤틀리",
+    "에프엠케이": "페라리 · 마세라티", "포르자모터스코리아": "페라리 · 마세라티", "페라리코리아": "페라리",
+    "마세라티코리아": "마세라티", "마세라티": "마세라티",
     "로터스카스코리아": "로터스", "Lotus": "로터스",
 }
+# 옛 FMK 줄: 마세라티 차 이름이면 마세라티, 아니면 페라리
+RE_MASERATI = re.compile(r"마세라티|maserati|기블리|ghibli|르반떼|levante|콰트로포르테|quattroporte|그레칼레|grecale|그란투리스모|granturismo|그란카브리오|grancabrio|MC20", re.I)
 CORP_WORDS = re.compile(r"\(주\)|㈜|\(유\)|주식회사|유한회사|\s+")
 
 # 연료를 알아내는 규칙 (연료 칸이 없을 때 모델명에서 찾아요)
@@ -153,14 +166,17 @@ def num(value):
     return v if v > 0 else None  # 0 이나 빈칸은 '미집계'
 
 
-def short_maker(raw):
+def short_maker(raw, model_name=""):
     key = CORP_WORDS.sub("", raw)
-    if key in MAKER_EXACT:
-        return MAKER_EXACT[key]
-    for name, alias in MAKER_EXACT.items():
-        if len(name) >= 3 and key.startswith(name):
-            return alias
-    return key or raw
+    found = MAKER_EXACT.get(key)
+    if not found:
+        for name, alias in MAKER_EXACT.items():
+            if len(name) >= 3 and key.startswith(name):
+                found = alias
+                break
+    if found == "페라리 · 마세라티":  # 옛 FMK — 지금은 두 회사가 따로 팔아요
+        return "마세라티" if RE_MASERATI.search(model_name or "") else "페라리"
+    return found or key or raw
 
 
 def fuel_from_columns(fuel_text, kind_text):
@@ -239,7 +255,7 @@ def load_suv_hints(path):
     for r in rows:
         if range_c and num(r.get(range_c)):
             continue  # 전기차(아이오닉5 등)는 빼고 배워요
-        maker = short_maker(clean(r.get(maker_c)))
+        maker = short_maker(clean(r.get(maker_c)), clean(r.get(name_c)))
         votes[(maker, family_of(clean(r.get(name_c)), maker))]["suv" if "다목적" in (r.get(body_c) or "") else "other"] += 1
     return {k: c["suv"] > c["other"] for k, c in votes.items()}
 
@@ -373,7 +389,7 @@ def build_docs(cols, rows, from_year=None, suv_hints=None):
             skipped["복합연비 없음"] += 1
             continue
 
-        maker = short_maker(maker_raw)
+        maker = short_maker(maker_raw, name)
         family = get(row, "family") or family_of(name, maker)
         cc = num(get(row, "cc"))
         cc = int(cc) if cc and cc > 300 else None

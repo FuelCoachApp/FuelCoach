@@ -13,7 +13,7 @@ import {
   BumpChip, CoachingCard, DriveBottomBar, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
-import { type Emphasis } from '../../components/map/MapView'
+import { type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
 import { DriveMap } from '../../components/map/DriveMap'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
@@ -106,6 +106,17 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     }))
     return { cum, total: cum[cum.length - 1], guides: guidesOnPath(route.guides ?? [], route.path, cum, route.roads ?? []), points }
   }, [route, sim, simLimitKmh])
+
+  // 출발 · 도착 표시 (아이콘 + 글자) — 경로선 처음과 목적지
+  const routePoints = useMemo<MapRoutePoint[] | undefined>(() => {
+    if (!route || route.path.length < 2) return undefined
+    const [sx, sy] = route.path[0]
+    const [ex, ey] = dest.lngLat
+    return [
+      { x: sx, y: sy, kind: 'start' },
+      { x: ex, y: ey, kind: 'end' },
+    ]
+  }, [route, dest.lngLat])
 
   const prog = geo && route && live.pos ? projectOnPath(route.path, geo.cum, live.pos) : null
   // 지도를 돌릴 방향: 경로 위에 있으면 경로 방향(GPS 흔들림 없이 부드럽게), 아니면 GPS 진행 방향
@@ -352,6 +363,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         emphasis={emphasis}
         emphasisKey={pulseKey}
         path={route?.path}
+        routePoints={routePoints}
         markers={geo?.points}
         fitRoute={camera === 'overview'}
         follow={camera === 'follow' && live.pos ? { center: live.pos, level: FOLLOW_LEVEL } : null}

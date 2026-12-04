@@ -33,7 +33,7 @@ export function getLastKnownLocation(): LngLat | null {
   return null
 }
 
-function saveLastKnownLocation(coords: LngLat) {
+export function saveLastKnownLocation(coords: LngLat) {
   try {
     sessionStorage.setItem(LAST_LOC_KEY, JSON.stringify(coords))
   } catch {
@@ -68,6 +68,24 @@ export type MapRoutePoint = {
   y: number
   kind: 'start' | 'via' | 'end'
   label?: string
+}
+
+/** 출발·경유·도착 마커 아이콘 — Icon.tsx 의 pin · flag 와 같은 모양 (마커는 HTML 글자로 넣어야 해서 svg 글자로 둬요) */
+const RPOINT_ICON: Record<MapRoutePoint['kind'], string> = {
+  start: '<path d="M12 21c-5-6-6.5-8.5-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 12.5 17 15 12 21z" /><circle cx="12" cy="9.5" r="2.2" />',
+  via: '<path d="M12 21c-5-6-6.5-8.5-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 12.5 17 15 12 21z" /><circle cx="12" cy="9.5" r="2.2" />',
+  end: '<path d="M6 21V4M6 4h11l-2.5 4L17 12H6" />',
+}
+const RPOINT_TEXT: Record<MapRoutePoint['kind'], string> = { start: '출발', via: '경유', end: '도착' }
+
+function escapeText(s: string) {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+}
+
+/** 출발·경유·도착 마커 안쪽 HTML (아이콘 + 글자) — 카카오 지도 · 티맵 지도가 같이 써요 */
+export function routePointHtml(rp: MapRoutePoint) {
+  const svg = `<svg class="map-rpoint__icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${RPOINT_ICON[rp.kind]}</svg>`
+  return `${svg}<span>${escapeText(rp.label ?? RPOINT_TEXT[rp.kind])}</span>`
 }
 
 export type MapGasStation = {
@@ -450,7 +468,7 @@ export function MapView({
     for (const rp of routePoints ?? []) {
       const el = document.createElement('div')
       el.className = `map-rpoint map-rpoint--${rp.kind}`
-      el.textContent = rp.label ?? (rp.kind === 'start' ? '출발' : rp.kind === 'via' ? '경유' : '도착')
+      el.innerHTML = routePointHtml(rp)
       const overlay = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(rp.y, rp.x),
         content: el,

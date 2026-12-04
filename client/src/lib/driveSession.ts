@@ -1,7 +1,7 @@
 // 이번 주행 정보: 어디로(목적지), 무슨 차로(차량), 어떤 경로 옵션으로, 끝난 뒤 요약
 // 경로 추천 → 차량 선택 → 주행 → 도착 화면이 이 값을 이어서 써요. 창을 닫으면 사라져요(sessionStorage).
 import { createStore } from './store'
-import { vehicleName, vehicleSpec, type Vehicle } from './vehicles'
+import { vehicleCarType, vehicleName, vehicleSpec, type Vehicle } from './vehicles'
 import type { LngLat } from './geo'
 import { mockDestination, mockTrip } from '../mocks/data'
 
@@ -60,5 +60,5 @@ export function updateDriveSession(patch: Partial<Session>) {
 /** 내 차(서버) → 이번 주행에 쓸 차 정보 */
 export function toDriveVehicle(v: Vehicle | null): DriveVehicle | null {
   if (!v) return null
-  return { id: v.id, name: vehicleName(v), spec: vehicleSpec(v), fuel: v.fuel, hipass: v.hipass, carType: v.kakaoCarType || 1 }
+  return { id: v.id, name: vehicleName(v), spec: vehicleSpec(v), fuel: v.fuel, hipass: v.hipass, carType: vehicleCarType(v) }
 }

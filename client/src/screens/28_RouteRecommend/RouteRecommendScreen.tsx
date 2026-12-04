@@ -17,7 +17,7 @@ import { optionToRouteParams, type FavoriteRouteOption, type RouteWaypoint } fro
 import { shortAddress } from '../../lib/recentSearch'
 import { getActiveRoute, setActiveRoute, subscribeActiveRoute } from '../../lib/routeSelection'
 import { toDriveVehicle, updateDriveSession } from '../../lib/driveSession'
-import { getDefaultVehicle, refreshVehicles, useVehicles } from '../../lib/vehicles'
+import { getDefaultVehicle, refreshVehicles, useVehicles, vehicleCarType } from '../../lib/vehicles'
 import './RouteRecommendScreen.css'
 
 const ROUTE_DRAG_THRESHOLD = 6
@@ -173,7 +173,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
     [dest.x, dest.y],
     waypointCoords,
     selected === 'free',
-    myCar?.kakaoCarType ?? 1,
+    vehicleCarType(myCar),
   )
 
   const activeRoute = routes[selected] ?? routes.rec ?? routes.fast ?? routes.short ?? null

@@ -197,6 +197,44 @@ export function parseManualKmL(text?: string): number | null | 'bad' {
   return Number.isFinite(n) && n >= 3 && n <= 40 ? Math.round(n * 10) / 10 : 'bad'
 }
 
-/** 고속도로 통행료 차종 (한국도로공사): 승용·SUV·16인승 이하 승합(카니발·스타리아)은 1종, 경차는 1종에서 50% 할인 */
-export const tollClassFor = (vehicleType: VehicleType) =>
-  vehicleType === 'compact' ? '1종(경차 50% 할인)' : vehicleType === 'van' ? '1종(16인승 이하 승합)' : '1종(승용차)'
+/** 승합차 크기 — 고속도로 통행료 차종이 인승에 따라 달라져요 */
+export type VanSize = 'small' | 'mid' | 'large'
+export const VAN_SIZES: { value: VanSize; label: string }[] = [
+  { value: 'small', label: '16인승 이하' },
+  { value: 'mid', label: '17~32인승' },
+  { value: 'large', label: '33인승 이상' },
+]
+
+export type TollInfo = {
+  /** 카카오 길찾기 car_type (= 통행료 차종): 1 1종, 2 2종, 3 3종, 6 경차 */
+  carType: number
+  /** 카드 왼쪽 배지 (예: '1종', '경차') */
+  badge: string
+  /** 저장 · 표시용 이름 (예: '1종(승용차)') */
+  label: string
+  /** 카드 설명 */
+  desc: string
+}
+
+/**
+ * 고속도로 통행료 차종 (한국도로공사 기준)
+ *   승용 · SUV · 16인승 이하 승합(카니발 · 스타리아) → 1종 / 경차 → 1종 요금에서 50% 할인
+ *   17~32인승 승합(쏠라티 · 카운티) → 2종 / 33인승 이상 승합(버스) → 3종
+ */
+export function tollInfo(vehicleType: VehicleType, vanSize: VanSize = 'small'): TollInfo {
+  if (vehicleType === 'compact')
+    return { carType: 6, badge: '경차', label: '1종(경차 50% 할인)', desc: '경차는 1종 요금에서 50% 할인돼요 (한국도로공사 기준). 경로 안내 때 할인된 통행료를 보여줘요.' }
+  if (vehicleType === 'van' && vanSize === 'mid')
+    return { carType: 2, badge: '2종', label: '2종(17~32인승 승합)', desc: '17~32인승 승합차는 2종이에요 (한국도로공사 기준). 경로 안내 때 2종 통행료를 보여줘요.' }
+  if (vehicleType === 'van' && vanSize === 'large')
+    return { carType: 3, badge: '3종', label: '3종(33인승 이상 승합)', desc: '33인승 이상 승합차는 3종이에요 (한국도로공사 기준). 경로 안내 때 3종 통행료를 보여줘요.' }
+  if (vehicleType === 'van')
+    return { carType: 1, badge: '1종', label: '1종(16인승 이하 승합)', desc: '16인승 이하 승합차(카니발 · 스타리아)는 1종이에요 (한국도로공사 기준). 경로 안내 때 이 기준으로 통행료를 보여줘요.' }
+  return { carType: 1, badge: '1종', label: '1종(승용차)', desc: '승용차 · SUV는 1종이에요 (한국도로공사 기준). 경로 안내 때 이 기준으로 통행료를 보여줘요.' }
+}
+
+/** 저장된 통행료 이름('2종(17~32인승 승합)')에서 승합차 크기를 다시 읽어요 */
+export const vanSizeFromToll = (tollClass?: string | null): VanSize =>
+  tollClass?.startsWith('2종') ? 'mid' : tollClass?.startsWith('3종') ? 'large' : 'small'
+
+export const tollClassFor = (vehicleType: VehicleType, vanSize?: VanSize) => tollInfo(vehicleType, vanSize).label

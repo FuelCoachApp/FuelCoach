@@ -40,7 +40,7 @@ export type RouteQuery = {
   avoid?: string[]
   fuel?: 'GASOLINE' | 'DIESEL' | 'LPG' | 'HYBRID'
   hipass?: boolean
-  /** 카카오 차종 1~7 (1 승용, 7 경차) */
+  /** 카카오 차종 = 고속도로 통행료 차종 (1 1종 · 2 2종 · 3 3종 · 6 경차) — 내 차에서 vehicleCarType() 으로 구해요 */
   carType?: number
 }
 
@@ -125,7 +125,7 @@ export function useRouteOptions(
   destination?: LngLat,
   waypoints: LngLat[] = [],
   includeFree = false,
-  /** 카카오 차종(= 통행료 차종): 1 승용·16인승 이하 승합, 6 경차 — 본인 차량 기준으로 통행료를 계산해요 */
+  /** 카카오 차종(= 통행료 차종): 1 승용·16인승 이하 승합, 2 17~32인승, 3 33인승 이상, 6 경차 — 본인 차량 기준으로 통행료를 계산해요 */
   carType = 1,
 ) {
   const [routes, setRoutes] = useState<Partial<Record<RouteOptionId, RouteResult>>>({})

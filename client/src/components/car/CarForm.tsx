@@ -15,7 +15,7 @@ import {
   type Fuel, type HybridFuel, type VehicleType,
 } from '../../mocks/data'
 import {
-  AVERAGE_KML, carModelTitle, parseManualKmL, tollClassFor, toFormFuel, useCarMakers, type CarModel, type CarModelPick,
+  AVERAGE_KML, VAN_SIZES, carModelTitle, parseManualKmL, tollInfo, toFormFuel, useCarMakers, type CarModel, type CarModelPick, type VanSize,
 } from '../../lib/carModels'
 import { CarModelSheet } from './CarModelSheet'
 import './car.css'
@@ -39,6 +39,8 @@ export type CarFormValue = {
   /** 아직 안 골랐으면 null */
   fuel: Fuel | null
   hybridFuel: HybridFuel | null
+  /** 승합차 인승 → 고속도로 통행료 차종 (16인승 이하 1종 · 17~32인승 2종 · 33인승 이상 3종). 없으면 16인승 이하 */
+  vanSize?: VanSize
 }
 
 export function CarForm({ mode, value, onChange, onOpenHybrid }: {
@@ -113,7 +115,7 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
   const average = catalog && value.notListed && value.fuel ? AVERAGE_KML[value.fuel] : null
   const kmL = picked?.combinedKmL ?? legacyModel?.avgKmL ?? (typeof manual === 'number' ? manual : average)
   const kmLKind = picked ? 'official' : legacyModel ? 'example' : typeof manual === 'number' ? 'manual' : 'average'
-  const tollClass = picked || value.notListed || legacyModel ? tollClassFor(value.vehicleType) : null
+  const toll = picked || value.notListed || legacyModel ? tollInfo(value.vehicleType, value.vanSize) : null
   const thisYear = new Date().getFullYear()
   const yearOptions = [{ value: '', label: '모름' }, ...Array.from({ length: thisYear - 1999 }, (_, i) => ({ value: String(thisYear - i), label: `${thisYear - i}년식` }))]
 
@@ -126,6 +128,13 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
         <div style={{ marginTop: 20 }}>
           <p className="field-label">차종</p>
           <ChoiceChips options={VEHICLE_TYPES} value={value.vehicleType} onChange={(v) => set('vehicleType', v)} />
+          {/* 승합차는 인승에 따라 통행료 차종이 달라요 */}
+          {value.vehicleType === 'van' && (
+            <div style={{ marginTop: 12 }}>
+              <p className="field-label">승합차 인승 <span className="hint">· 통행료 차종</span></p>
+              <ChoiceChips fit nowrap options={VAN_SIZES} value={value.vanSize ?? 'small'} onChange={(v) => set('vanSize', v)} />
+            </div>
+          )}
         </div>
       )}
 
@@ -261,12 +270,12 @@ export function CarForm({ mode, value, onChange, onOpenHybrid }: {
         </p>
       </div>
 
-      {tollClass && (
+      {toll && (
         <div className="toll-card">
-          <span className="toll-card__class">1종</span>
+          <span className="toll-card__class">{toll.badge}</span>
           <div>
-            <b>고속도로 통행료 {tollClass}</b>
-            <p>승용차·16인승 이하 승합차는 1종이에요 (한국도로공사 기준). 경로 안내 때 이 기준으로 통행료를 보여줘요.</p>
+            <b>고속도로 통행료 {toll.label}</b>
+            <p>{toll.desc}</p>
           </div>
         </div>
       )}

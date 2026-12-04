@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createStore } from '../lib/store'
 import { bearingDeg, cumulative, distanceM, pointAlong, projectOnPath, type LngLat } from '../lib/geo'
+import { saveLastKnownLocation } from '../components/map/MapView'
 
 export type LiveStatus = 'locating' | 'ok' | 'denied' | 'unavailable' | 'error' | 'waiting-path' | 'finished'
 
@@ -32,6 +33,16 @@ type Options = {
 }
 
 const SIM_TICK_MS = 500
+/** 처음 위치는 이 정확도(m) 안쪽일 때 바로 써요 */
+const GOOD_FIRST_FIX_M = 50
+/** 그보다 거친 위치(와이파이 · 기지국 짐작)만 오면 이만큼 더 기다렸다가 그중 가장 정확한 것을 써요 */
+const FIRST_FIX_WAIT_MS = 6000
+
+function clearPendingFix(timer: { current: ReturnType<typeof setTimeout> | null }, fix: { current: GeolocationPosition | null }) {
+  if (timer.current) clearTimeout(timer.current)
+  timer.current = null
+  fix.current = null
+}
 
 export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = true, simRestart = 0 }: Options): LivePosition {
   const [pos, setPos] = useState<LngLat | null>(null)
@@ -45,8 +56,32 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
   const posRef = useRef<LngLat | null>(null)
   posRef.current = pos
 
+  // 주행을 시작하자마자 오는 첫 위치는 와이파이 · 기지국으로 짐작한 거친 위치일 때가 많아요 (수백 m 어긋남).
+  //   그걸 바로 쓰면 내 차가 엉뚱한 곳에 뜨고, 길찾기 출발지도 거기로 잡혀요 → 처음엔 정확한 위치를 잠깐 기다려요
+  const watchStartedAt = useRef(0)
+  const pendingFix = useRef<GeolocationPosition | null>(null)
+  const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   /** GPS 한 번 받은 값을 반영 */
   const apply = useCallback((p: GeolocationPosition) => {
+    if (!posRef.current) {
+      const acc = p.coords.accuracy ?? Infinity
+      const waited = Date.now() - watchStartedAt.current
+      if (acc > GOOD_FIRST_FIX_M && waited < FIRST_FIX_WAIT_MS) {
+        // 거친 위치는 모아 두고, 기다리는 시간이 끝날 때까지 더 정확한 게 안 오면 그중 가장 나은 걸 써요
+        if (!pendingFix.current || acc < (pendingFix.current.coords.accuracy ?? Infinity)) pendingFix.current = p
+        if (!pendingTimer.current) {
+          pendingTimer.current = setTimeout(() => {
+            pendingTimer.current = null
+            const best = pendingFix.current
+            pendingFix.current = null
+            if (best && !posRef.current) applyRef.current(best)
+          }, FIRST_FIX_WAIT_MS - waited)
+        }
+        return
+      }
+      clearPendingFix(pendingTimer, pendingFix)
+    }
     const here: LngLat = [p.coords.longitude, p.coords.latitude]
     const now = p.timestamp || Date.now()
     const prev = last.current
@@ -67,13 +102,17 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
     setSpeedKmh(Number.isNaN(kmh) ? 0 : Math.round(kmh))
     if (!Number.isNaN(dir)) setHeading(dir)
     setStatus('ok')
+    // 다른 화면(홈 · 경로 추천)도 이 위치에서 시작하게 남겨 둬요
+    saveLastKnownLocation(here)
   }, [])
+  const applyRef = useRef(apply)
+  applyRef.current = apply
 
   const onError = useCallback((e: GeolocationPositionError) => {
     // 이미 위치를 받은 뒤의 '시간 초과'·'잠깐 못 받음'은 무시해요.
     //   watchPosition 은 위치가 바뀔 때만 새 값을 줘서, 멈춰 있거나 컴퓨터(와이파이 위치)에서는
     //   timeout(15초)마다 '시간 초과' 오류가 와요. 그때마다 안내가 떴다 사라지던 문제였어요. 감시는 계속 돌아가요.
-    if (posRef.current && e.code !== e.PERMISSION_DENIED) return
+    if ((posRef.current || pendingFix.current) && e.code !== e.PERMISSION_DENIED) return
     setStatus(e.code === e.PERMISSION_DENIED ? 'denied' : e.code === e.POSITION_UNAVAILABLE ? 'unavailable' : 'error')
   }, [])
 
@@ -85,12 +124,17 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
       return
     }
     setStatus((s) => (s === 'ok' ? s : 'locating'))
+    watchStartedAt.current = Date.now()
     const id = navigator.geolocation.watchPosition(apply, onError, {
       enableHighAccuracy: true,
-      maximumAge: 1000,
+      // 예전에 받아 둔 위치(다른 곳)를 다시 주지 않게, 처음엔 새로 잰 위치만 받아요
+      maximumAge: 0,
       timeout: 15000,
     })
-    return () => navigator.geolocation.clearWatch(id)
+    return () => {
+      navigator.geolocation.clearWatch(id)
+      clearPendingFix(pendingTimer, pendingFix)
+    }
   }, [enabled, mode, apply, onError])
 
   /* ---------- 모의 주행 ---------- */

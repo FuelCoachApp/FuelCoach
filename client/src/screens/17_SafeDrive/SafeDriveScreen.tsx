@@ -207,12 +207,13 @@ export function SafeDriveScreen() {
         fitRoute={false}
         follow={camera !== 'free' && live.pos ? { center: live.pos, level: camera === 'intro' ? 5 : 2 } : null}
         driveView={camera === 'intro' ? null : { anchorY: 0.64, bearing: camera === 'follow' ? (live.heading ?? 0) : null }}
-        vehicle={live.pos ? { pos: live.pos, heading: live.heading, tone: 'mint' } : null}
+        // 내 위치 화살표는 주행 화면과 같은 모양 (흰 화살표 + 보라 테두리)
+        vehicle={live.pos ? { pos: live.pos, heading: live.heading } : null}
         onUserDrag={() => setCamera('free')}
       >
         {/* 그림 지도(카카오 키 없을 때)용 화살표 */}
         <span className="map-arrow" style={{ left: '50%', bottom: 140 }}>
-          <NavArrow tone="mint" />
+          <NavArrow />
         </span>
       </DriveMap>
 

@@ -3,7 +3,7 @@ import { apiFetch, ApiError, getUser } from './auth'
 import { createStore } from './store'
 import { FUELS, HYBRID_FUELS, MANUFACTURERS, MODELS, VEHICLE_TYPES, type Fuel, type HybridFuel, type VehicleType } from '../mocks/data'
 import type { CarFormValue } from '../components/car/CarForm'
-import { parseManualKmL, tollClassFor, type ServerFuel } from './carModels'
+import { parseManualKmL, tollClassFor, tollInfo, vanSizeFromToll, type ServerFuel } from './carModels'
 
 export type { ServerFuel }
 
@@ -82,7 +82,7 @@ export function formToVehicle(v: CarFormValue) {
       model: v.carModel.model,
       modelLabel: v.carModel.label || v.carModel.model,
       officialKmL: v.carModel.combinedKmL,
-      tollClass: tollClassFor(v.vehicleType),
+      tollClass: tollClassFor(v.vehicleType, v.vanSize),
     }
   }
   // '목록에 내 차가 없어요' → 사람이 적은 이름·연식·공인연비 (연비를 비우면 서버가 연료별 평균으로 계산)
@@ -96,7 +96,7 @@ export function formToVehicle(v: CarFormValue) {
       model: '',
       modelLabel: (v.manualName ?? '').trim().slice(0, 30),
       officialKmL: typeof kml === 'number' ? kml : null,
-      tollClass: tollClassFor(v.vehicleType),
+      tollClass: tollClassFor(v.vehicleType, v.vanSize),
     }
   }
   // 예시 목록에서 골랐을 때(예전 방식)
@@ -109,7 +109,7 @@ export function formToVehicle(v: CarFormValue) {
     model: legacy ? v.model : '',
     modelLabel: legacy?.label ?? '',
     officialKmL: legacy?.avgKmL ?? null,
-    tollClass: tollClassFor(v.vehicleType),
+    tollClass: tollClassFor(v.vehicleType, v.vanSize),
   }
 }
 /** 서버 값 → 화면 폼 값 */
@@ -128,6 +128,7 @@ export function vehicleToForm(v: Vehicle): CarFormValue {
     manualYear: !v.carModelId && !v.model ? v.modelYear : null,
     fuel: v.fuel.toLowerCase() as Fuel,
     hybridFuel: v.hybridFuel,
+    vanSize: vanSizeFromToll(v.tollClass),
   }
 }
 
@@ -151,6 +152,11 @@ export async function removeVehicle(id: string) {
   setList(body.vehicles)
 }
 
+/** 이 차의 고속도로 통행료 차종 — 저장된 통행료 이름(승합차 인승)까지 봐요 */
+export const vehicleToll = (v: Pick<Vehicle, 'vehicleType' | 'tollClass'>) => tollInfo(v.vehicleType, vanSizeFromToll(v.tollClass))
+/** 길찾기에 넘길 카카오 차종 (통행료 차종) */
+export const vehicleCarType = (v: Pick<Vehicle, 'vehicleType' | 'tollClass'> | null | undefined) => (v ? vehicleToll(v).carType : 1)
+
 /* ---------- 보여 주기용 글자 ---------- */
 const label = <T extends string>(list: { value: T; label: string }[], v: string) => list.find((x) => x.value === v)?.label ?? ''
 // 공공데이터 제조사는 이름 그대로('기아'), 예시 목록은 'hyundai' → '현대'
@@ -167,4 +173,4 @@ export function fuelLabel(v: Pick<Vehicle, 'fuel' | 'hybridFuel'>) {
   return label(FUELS, v.fuel.toLowerCase())
 }
 export const vehicleSpec = (v: Vehicle) =>
-  [v.modelYear ? `${v.modelYear}년식` : null, fuelLabel(v), `통행료 ${tollClassFor(v.vehicleType).replace(/\(.*\)/, '')}`].filter(Boolean).join(' · ')
+  [v.modelYear ? `${v.modelYear}년식` : null, fuelLabel(v), `통행료 ${vehicleToll(v).badge}`].filter(Boolean).join(' · ')
