@@ -26,6 +26,7 @@ function escapeRegex(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// 공차중량(weightKg · weightMaxKg)은 일부러 내보내지 않아요 — 앱에 차 무게를 표시하지 않기로 했어요
 function toClient(m) {
   return {
     id: String(m._id),

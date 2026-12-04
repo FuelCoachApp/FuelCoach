@@ -158,6 +158,16 @@ def clean(value):
     return " ".join(str(value or "").split())
 
 
+def weight_of(value):
+    """'1,250' → (1250, None) · '1250~1290' → (1250, 1290). 300~5000kg 밖이면 무시"""
+    found = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", str(value or "").replace(",", ""))]
+    found = [int(round(x)) for x in found if 300 <= x <= 5000]
+    if not found:
+        return None, None
+    lo, hi = min(found), max(found)
+    return lo, (hi if hi != lo else None)
+
+
 def num(value):
     m = re.search(r"\d+(\.\d+)?", str(value or "").replace(",", ""))
     if not m:
@@ -350,6 +360,9 @@ def build_docs(cols, rows, from_year=None, suv_hints=None):
         "url": find_col(cols, "출처"),
         "basis": find_col(cols, "연비기준"),
         "note": find_col(cols, "비고"),
+        # 공차중량 (kg) — 에너지공단 엑셀에 칸이 있으면 같이 읽어요. 단종 모델 파일은 '공차중량'(예: 1250 또는 1250~1290) · '무게출처'
+        "weight": find_col(cols, "공차중량", "차량중량", "CURB_WEIGHT", "EMPTY_WEIGHT", "WEIGHT"),
+        "weight_src": find_col(cols, "무게출처"),
     }
     missing = [k for k in ("name", "maker", "combined") if not c[k]]
     if missing:
@@ -418,11 +431,15 @@ def build_docs(cols, rows, from_year=None, suv_hints=None):
             "highwayKmL": num(get(row, "highway")),
             "grade": int(grade.group(1)) if grade else None,
             "gradeLabel": grade_label or None,
+            # 공차중량: 앱 화면에는 보여 주지 않아요 (서버 /api/car-models 가 내보내지 않음) — 나중에 계산용
+            "weightKg": weight_of(get(row, "weight"))[0],
+            "weightMaxKg": weight_of(get(row, "weight"))[1],
             "source": {"dataset": dataset, "sourceId": source_id, "fetchedAt": now},
         }
         if discontinued:  # 어디서 가져온 값인지 남겨 둬요 (구연비는 2012년 이전 측정 방식이라 신연비보다 높게 나와요)
             docs[source_id]["source"].update(
-                url=get(row, "url") or None, basis=get(row, "basis") or None, note=get(row, "note") or None)
+                url=get(row, "url") or None, basis=get(row, "basis") or None, note=get(row, "note") or None,
+                weightUrl=get(row, "weight_src") or None)
     return list(docs.values()), skipped, dataset, c
 
 

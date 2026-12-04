@@ -25,6 +25,9 @@ const carModelSchema = new Schema(
     highwayKmL: Number,
     grade: { type: Number, min: 1, max: 5 }, // 연비 등급 (1~5등급일 때만)
     gradeLabel: String, // CSV '등급' 그대로 (예: '3등급', 'PHEV', '경형')
+    // 공차중량 (kg) — 계산용으로만 저장해요. 앱 화면에는 보여 주지 않아요 (/api/car-models 응답에 넣지 않음)
+    weightKg: Number, // 트림에 따라 다르면 가벼운 쪽
+    weightMaxKg: Number, // 트림에 따라 다르면 무거운 쪽 (같으면 비워요)
     source: {
       dataset: String, // kea_min24 · 15083023 (에너지공단) / discontinued_official (단종 국산차, data/discontinued_cars.csv)
       sourceId: String,
@@ -32,6 +35,7 @@ const carModelSchema = new Schema(
       url: String, // 단종 모델만: 정부 신고 연비를 인용한 출처
       basis: String, // 단종 모델만: '신연비' 또는 '구연비'(2012년 이전 측정 방식)
       note: String, // 단종 모델만: 기준 휠 등 메모
+      weightUrl: String, // 단종 모델만: 공차중량 출처
     },
   },
   { timestamps: true, collection: 'car_models' },
