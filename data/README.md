@@ -90,10 +90,11 @@ python load_car_models.py raw/car_models.csv --dry-run
 에너지공단 자료에는 지금 신고가 남아 있는 차만 있어서 2010년 이후 단종된 국산차(LF 쏘나타, 올 뉴 투싼, 티볼리 에어 디젤 등)가 빠져 있어요.
 `data/discontinued_cars.csv`는 그 차들의 **정부 신고 복합연비**(도심·고속은 있을 때만)를 제조사 공식 제원·출시 보도자료를 인용한 출처에서 모은 표예요. 출처 링크는 `출처` 칸에 있어요.
 
+**서버가 켜질 때 자동으로 넣어요.** 서버용 사본은 `server/src/data/discontinuedCarModels.json`이고, CSV를 고쳤으면 이것만 다시 만들어 주세요.
 ```bash
-python load_car_models.py raw/kea_2010_2026.xlsx --replace   # 에너지공단 데이터 먼저
-python load_car_models.py discontinued_cars.csv --dry-run    # 단종 모델 미리보기
-python load_car_models.py discontinued_cars.csv              # 단종 모델 넣기
+python load_car_models.py discontinued_cars.csv --dry-run                                             # 미리보기
+python load_car_models.py discontinued_cars.csv --export-json ../server/src/data/discontinuedCarModels.json  # 서버용 JSON 다시 만들기
+python load_car_models.py discontinued_cars.csv                                                       # (선택) 서버 없이 DB에 바로 넣기
 ```
 
 - 한 줄이 '연식시작~연식끝' 기간이라서 해마다 한 줄로 펼쳐서 넣어요 (화면이 연식별로 골라요).
