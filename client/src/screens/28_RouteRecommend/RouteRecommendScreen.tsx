@@ -22,7 +22,7 @@ import './RouteRecommendScreen.css'
 
 const ROUTE_DRAG_THRESHOLD = 6
 const ROUTE_FLICK_VELOCITY = 0.35
-const DEFAULT_AVG_FUEL_WON = 1680 // 휘발유 참고 유가 (원/L)
+const DEFAULT_AVG_FUEL_WON = 1853 // 휘발유 참고 유가 (원/L) — 오피넷 전국 평균 2026-12-04 기준
 const DEFAULT_KM_PER_L = 13.5 // 평균 연비 (km/L)
 const MAX_WAYPOINTS = 3
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))

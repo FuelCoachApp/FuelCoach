@@ -13,7 +13,9 @@ const FuelPrice = require('../models/FuelPrice');
 const MIN_TRIP_M = 300; // 이만큼(m)은 움직여야 주행으로 쳐요 (앱: client/src/lib/trips.ts 와 같은 값)
 const REAL_WORLD_FACTOR = 0.85; // 실제 도로 연비 = 공인연비 × 0.85
 const DEFAULT_KML = { GASOLINE: 12, DIESEL: 14, LPG: 9, HYBRID: 17 }; // 차 정보가 없을 때 쓰는 연비(km/L)
-const DEFAULT_PRICE = { GASOLINE: 1700, DIESEL: 1600, LPG: 1000 }; // 유가 정보가 없을 때 쓰는 값(원/L)
+// 유가 정보(DB 오피넷 값)가 없을 때 쓰는 값(원/L) — 오피넷 전국 평균 2026-12-04 기준
+//   (휘발유 1852.92 · 경유 1840.54 · LPG 1178.10). 화면 기본값(client/src/lib/fuelPrice.ts)도 같이 바꿔요
+const DEFAULT_PRICE = { GASOLINE: 1853, DIESEL: 1841, LPG: 1178 };
 
 const RATE_PER_FOLLOWED = 0.03; // 코칭을 1번 따르면 +3%
 const RATE_PER_HARD = 0.02; // 급가속·급제동 1번 −2%

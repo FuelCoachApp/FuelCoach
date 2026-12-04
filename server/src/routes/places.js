@@ -11,6 +11,7 @@ const Place = require('../models/Place');
 const FuelPrice = require('../models/FuelPrice');
 const { searchPlaces, reverseGeocode, searchGasStations } = require('../services/kakao');
 const { httpError } = require('../utils/httpError');
+const { DEFAULT_PRICE } = require('../services/fuelSaving');
 
 const KINDS = ['HOME', 'WORK', 'CUSTOM'];
 const MAX_PLACES = 40; // 한 사람이 저장할 수 있는 장소 수, 집 포함 (화면: client/src/lib/favorites.ts MAX_FAVORITES)
@@ -73,7 +74,7 @@ router.get('/gas-stations', async (req, res) => {
   const stations = await searchGasStations(x, y, radius);
 
   // DB에 저장된 최근 평균 유가가 있으면 함께 전달해요 (없으면 기본 참고 유가)
-  let avgFuelWon = fuel === 'DIESEL' ? 1540 : fuel === 'LPG' ? 1050 : 1680;
+  let avgFuelWon = DEFAULT_PRICE[fuel];
   let fuelDate = null;
   if (mongoose.connection.readyState === 1) {
     const latest = await FuelPrice.findOne({ fuel }).sort({ date: -1 }).lean().catch(() => null);

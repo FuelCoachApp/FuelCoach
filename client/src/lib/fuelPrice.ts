@@ -10,11 +10,11 @@ export const PRICE_FUEL_LABEL: Record<PriceFuel, string> = { GASOLINE: '휘발�
 
 type Latest = Record<PriceFuel, { won: number; date: string | null; source: 'opinet' | 'default' }>
 
-// 서버(services/fuelSaving.js DEFAULT_PRICE)와 같은 기본값
+// 서버(services/fuelSaving.js DEFAULT_PRICE)와 같은 기본값 — 오피넷 전국 평균 2026-12-04 기준
 const DEFAULT_LATEST: Latest = {
-  GASOLINE: { won: 1700, date: null, source: 'default' },
-  DIESEL: { won: 1600, date: null, source: 'default' },
-  LPG: { won: 1000, date: null, source: 'default' },
+  GASOLINE: { won: 1853, date: null, source: 'default' },
+  DIESEL: { won: 1841, date: null, source: 'default' },
+  LPG: { won: 1178, date: null, source: 'default' },
 }
 
 export const latestFuelPrices = createStore<Latest>('soz.fuelPriceLatest', DEFAULT_LATEST)
