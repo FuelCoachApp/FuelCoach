@@ -22,12 +22,47 @@ export function updateVoice(patch: Partial<VoiceSettings>) {
   voiceSettings.set((v) => ({ ...v, ...patch }))
 }
 
+// 젊은 여성 한국어 목소리 우선순위 (기기·브라우저마다 설치된 목소리가 달라서 있는 것 중 먼저 골라요)
+const PREFERRED_KO_VOICE_PATTERNS = [
+  'google 한국의', // Chrome (Google 한국의)
+  'microsoft sunhi online', // Edge / Windows 자연스러운 여성 (Microsoft SunHi Online)
+  'sunhi', // Windows / Edge (Microsoft SunHi)
+  'yuna', // iPhone / iPad / Mac (Yuna)
+  '유나', // iOS 한글 표기 대비
+  'ko-kr-x-ism', // Android Google TTS 여성
+  'ko-kr-x-kob', // Android Google TTS 여성
+  'heami', // Windows 기본 여성 (Microsoft Heami)
+  'sora', // macOS 여성
+  'smtf', // Samsung TTS 여성
+]
+
 let koVoice: SpeechSynthesisVoice | null | undefined
-function pickKoreanVoice() {
+
+function pickKoreanVoice(): SpeechSynthesisVoice | null {
   if (koVoice !== undefined && koVoice !== null) return koVoice
-  const voices = window.speechSynthesis?.getVoices() ?? []
-  koVoice = voices.find((v) => v.lang?.toLowerCase().startsWith('ko')) ?? null
+  const voices = typeof window !== 'undefined' ? (window.speechSynthesis?.getVoices() ?? []) : []
+  const koVoices = voices.filter((v) => v.lang?.toLowerCase().startsWith('ko'))
+  if (koVoices.length === 0) return null
+
+  for (const pattern of PREFERRED_KO_VOICE_PATTERNS) {
+    const matched = koVoices.find((v) => v.name?.toLowerCase().includes(pattern))
+    if (matched) {
+      koVoice = matched
+      return koVoice
+    }
+  }
+
+  koVoice = koVoices[0] ?? null
   return koVoice
+}
+
+// 브라우저는 목소리 목록을 비동기로 불러오므로, 목록이 준비되면 우선순위로 다시 골라요
+if (typeof window !== 'undefined' && window.speechSynthesis) {
+  window.speechSynthesis.getVoices()
+  window.speechSynthesis.addEventListener?.('voiceschanged', () => {
+    koVoice = undefined
+    pickKoreanVoice()
+  })
 }
 
 /**
