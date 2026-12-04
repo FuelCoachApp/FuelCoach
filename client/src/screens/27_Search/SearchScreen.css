@@ -41,31 +41,6 @@
   place-items: center;
   background: var(--muted);
 }
-.search__quick {
-  display: flex;
-  align-items: center;
-  margin: -4px 0 10px;
-}
-.search__home-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 700;
-}
-.search__home-btn svg {
-  color: var(--mint);
-}
-.search__home-btn:active {
-  background: var(--mint-tint);
-  border-color: var(--mint);
-}
 .search__section {
   margin: 12px 0 4px;
   font-size: 12px;
