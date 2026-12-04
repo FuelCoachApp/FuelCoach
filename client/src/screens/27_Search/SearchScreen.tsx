@@ -49,10 +49,10 @@ export function SearchScreen() {
 
   const placeholder =
     mode === 'pick-place'
-      ? '즐겨찾기할 천안 장소 검색'
+      ? '즐겨찾기할 장소 검색'
       : mode === 'pick-via'
-        ? '경유할 천안 장소 검색'
-        : '천안 어디로 갈까요?'
+        ? '경유할 장소 검색'
+        : '어디로 갈까요?'
 
   return <PlaceSearch placeholder={placeholder} onPick={handlePick} onBack={() => navigate(-1)} remember={!mode} />
 }

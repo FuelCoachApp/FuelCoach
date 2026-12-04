@@ -136,7 +136,7 @@ export function PlaceSearch({ placeholder, onPick, onBack, label = '목적지 �
       )}
 
       {q && !loading && !error && places.length === 0 && recent.length === 0 && (
-        <p className="search__empty">천안 지역에서 '{q}'에 맞는 장소가 없어요.</p>
+        <p className="search__empty">'{q}'에 맞는 장소가 없어요.</p>
       )}
       {error && <p className="search__empty search__empty--error">{error}</p>}
     </main>
