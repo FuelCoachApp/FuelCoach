@@ -50,6 +50,8 @@ module.exports = {
     pass: process.env.SMTP_PASS || '',
     from: process.env.MAIL_FROM || process.env.SMTP_USER || '',
   },
+  // 오피넷 전국 평균 유가 자동 갱신 (비워 두면 꺼지고 기본 유가를 써요)
+  opinetKey: process.env.OPINET_KEY || '',
   // 음성 안내 (Azure 음성, 무료 등급 F0). 비워 두면 서버 음성은 꺼지고 앱이 기기 목소리로 읽어요.
   tts: {
     key: process.env.AZURE_SPEECH_KEY || '',

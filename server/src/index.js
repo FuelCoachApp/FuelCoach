@@ -5,6 +5,7 @@ const { createApp } = require('./app');
 const { User } = require('./models'); // 모델 등록 (DB에 연결되면 인덱스도 자동으로 만들어져요)
 const { seedDiscontinuedCarModels } = require('./services/seedCarModels');
 const { checkTts } = require('./services/tts');
+const { startFuelPriceSync } = require('./services/opinet');
 
 async function main() {
   if (await connectDB(config.mongoUri)) {
@@ -14,6 +15,8 @@ async function main() {
     seedDiscontinuedCarModels()
       .then((r) => console.log(`[DB] 단종차 공인연비 ${r.kept}개 준비 (새로 넣음 ${r.inserted}, 에너지공단과 겹쳐 건너뜀 ${r.skipped}, 지움 ${r.removed})`))
       .catch((err) => console.warn(`[DB] 단종차 공인연비 넣기 실패: ${err.message}`));
+    // 오피넷 전국 평균 유가: 지금 한 번 + 6시간마다 (OPINET_KEY 가 있을 때만)
+    startFuelPriceSync();
   }
   createApp().listen(config.port, () => {
     console.log(`[서버] 실행 중: http://localhost:${config.port}/api/health`);
