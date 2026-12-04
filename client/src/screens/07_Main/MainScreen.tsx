@@ -403,7 +403,8 @@ export function MainScreen() {
                 <ListRow
                   key={`place-${p.id}`}
                   leading={
-                    <span className="star-tile">
+                    // 집은 주소 글자색, 즐겨찾기(별)는 노란색 그대로
+                    <span className={`star-tile${p.kind === 'HOME' ? ' star-tile--muted' : ''}`}>
                       <Icon name={p.kind === 'HOME' ? 'home' : 'star'} size={16} />
                     </span>
                   }
@@ -435,7 +436,7 @@ export function MainScreen() {
             recentPlaces.map((r) => (
               <div key={r.id} className="home-recent-row">
                 <ListRow
-                  leading={<span className="star-tile"><Icon name="pin" size={16} /></span>}
+                  leading={<span className="star-tile star-tile--muted"><Icon name="pin" size={16} /></span>}
                   title={r.name}
                   sub={placeSub(r.address, r.x, r.y, r.count > 1 ? `${r.count}회 방문` : undefined)}
                   onClick={() => handleOpenRecent(r)}

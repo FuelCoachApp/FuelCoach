@@ -58,6 +58,10 @@
   display: grid;
   place-items: center;
 }
+/* 집 · 최근 목적지 아이콘: 아래 주소 글자와 같은 색 (별 즐겨찾기만 노란색) */
+.star-tile--muted {
+  color: var(--text-2);
+}
 .option-card {
   width: 100%;
   display: flex;
