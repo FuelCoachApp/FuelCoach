@@ -14,6 +14,7 @@ import {
 } from '../../lib/favorites'
 import { shortAddress, useRecentPlaces, type RecentPlace } from '../../lib/recentSearch'
 import { formatDistanceLabel, setActiveRoute } from '../../lib/routeSelection'
+import { updateVoice, voiceSettings } from '../../lib/voice'
 import './MainScreen.css'
 
 type HomeTab = 'favorites' | 'recent'
@@ -32,7 +33,8 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 export function MainScreen() {
   const navigate = useNavigate()
   const [tab, setTab] = useState<HomeTab>('favorites')
-  const [coachVoiceOn, setCoachVoiceOn] = useState(true)
+  // 코칭 음성 켜짐/꺼짐 — 주행 화면 · 세부설정 · 설정 화면과 같은 값 (브라우저에 저장)
+  const coachVoiceOn = voiceSettings.useValue().coachOn
   const [snap, setSnap] = useState<SheetSnap>('half')
   // 지도를 움직이는 동안 true — 패널을 잠깐 내려요 (snap 은 그대로 두어서 멈추면 원래 자리로 돌아와요)
   const [mapMoving, setMapMoving] = useState(false)
@@ -235,7 +237,7 @@ export function MainScreen() {
   // 안심주행 시작
   const handleSafeDrive = () => navigate('/drive/safe')
   // 코칭 음성 켜기/끄기
-  const handleToggleCoachVoice = () => setCoachVoiceOn((v) => !v)
+  const handleToggleCoachVoice = () => updateVoice({ coachOn: !coachVoiceOn })
   // 지도를 실시간 내 위치로 이동·추적
   const handleLocate = () => {
     endMapMove()
