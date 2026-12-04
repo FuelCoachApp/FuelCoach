@@ -26,9 +26,12 @@ const carModelSchema = new Schema(
     grade: { type: Number, min: 1, max: 5 }, // 연비 등급 (1~5등급일 때만)
     gradeLabel: String, // CSV '등급' 그대로 (예: '3등급', 'PHEV', '경형')
     source: {
-      dataset: String,
+      dataset: String, // kea_min24 · 15083023 (에너지공단) / discontinued_official (단종 국산차, data/discontinued_cars.csv)
       sourceId: String,
       fetchedAt: Date,
+      url: String, // 단종 모델만: 정부 신고 연비를 인용한 출처
+      basis: String, // 단종 모델만: '신연비' 또는 '구연비'(2012년 이전 측정 방식)
+      note: String, // 단종 모델만: 기준 휠 등 메모
     },
   },
   { timestamps: true, collection: 'car_models' },

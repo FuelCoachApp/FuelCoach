@@ -6,12 +6,16 @@
   A) 수송통합운영시스템 '자동차 표시연비 검색' 엑셀 (.xlsx)  ← 추천: 출시년도·연료·배기량·변속이 있어요
      https://min24.energy.or.kr → 정보마당 → 자동차 표시연비 검색 → 출시년도 고르고 검색 → 엑셀 다운로드
   B) 공공데이터포털 '한국에너지공단_자동차 표시연비 정보'(15083023) CSV — 연식·연료 칸이 없어요
+  C) discontinued_cars.csv — 에너지공단 자료에 없는 2010년 이후 국산 단종 모델 (제조사 발표 정부 신고 연비, 출처 칸 포함)
+     연식시작~연식끝을 해마다 한 줄로 펼쳐 넣고, 에너지공단 자료에 같은 차·연식이 이미 있으면 그 연식은 건너뛰어요
 
 사용법 (data 폴더에서, 가상환경 켠 상태)
     pip install openpyxl pymongo python-dotenv
     python load_car_models.py raw/kea_2010_2026.xlsx --dry-run    # DB에 안 넣고 미리보기만
     python load_car_models.py raw/kea_2010_2026.xlsx --replace    # 넣고, 다른 파일로 넣었던 옛 데이터는 지우기
     python load_car_models.py raw/새파일.xlsx --prune             # 같은 종류 파일을 새로 받았을 때 (없어진 모델만 지우기)
+    python load_car_models.py discontinued_cars.csv              # 단종 모델 추가 (에너지공단 데이터를 넣은 뒤에)
+--replace 는 에너지공단 데이터끼리만 바꿔요. 단종 모델(C)은 지우지 않아요.
 여러 번 돌려도 중복이 생기지 않아요. 이미 등록한 차는 공인연비를 복사해 둬서 지워져도 지난 기록 계산은 안 바뀌어요.
 
 연료 칸이 없으면(B) 모델명(예: '쏘렌토 2.2디젤', 'BMW 320d', 'K5 2.0LPI')으로 연료를 알아내고,
@@ -32,6 +36,7 @@ from pathlib import Path
 COLLECTION = "car_models"
 DATASET_PORTAL = "kea_min24"  # 수송통합운영시스템 엑셀 (연식 있음)
 DATASET_CSV = "15083023"  # 공공데이터포털 CSV (연식 없음)
+DATASET_DISCONTINUED = "discontinued_official"  # data/discontinued_cars.csv (단종 국산차, 정부 신고 연비를 손으로 모은 것)
 
 # 제조사 이름 → 화면에 보여 줄 이름. 먼저 '주식회사' 같은 말과 띄어쓰기를 떼고 찾아요.
 MAKER_EXACT = {
@@ -39,7 +44,7 @@ MAKER_EXACT = {
     "기아": "기아", "기아자동차": "기아",
     "케이지모빌리티": "KG모빌리티", "KG모빌리티": "KG모빌리티", "쌍용": "KG모빌리티", "쌍용자동차": "KG모빌리티",
     "르노코리아": "르노코리아", "르노코리아자동차": "르노코리아", "르노삼성": "르노코리아", "르노삼성자동차": "르노코리아",
-    "한국지엠": "쉐보레 · 캐딜락 (GM)", "GM": "쉐보레 · 캐딜락 (GM)", "GM대우": "쉐보레 · 캐딜락 (GM)", "지엠대우": "쉐보레 · 캐딜락 (GM)",
+    "한국지엠": "쉐보레 · 캐딜락 (GM)", "쉐보레": "쉐보레 · 캐딜락 (GM)", "GM": "쉐보레 · 캐딜락 (GM)", "GM대우": "쉐보레 · 캐딜락 (GM)", "지엠대우": "쉐보레 · 캐딜락 (GM)",
     "지엠아시아퍼시픽지역본부": "쉐보레 · 캐딜락 (GM)",
     "벤츠": "벤츠", "메르세데스-벤츠코리아": "벤츠", "메르세데스벤츠코리아": "벤츠",
     "BMW": "BMW", "BMW코리아": "BMW", "MINI": "MINI", "롤스로이스": "롤스로이스",
@@ -322,12 +327,22 @@ def build_docs(cols, rows, from_year=None, suv_hints=None):
         "body": find_col(cols, "유형"),
         "cc": find_col(cols, "배기량", "ENGINE_DISPLACEMENT", "BAEGI"),
         "gear": find_col(cols, "변속형식", "변속", "GEAR_TYPE", "GEAR_FORM_NM"),
+        # 단종 모델 파일(C)에만 있는 칸
+        "family": find_col(cols, "차이름"),
+        "year_from": find_col(cols, "연식시작"),
+        "year_to": find_col(cols, "연식끝"),
+        "url": find_col(cols, "출처"),
+        "basis": find_col(cols, "연비기준"),
+        "note": find_col(cols, "비고"),
     }
     missing = [k for k in ("name", "maker", "combined") if not c[k]]
     if missing:
         sys.exit(f"[오류] 꼭 필요한 칸({', '.join(missing)})을 못 찾았어요. 파일의 칸: {cols}")
-    dataset = DATASET_PORTAL if c["year"] else DATASET_CSV
+    discontinued = bool(c["year_from"] and c["url"])
+    dataset = DATASET_DISCONTINUED if discontinued else DATASET_PORTAL if c["year"] else DATASET_CSV
     get = lambda row, k: clean(row.get(c[k])) if c[k] else ""
+    if discontinued:
+        rows = expand_years(rows, c)
 
     now = datetime.now(timezone.utc)
     docs, skipped = {}, Counter()
@@ -336,7 +351,7 @@ def build_docs(cols, rows, from_year=None, suv_hints=None):
         if not name or not maker_raw:
             skipped["이름·제조사 없음"] += 1
             continue
-        year = int(num(get(row, "year")) or 0) or None if c["year"] else None
+        year = row.get("_year") or (int(num(get(row, "year")) or 0) or None if c["year"] else None)
         if not year:
             m = RE_YEAR.search(name)
             year = 2000 + int(next(g for g in m.groups() if g)) if m else None
@@ -359,7 +374,7 @@ def build_docs(cols, rows, from_year=None, suv_hints=None):
             continue
 
         maker = short_maker(maker_raw)
-        family = family_of(name, maker)
+        family = get(row, "family") or family_of(name, maker)
         cc = num(get(row, "cc"))
         cc = int(cc) if cc and cc > 300 else None
         trim, engine = trim_of(name, fuel, cc)
@@ -389,7 +404,23 @@ def build_docs(cols, rows, from_year=None, suv_hints=None):
             "gradeLabel": grade_label or None,
             "source": {"dataset": dataset, "sourceId": source_id, "fetchedAt": now},
         }
+        if discontinued:  # 어디서 가져온 값인지 남겨 둬요 (구연비는 2012년 이전 측정 방식이라 신연비보다 높게 나와요)
+            docs[source_id]["source"].update(
+                url=get(row, "url") or None, basis=get(row, "basis") or None, note=get(row, "note") or None)
     return list(docs.values()), skipped, dataset, c
+
+
+def expand_years(rows, c):
+    """단종 모델 파일: '연식시작~연식끝' 한 줄 → 해마다 한 줄 (화면이 연식별로 고르게 돼 있어서)"""
+    out = []
+    for row in rows:
+        start, end = num(row.get(c["year_from"])), num(row.get(c["year_to"]))
+        if not start:
+            continue
+        start, end = int(start), int(end or start)
+        for y in range(start, max(start, end) + 1):
+            out.append({**row, "_year": y})
+    return out
 
 
 # ---------------------------------------------------------------- 저장
@@ -403,6 +434,13 @@ def save(docs, collection, dataset, prune=False, replace=False):
     existing = {e["source"]["sourceId"]: e for e in collection.find({"source.dataset": dataset})}
     now = datetime.now(timezone.utc)
     new_docs, ops = [], []
+    overlap = 0
+    if dataset == DATASET_DISCONTINUED:
+        # 에너지공단 자료에 같은 제조사·차 이름·연식이 있으면 그쪽을 써요 (공식 자료 우선, 목록에 두 번 안 나오게)
+        official = {(e["maker"], e["family"], e.get("year")) for e in collection.find(
+            {"source.dataset": {"$ne": DATASET_DISCONTINUED}}, {"maker": 1, "family": 1, "year": 1})}
+        kept = [d for d in docs if (d["maker"], d["family"], d["year"]) not in official]
+        overlap, docs = len(docs) - len(kept), kept
     for d in docs:
         fields = {k: v for k, v in d.items() if k != "source"}
         old = existing.get(d["source"]["sourceId"])
@@ -420,9 +458,9 @@ def save(docs, collection, dataset, prune=False, replace=False):
         gone = [e["_id"] for sid, e in existing.items() if sid not in keep]
         if gone:
             removed += collection.delete_many({"_id": {"$in": gone}}).deleted_count
-    if replace:  # 다른 파일(예: 연식 없는 CSV)로 넣었던 데이터 지우기
-        removed += collection.delete_many({"source.dataset": {"$ne": dataset}}).deleted_count
-    return len(new_docs), len(ops), removed
+    if replace and dataset != DATASET_DISCONTINUED:  # 다른 에너지공단 파일(예: 연식 없는 CSV)로 넣었던 데이터 지우기 — 단종 모델은 남겨요
+        removed += collection.delete_many({"source.dataset": {"$nin": [dataset, DATASET_DISCONTINUED]}}).deleted_count
+    return len(new_docs), len(ops), removed, overlap
 
 
 def get_collection():
@@ -487,8 +525,9 @@ def main():
     if args.dry_run:
         print("[미리보기] --dry-run이라 DB에는 넣지 않았어요.")
         return
-    inserted, updated, removed = save(docs, get_collection(), dataset, args.prune, args.replace)
-    print(f"[저장] 새로 넣음 {inserted}개, 바뀐 값 갱신 {updated}개" + (f", 지움 {removed}개" if args.prune or args.replace else ""))
+    inserted, updated, removed, overlap = save(docs, get_collection(), dataset, args.prune, args.replace)
+    print(f"[저장] 새로 넣음 {inserted}개, 바뀐 값 갱신 {updated}개" + (f", 지움 {removed}개" if args.prune or args.replace else "")
+          + (f", 에너지공단 자료에 이미 있어 건너뜀 {overlap}개" if overlap else ""))
 
 
 if __name__ == "__main__":
