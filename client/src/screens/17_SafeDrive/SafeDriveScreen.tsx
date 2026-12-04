@@ -28,6 +28,7 @@ import { appSettings } from '../../lib/appSettings'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
+import { useCameraVoice } from '../../hooks/useCameraVoice'
 import '../12_Drive/DriveScreen.css'
 import './SafeDriveScreen.css'
 
@@ -82,6 +83,8 @@ export function SafeDriveScreen() {
   const aheadCamera = upcomingCamera(upcoming)
 
   /* ---------- 강조 · 음성 (주행 화면과 같아요) ---------- */
+  // 단속카메라 위치는 길안내 음성으로 먼저 알려요
+  const cameraSaid = useCameraVoice(upcoming, live.speedKmh, voice.guideOn, voice.guideVol)
   const [pulse, setPulse] = useState<Emphasis>('none')
   const [pulseKey, setPulseKey] = useState(0)
   const alertId = coachAlert?.id ?? null
@@ -102,7 +105,11 @@ export function SafeDriveScreen() {
       setPulseKey((k) => k + 1)
     }
     const t = setTimeout(() => setPulse('none'), 2600)
-    if (voice.coachOn) speak(coachAlert.voice, voice.coachVol, true)
+    if (voice.coachOn) {
+      // 방금 길안내 음성으로 카메라 위치를 알렸으면, 코칭 문장만 이어서 읽어요 (끊지 않고)
+      if (active?.point.type === 'CAMERA' && cameraSaid(active.point.id)) speak(coachAlert.message, voice.coachVol)
+      else speak(coachAlert.voice, voice.coachVol, true)
+    }
     return () => {
       clearTimeout(t)
       setPulse('none')

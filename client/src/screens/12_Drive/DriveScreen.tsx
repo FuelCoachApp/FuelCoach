@@ -28,6 +28,7 @@ import { appSettings } from '../../lib/appSettings'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
+import { useCameraVoice } from '../../hooks/useCameraVoice'
 import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
 import { PlaceSearch } from '../../components/search/PlaceSearch'
 import { Button } from '../../components/ui'
@@ -178,6 +179,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (pulseTimer.current) clearTimeout(pulseTimer.current)
   }, [])
 
+  // 단속카메라 위치는 길안내 음성으로 먼저 알려요 (코칭 음성보다 위에 있어야 같은 순간에 먼저 읽어요)
+  const cameraSaid = useCameraVoice(upcoming, live.speedKmh, voice.guideOn, voice.guideVol)
+
   // 새 코칭 알림이 뜨는 순간: 강조 + 음성(또는 '띵')
   const alertId = coachAlert?.id ?? null
   // 같은 지점은 1분 안에 다시 울리지 않아요 (알림이 잠깐 꺼졌다 켜져도 반복하지 않게)
@@ -193,7 +197,11 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     }
     // 단속카메라는 제한속도를 넘을 때만 빨갛게 깜빡여요 (아래 overspeed). 나머지 코칭은 초록으로 한 번
     if (active?.point.type !== 'CAMERA') firePulse('coach')
-    if (voice.coachOn) speak(coachAlert.voice, voice.coachVol, true)
+    if (voice.coachOn) {
+      // 방금 길안내 음성으로 카메라 위치를 알렸으면, 위치는 빼고 코칭 문장만 이어서 읽어요 (끊지 않고)
+      if (active?.point.type === 'CAMERA' && cameraSaid(active.point.id)) speak(coachAlert.message, voice.coachVol)
+      else speak(coachAlert.voice, voice.coachVol, true)
+    }
     // 알림이 새로 뜰 때만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertId])

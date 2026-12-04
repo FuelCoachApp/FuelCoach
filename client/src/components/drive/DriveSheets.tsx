@@ -41,7 +41,7 @@ export function DriveMenuSheet({ onClose, onChangeRoute, onEnd }: MenuProps) {
         <div className="setting-row dm-row">
           <div>
             <div className="setting-row__title">길안내 음성</div>
-            <div className="setting-row__sub">회전 · 남은 거리 안내</div>
+            <div className="setting-row__sub">회전 · 단속카메라 · 남은 거리 안내</div>
           </div>
           <Toggle checked={v.guideOn} onChange={(on) => updateVoice({ guideOn: on })} label="길안내 음성" />
         </div>

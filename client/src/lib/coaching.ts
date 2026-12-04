@@ -64,6 +64,28 @@ export function alertText(point: CoachPoint, distM: number) {
   }
 }
 
+/* ---------- 단속카메라 위치 음성 (길안내 음성으로) ----------
+   코칭 카드와 따로, 내비처럼 카메라 위치와 제한속도를 먼저 알려요.
+   예) "300미터 앞, 과속 단속 카메라가 있습니다. 제한속도 50킬로미터입니다." */
+export function cameraKind(point: CoachPoint) {
+  const e = point.attrs?.enforcement ?? ''
+  if (e.includes('구간')) return '구간 단속 카메라'
+  if (e.includes('신호')) return '신호 단속 카메라'
+  return '과속 단속 카메라'
+}
+
+/** 몇 m 앞에서 알릴지: 빠를수록 일찍 (시속 80km 이상이면 600m, 아니면 350m 앞) */
+export function cameraAnnounceM(speedKmh: number) {
+  return speedKmh >= 80 ? 600 : 350
+}
+
+/** 소리로 읽을 문장 (거리는 100m 단위로 내려서: 340m → '300미터') */
+export function cameraVoice(point: CoachPoint, distM: number) {
+  const limit = Number(point.attrs?.limitKmh) || null
+  const where = distM < 100 ? '잠시 후' : `${spokenDistance(formatDistance(Math.floor(distM / 100) * 100))} 앞,`
+  return `${where} ${cameraKind(point)}가 있습니다.${limit ? ` 제한속도 ${limit}킬로미터입니다.` : ''}`
+}
+
 /** '300m' → '300미터', '1.2km' → '1.2킬로미터' */
 export function spokenDistance(text: string) {
   return text.endsWith('km') ? text.replace('km', '킬로미터') : text.replace('m', '미터')
