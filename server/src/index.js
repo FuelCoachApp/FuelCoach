@@ -4,6 +4,7 @@ const { connectDB } = require('./db');
 const { createApp } = require('./app');
 const { User } = require('./models'); // 모델 등록 (DB에 연결되면 인덱스도 자동으로 만들어져요)
 const { seedDiscontinuedCarModels } = require('./services/seedCarModels');
+const { checkTts } = require('./services/tts');
 
 async function main() {
   if (await connectDB(config.mongoUri)) {
@@ -17,6 +18,10 @@ async function main() {
   createApp().listen(config.port, () => {
     console.log(`[서버] 실행 중: http://localhost:${config.port}/api/health`);
   });
+  // 음성 안내: Azure 키가 맞는지 확인만 해요 (글자 사용량은 안 써요)
+  checkTts()
+    .then((r) => console.log(r.ok ? `[음성] Azure 음성 준비됐어요 (${r.reason})` : `[음성] 서버 음성 꺼짐 — ${r.reason}`))
+    .catch((err) => console.warn(`[음성] Azure 음성 확인 실패 — ${err.message}`));
 }
 
 main();

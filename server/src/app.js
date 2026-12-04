@@ -13,6 +13,7 @@ const reportsRouter = require('./routes/reports');
 const vehiclesRouter = require('./routes/vehicles');
 const fuelPricesRouter = require('./routes/fuelPrices');
 const { router: carModelsRouter } = require('./routes/carModels');
+const ttsRouter = require('./routes/tts');
 const { requireAuth } = require('./middleware/auth');
 
 function createApp() {
@@ -33,6 +34,7 @@ function createApp() {
   app.use('/api/vehicles', requireAuth, vehiclesRouter);
   app.use('/api/fuel-prices', requireAuth, fuelPricesRouter);
   app.use('/api/car-models', requireAuth, carModelsRouter);
+  app.use('/api/tts', requireAuth, ttsRouter);
 
   // 없는 주소
   app.use((req, res) => {

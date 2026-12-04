@@ -50,4 +50,11 @@ module.exports = {
     pass: process.env.SMTP_PASS || '',
     from: process.env.MAIL_FROM || process.env.SMTP_USER || '',
   },
+  // 음성 안내 (Azure 음성, 무료 등급 F0). 비워 두면 서버 음성은 꺼지고 앱이 기기 목소리로 읽어요.
+  tts: {
+    key: process.env.AZURE_SPEECH_KEY || '',
+    region: process.env.AZURE_SPEECH_REGION || 'koreacentral',
+    voice: process.env.AZURE_SPEECH_VOICE || 'ko-KR-SunHiNeural', // 젊은 여성 목소리
+    rate: process.env.AZURE_SPEECH_RATE || '+5%', // 읽는 빠르기
+  },
 };
