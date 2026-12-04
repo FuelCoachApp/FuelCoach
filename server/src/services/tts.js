@@ -75,7 +75,7 @@ async function synthesize(text) {
 
 /** 서버를 켤 때 키가 맞는지만 확인 (목소리 목록 조회라 글자 사용량은 안 써요) */
 async function checkTts() {
-  if (!enabled()) return { ok: false, reason: 'server/.env 에 AZURE_SPEECH_KEY 가 없어서 기기 목소리로 읽어요' };
+  if (!enabled()) return { ok: false, reason: 'AZURE_SPEECH_KEY 가 없어서 기기 목소리로 읽어요 (server/.env 또는 배포 환경 변수)' };
   const res = await fetch(`https://${config.tts.region}.tts.speech.microsoft.com/cognitiveservices/voices/list`, {
     headers: { 'Ocp-Apim-Subscription-Key': config.tts.key },
     signal: AbortSignal.timeout(TIMEOUT_MS),

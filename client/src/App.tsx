@@ -2,6 +2,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ScrollKeeper } from './components/layout/ScrollKeeper'
 import { RequireAuth } from './components/auth/RequireAuth'
+import { ServerWake } from './components/layout/ServerWake'
 import { WithdrawScreen } from './screens/36_Withdraw/WithdrawScreen'
 import { ScreenListScreen } from './screens/00_ScreenList/ScreenListScreen'
 import { ComingSoonScreen } from './screens/99_ComingSoon/ComingSoonScreen'
@@ -48,6 +49,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <ScrollKeeper />
+      <ServerWake />
       <Routes>
         {/* 앱 시작: 로딩 화면 → 로그인 → 메인 */}
         <Route path="/" element={<Navigate to="/splash" replace />} />

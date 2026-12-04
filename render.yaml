@@ -1,0 +1,32 @@
+# Render 배포 설정 — 서버(server 폴더)만 올려요. 화면(client)은 Vercel 에 올려요. 순서는 DEPLOY.md 참고
+# Render 대시보드 → New → Blueprint → 이 저장소를 고르면 아래 설정대로 서버가 만들어져요.
+# sync: false 인 값은 처음 만들 때 대시보드가 물어봐요. 키는 절대 이 파일(코드)에 넣지 않아요.
+services:
+  - type: web
+    name: fuelcoach-server
+    runtime: node
+    plan: free # 무료 (15분 동안 요청이 없으면 잠들고, 다음 요청 때 1분쯤 걸려 깨어나요)
+    region: singapore # 한국과 가장 가까운 Render 지역
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true # main 에 push 하면 다시 배포돼요
+    buildFilter:
+      paths:
+        - server/** # 화면(client)만 바뀐 커밋에는 서버를 다시 배포하지 않아요 (무료 빌드 시간 아끼기)
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGODB_URI # Atlas 연결 문자열 (지금 server/.env 와 같은 값)
+        sync: false
+      - key: KAKAO_REST_API_KEY # 카카오 REST 키 (길찾기 · 장소 검색)
+        sync: false
+      - key: JWT_SECRET # 로그인 토큰 비밀 문자열 — Render 가 알아서 만들어요
+        generateValue: true
+      - key: AZURE_SPEECH_KEY # Azure 음성 키 (비워 두면 앱이 기기 목소리로)
+        sync: false
+      - key: AZURE_SPEECH_REGION
+        value: koreacentral
+      - key: OPINET_KEY # 오피넷 유가 키 (비워 두면 기본 유가)
+        sync: false

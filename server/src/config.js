@@ -1,21 +1,22 @@
-// server/.env 값을 읽어서 다른 파일에서 쓰기 좋게 모아 두는 곳
-// Node 20.12 이상에 들어 있는 process.loadEnvFile을 써서 별도 패키지가 필요 없어요.
+// 설정 값(키 · 비밀번호)을 읽어서 다른 파일에서 쓰기 좋게 모아 두는 곳
+// - 내 컴퓨터: server/.env 파일에서 읽어요 (Node 20.12 이상의 process.loadEnvFile, 별도 패키지 없음)
+// - 배포(Render): .env 파일 없이 Render 대시보드에 넣은 환경 변수를 그대로 써요
 const path = require('node:path');
 
+let fromFile = true;
 try {
   process.loadEnvFile(path.join(__dirname, '..', '.env'));
 } catch (err) {
-  if (err.code === 'ENOENT') {
-    console.error('[설정] server/.env 파일이 없어요. .env.example을 복사해서 .env로 만들고 값을 채워 주세요.');
-    process.exit(1);
-  }
-  throw err;
+  if (err.code !== 'ENOENT') throw err;
+  fromFile = false;
 }
+const WHERE = fromFile ? 'server/.env' : '환경 변수(배포 대시보드)';
 
 function need(name, hint) {
   const value = process.env[name];
   if (!value) {
-    console.error(`[설정] server/.env에 ${name} 값이 비어 있어요.`);
+    console.error(`[설정] ${WHERE}에 ${name} 값이 비어 있어요.`);
+    if (!fromFile) console.error('[설정] 내 컴퓨터라면 server/.env.example 을 복사해서 server/.env 를 만들고 값을 채워 주세요.');
     if (hint) console.error(hint);
     process.exit(1);
   }

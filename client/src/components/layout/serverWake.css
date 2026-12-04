@@ -1,0 +1,42 @@
+/* 서버 깨우는 중 안내 (화면 맨 위, 다른 화면 위에 얹혀요) */
+.server-wake {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 9px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--mint);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+.server-wake--fail {
+  border-color: var(--sign-red, #e5484d);
+}
+.server-wake__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mint);
+  animation: server-wake-blink 1s ease-in-out infinite;
+}
+@keyframes server-wake-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .server-wake__dot {
+    animation: none;
+  }
+}

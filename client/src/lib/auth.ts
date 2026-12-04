@@ -3,7 +3,8 @@
 //   - '자동 로그인' 체크 O → localStorage  : 앱·브라우저를 껐다 켜도 남아요 (서버 토큰 30일)
 //   - '자동 로그인' 체크 X → sessionStorage: 앱·브라우저 창을 닫으면 사라져요 (서버 토큰 1일)
 
-export const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000'
+// 서버 주소: 내 컴퓨터는 localhost:4000, 배포(Vercel)는 환경 변수 VITE_API_BASE_URL (끝의 / 는 떼요)
+export const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000').replace(/\/+$/, '')
 
 const TOKEN_KEY = 'soz.token'
 const USER_KEY = 'soz.user'

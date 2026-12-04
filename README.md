@@ -105,6 +105,11 @@ npm run dev
 | `client/.env` | `VITE_API_BASE_URL` | 서버 주소 (`http://localhost:4000`) |
 | `data/.env` | `MONGODB_URI` | 전처리 결과를 DB에 저장할 때 사용 |
 
+## 배포 (휴대폰으로 테스트)
+
+화면은 **Vercel**, 서버는 **Render** 에 올려요 (둘 다 무료, main 에 push 하면 자동 재배포).
+처음 연결하는 순서와 넣을 키는 [`DEPLOY.md`](DEPLOY.md) 에 있어요.
+
 ## 협업 규칙
 
 - **main 브랜치에 바로 push** 해요. (Pull Request·승인 절차 없음)
