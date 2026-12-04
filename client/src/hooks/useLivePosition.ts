@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createStore } from '../lib/store'
 import { bearingDeg, cumulative, distanceM, pointAlong, projectOnPath, type LngLat } from '../lib/geo'
 import { saveLastKnownLocation } from '../components/map/MapView'
+import { createPositionFilter } from '../lib/positionFilter'
 
 export type LiveStatus = 'locating' | 'ok' | 'denied' | 'unavailable' | 'error' | 'waiting-path' | 'finished'
 
@@ -53,6 +54,7 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
   const [status, setStatus] = useState<LiveStatus>(mode === 'sim' ? 'waiting-path' : 'locating')
 
   const last = useRef<{ pos: LngLat; t: number } | null>(null)
+  const filter = useRef(createPositionFilter())
   const posRef = useRef<LngLat | null>(null)
   posRef.current = pos
 
@@ -82,8 +84,12 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
       }
       clearPendingFix(pendingTimer, pendingFix)
     }
-    const here: LngLat = [p.coords.longitude, p.coords.latitude]
     const now = p.timestamp || Date.now()
+    // 흔들림 · 튀는 값을 걸러요 (lib/positionFilter.ts). 튀는 값이면 이번 값은 버려요
+    const here = filter.current.push({
+      lng: p.coords.longitude, lat: p.coords.latitude, accuracy: p.coords.accuracy, speed: p.coords.speed, t: now,
+    })
+    if (!here) return
     const prev = last.current
     let kmh = p.coords.speed != null && p.coords.speed >= 0 ? p.coords.speed * 3.6 : NaN
     let dir = p.coords.heading != null && !Number.isNaN(p.coords.heading) ? p.coords.heading : NaN
@@ -125,6 +131,7 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
     }
     setStatus((s) => (s === 'ok' ? s : 'locating'))
     watchStartedAt.current = Date.now()
+    filter.current.reset()
     const id = navigator.geolocation.watchPosition(apply, onError, {
       enableHighAccuracy: true,
       // 예전에 받아 둔 위치(다른 곳)를 다시 주지 않게, 처음엔 새로 잰 위치만 받아요
@@ -195,7 +202,7 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
       navigator.geolocation.getCurrentPosition(
         (p) => {
           apply(p)
-          resolve([p.coords.longitude, p.coords.latitude])
+          resolve(posRef.current ?? [p.coords.longitude, p.coords.latitude])
         },
         (e) => {
           onError(e)

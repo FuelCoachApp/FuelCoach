@@ -46,6 +46,7 @@ export type DriveScreenProps = {
 
 const OVERVIEW_MS = 2500 // 경로 전체 보기 → 주행 화면 전환까지
 const FOLLOW_LEVEL = 2 // 주행 화면 확대 수준 (작을수록 가까이)
+const SNAP_M = 20 // 경로선에서 이 거리 안이면 내 차를 경로선 위에 보여 줘요
 const CAR_ANCHOR_Y = 0.7 // 주행 화면에서 내 차가 놓일 높이 (화면 아래쪽 70%)
 const ARRIVE_M = 30 // 이 거리 안이면 도착
 const OFF_ROUTE_M = 50 // 경로선에서 이만큼 벗어나면 재탐색 후보
@@ -127,6 +128,11 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
           pointAlong(route.path, geo.cum, Math.min(geo.total, prog.alongM + TURN_WINDOW_M)).point,
         )
       : live.heading
+  // 화면에 보일 내 차 위치: 경로선에서 SNAP_M 안쪽이면 경로선 위로 붙여요 (내비처럼 — GPS가 몇 m 흔들려도 차가 도로 위에 있어요)
+  //   멀리 벗어나면 GPS 위치 그대로 (경로 이탈 · 재탐색 판단은 늘 GPS 위치로 해요)
+  const onRoute = !!prog && prog.offsetM <= SNAP_M
+  const shownPos = onRoute ? prog!.point : live.pos
+  const shownHeading = onRoute && mapBearing !== null ? mapBearing : live.heading
   const myAlong = prog?.alongM ?? 0
   const remainingM = geo ? Math.max(0, geo.total - myAlong) : 0
   const remainingS = route && geo && geo.total > 0 ? route.duration * (remainingM / geo.total) : 0
@@ -363,8 +369,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         routePoints={routePoints}
         markers={geo?.points}
         fitRoute={camera === 'overview'}
-        follow={camera === 'follow' && live.pos ? { center: live.pos, level: FOLLOW_LEVEL } : null}
-        vehicle={live.pos ? { pos: live.pos, heading: live.heading } : null}
+        follow={camera === 'follow' && shownPos ? { center: shownPos, level: FOLLOW_LEVEL } : null}
+        vehicle={shownPos ? { pos: shownPos, heading: shownHeading } : null}
         onUserDrag={lookAround}
         onUserMove={overview ? lookAround : undefined}
         driveView={overview ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (mapBearing ?? 0) : null }}

@@ -8,6 +8,7 @@ import { themeStore } from '../../lib/theme'
 import { loadKakaoMap } from '../../lib/kakaoMap'
 import { Icon } from '../ui/Icon'
 import { MapEmphasis, type Emphasis } from './MapEmphasis'
+import { createPositionFilter } from '../../lib/positionFilter'
 import './map.css'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -239,6 +240,13 @@ export function MapView({
   const mapRef = useRef<any>(null)
   const meOverlayRef = useRef<any>(null)
   const myPosRef = useRef<LngLat | null>(getLastKnownLocation())
+  // GPS 흔들림 · 튀는 값 거르기 (lib/positionFilter.ts)
+  const posFilterRef = useRef(createPositionFilter())
+  /** GPS 값 → 다듬은 [경도, 위도] (튀는 값이면 null) */
+  const smooth = (pos: GeolocationPosition) =>
+    posFilterRef.current.push({
+      lng: pos.coords.longitude, lat: pos.coords.latitude, accuracy: pos.coords.accuracy, speed: pos.coords.speed, t: pos.timestamp || Date.now(),
+    })
   const followingRef = useRef(false)
   const hasInitialCenteredRef = useRef(false)
   const lastCenterPropRef = useRef<string>(center ? center.join(',') : '')
@@ -644,8 +652,9 @@ export function MapView({
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
         if (cancelled) return
-        const lng = pos.coords.longitude
-        const lat = pos.coords.latitude
+        const here = smooth(pos)
+        if (!here) return
+        const [lng, lat] = here
         upsertMeMarker(lng, lat)
         if (!hasInitialCenteredRef.current && myLocation && !hasPathRef.current) {
           hasInitialCenteredRef.current = true
@@ -697,8 +706,9 @@ export function MapView({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         if (cancelled) return
-        const lng = pos.coords.longitude
-        const lat = pos.coords.latitude
+        const here = smooth(pos)
+        if (!here) return
+        const [lng, lat] = here
         hasInitialCenteredRef.current = true
         upsertMeMarker(lng, lat)
         if (followingRef.current) {
