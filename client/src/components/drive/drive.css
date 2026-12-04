@@ -1,5 +1,8 @@
 /* ---------------- 길안내 카드 ---------------- */
+/* 운전 중 한눈에 보이게 색을 꽉 채워요 (테마와 상관없이 흰 글씨)
+   일반 회전·도착: 초록 / 고속도로 IC·톨게이트·휴게소: 남색 */
 .nav-card {
+  --nav-bg: #3d4fc4;
   position: absolute;
   left: 12px;
   right: 12px;
@@ -7,8 +10,9 @@
   z-index: 10;
   padding: 10px 14px 10px;
   border-radius: var(--r-lg);
-  background: var(--overlay);
-  border: 2px solid var(--lavender);
+  background: var(--nav-bg);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 .nav-card--bear-left,
 .nav-card--bear-right,
@@ -19,7 +23,7 @@
 .nav-card--straight,
 .nav-card--uturn,
 .nav-card--arrive {
-  border-color: #3e7d5a;
+  --nav-bg: #1d7a4f;
 }
 .nav-card__main {
   display: flex;
@@ -33,19 +37,8 @@
   border-radius: 12px;
   display: grid;
   place-items: center;
-  color: #fff;
-  background: var(--lavender);
-}
-.nav-card--bear-left .nav-card__tile,
-.nav-card--bear-right .nav-card__tile,
-.nav-card--rotary .nav-card__tile,
-.nav-card--waypoint .nav-card__tile,
-.nav-card--right .nav-card__tile,
-.nav-card--left .nav-card__tile,
-.nav-card--straight .nav-card__tile,
-.nav-card--uturn .nav-card__tile,
-.nav-card--arrive .nav-card__tile {
-  background: #3e7d5a;
+  color: var(--nav-bg);
+  background: #fff;
 }
 .nav-card__ic {
   font-size: 18px;
@@ -71,9 +64,9 @@
 .nav-card--straight .nav-card__title,
 .nav-card--uturn .nav-card__title,
 .nav-card--arrive .nav-card__title {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
 }
 .nav-card__toll {
   margin-left: 6px;
@@ -81,7 +74,7 @@
   font-weight: 800;
 }
 .nav-card__distance {
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 900;
   line-height: 1.15;
 }
@@ -90,13 +83,17 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  margin-top: 8px;
+  margin-top: 2px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
   font-size: 11px;
-  color: var(--text-3);
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.8);
 }
 .nav-card__next b {
-  font-size: 13px;
-  color: var(--text);
+  font-size: 14px;
+  color: #fff;
 }
 .nav-card__lanes {
   display: flex;
@@ -104,7 +101,7 @@
   gap: 6px;
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
 }
 .lane {
   width: 33px;
@@ -113,21 +110,11 @@
   display: grid;
   place-items: center;
   color: #fff;
-  background: #5b6573;
+  background: rgba(0, 0, 0, 0.3);
 }
 .lane--on {
-  background: var(--lavender);
-}
-.nav-card--bear-left .lane--on,
-.nav-card--bear-right .lane--on,
-.nav-card--rotary .lane--on,
-.nav-card--waypoint .lane--on,
-.nav-card--right .lane--on,
-.nav-card--left .lane--on,
-.nav-card--straight .lane--on,
-.nav-card--uturn .lane--on,
-.nav-card--arrive .lane--on {
-  background: #3e7d5a;
+  background: #fff;
+  color: var(--nav-bg);
 }
 
 /* ---------------- 코칭 카드 ---------------- */
@@ -339,11 +326,31 @@
   color: var(--text);
 }
 .drive-bar__center {
+  flex: 1;
+  min-width: 0;
   text-align: center;
 }
 .drive-bar__dest {
   font-size: 11px;
   font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 목적지 ↔ 현재 위치가 바뀔 때 살짝 올라오며 나타나요 */
+.drive-bar__dest--swap {
+  animation: drive-bar-swap 0.35s ease-out;
+}
+@keyframes drive-bar-swap {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.drive-bar__tag {
+  margin-right: 4px;
+  font-weight: 800;
+  color: var(--mint);
 }
 .drive-bar__dest small {
   font-size: 9px;
@@ -401,6 +408,10 @@
 .nav-card__arrive {
   font-size: 13px;
   font-weight: 800;
+}
+/* 누르면 한 바퀴 돌고, 위치를 받는 중이면 계속 돌아요 */
+.drive-bar__btn--spin svg {
+  animation: drive-spin 0.7s ease-in-out;
 }
 .drive-bar__btn--busy svg {
   animation: drive-spin 0.8s linear infinite;
@@ -564,4 +575,42 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
+}
+
+/* 주행 종료 카운트다운 */
+.drive-end {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+.drive-end__box {
+  width: min(300px, calc(100% - 40px));
+  padding: 22px 20px 18px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  text-align: center;
+}
+.drive-end__count {
+  font-size: 56px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--mint);
+}
+.drive-end__text {
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.drive-end__sub {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.drive-end__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
 }

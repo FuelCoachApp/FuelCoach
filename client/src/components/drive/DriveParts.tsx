@@ -1,5 +1,5 @@
 // 주행 화면 전용 부품: 길안내 카드, 코칭 카드, 속도 표지판, 하단 바 등
-import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { updateVoice, voiceSettings } from '../../lib/voice'
 import { Icon, type IconName } from '../ui'
 import type { Maneuver } from '../../mocks/data'
@@ -200,26 +200,62 @@ export function HipassChip({ label, fee }: { label: string; fee: string }) {
 }
 
 /* ---------------- 주행 하단 바 ---------------- */
+const SWAP_MS = 5000 // 목적지 ↔ 현재 위치 바꾸는 간격
 type BottomBarProps = {
   destName: string
   destArea: string
+  /** 지금 달리는 도로 이름 (모르면 목적지만 보여요) */
+  hereName?: string | null
+  hereArea?: string | null
   arrive: string
   remainKm: number | string
   onRefresh?: () => void
-  /** 새로고침 중이면 아이콘이 돌아가요 */
+  /** 새로고침 중이면 아이콘이 계속 돌아가요 */
   refreshing?: boolean
   onMenu?: () => void
 }
-export function DriveBottomBar({ destName, destArea, arrive, remainKm, onRefresh, refreshing, onMenu }: BottomBarProps) {
-  // TODO(기능): 목적지 ↔ 현재 위치(도로명)를 몇 초마다 번갈아 보여주기
+export function DriveBottomBar({ destName, destArea, hereName, hereArea, arrive, remainKm, onRefresh, refreshing, onMenu }: BottomBarProps) {
+  // 5초마다 목적지 ↔ 현재 위치를 번갈아 보여요
+  const [showHere, setShowHere] = useState(false)
+  //   (이름이 바뀔 때마다 처음부터 세지 않게 '이름이 있는지'만 봐요 — 고속도로에선 이름이 자주 바뀌어요)
+  const hasHere = !!hereName
+  useEffect(() => {
+    if (!hasHere) return setShowHere(false)
+    const t = setInterval(() => setShowHere((v) => !v), SWAP_MS)
+    return () => clearInterval(t)
+  }, [hasHere])
+  const here = showHere && !!hereName
+
+  // 누르면 아이콘이 한 바퀴 돌아요
+  const [spin, setSpin] = useState(0)
+  const handleRefresh = () => {
+    setSpin((n) => n + 1)
+    onRefresh?.()
+  }
+
   return (
     <footer className="drive-bar">
-      <button className={`drive-bar__btn ${refreshing ? 'drive-bar__btn--busy' : ''}`} onClick={onRefresh} aria-label="현재 위치 새로고침">
+      <button
+        key={spin}
+        className={`drive-bar__btn ${refreshing ? 'drive-bar__btn--busy' : spin ? 'drive-bar__btn--spin' : ''}`}
+        onClick={handleRefresh}
+        aria-label="현재 위치 새로고침"
+      >
         <Icon name="refresh" size={28} strokeWidth={2.2} />
       </button>
       <div className="drive-bar__center">
-        <div className="drive-bar__dest">
-          {destName} <small>{destArea}</small>
+        <div key={here ? 'here' : 'dest'} className="drive-bar__dest drive-bar__dest--swap" aria-live="off">
+          {here ? (
+            <>
+              <span className="drive-bar__tag">현위치</span>
+              {hereName} {hereArea && <small>{hereArea}</small>}
+            </>
+          ) : (
+            <>
+              {hereName && <span className="drive-bar__tag">목적지</span>}
+              {destName} <small>{destArea}</small>
+            </>
+          )}
         </div>
         <div className="drive-bar__eta">
           {arrive}

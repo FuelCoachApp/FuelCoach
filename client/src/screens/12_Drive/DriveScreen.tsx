@@ -20,7 +20,7 @@ import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks
 import { bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { guideShort, guideTitle, guideVoice, guidesOnPath, nextGuides, voiceStage, withDirection } from '../../lib/guidance'
-import { useGuideRegions } from '../../lib/guideDirection'
+import { useGuideRegions, useHereName } from '../../lib/guideDirection'
 import { driveSession, toDriveVehicle, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
 import { useVehicles } from '../../lib/vehicles'
 import { MIN_TRIP_M, saveTrip } from '../../lib/trips'
@@ -30,6 +30,7 @@ import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
 import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
 import { PlaceSearch } from '../../components/search/PlaceSearch'
+import { Button } from '../../components/ui'
 import { shortAddress, type Place } from '../../lib/recentSearch'
 import { simOrigin } from '../../lib/simTrip'
 import './DriveScreen.css'
@@ -49,6 +50,9 @@ const CAR_ANCHOR_Y = 0.7 // 주행 화면에서 내 차가 놓일 높이 (화면
 const ARRIVE_M = 30 // 이 거리 안이면 도착
 const OFF_ROUTE_M = 50 // 경로선에서 이만큼 벗어나면 재탐색 후보
 const TURN_WINDOW_M = 10 // 지도를 돌릴 방향을 내 차 앞뒤 몇 m 사이로 볼지 (작을수록 모퉁이에 딱 맞춰 돌아요)
+const END_COUNTDOWN_S = 5 // 주행 종료를 누르고 실제로 끝나기까지
+const SPEED_TOP = 86 // 속도계 자리 (길안내 카드 바로 아래, 알림이 떠도 움직이지 않아요)
+const SIDE_LEFT = 84 // 코칭 카드 · 알림 칩이 놓일 왼쪽 여백 (속도계 오른쪽이라 속도를 가리지 않아요)
 
 export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = null }: DriveScreenProps) {
   const navigate = useNavigate()
@@ -246,6 +250,16 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     })
     navigate(arrived ? '/drive/arrive' : '/report', { replace: true })
   }
+  // 주행 종료: 5초 세고 끝나요 (그 사이 취소할 수 있어요). 기록은 finish 가 저장해요
+  const [endIn, setEndIn] = useState<number | null>(null)
+  useEffect(() => {
+    if (endIn === null) return
+    if (endIn <= 0) return finish(false)
+    const t = setTimeout(() => setEndIn((n) => (n === null ? null : n - 1)), 1000)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endIn])
+
   useEffect(() => {
     if (!geo || !prog || remainingM > ARRIVE_M) return
     finish(true)
@@ -303,14 +317,15 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   const [sheet, setSheet] = useState<DriveSheet>(initialSheet)
 
-  /* ---------- 화면 배치 (안내 카드 높이에 맞춰 아래 요소를 내려요) ---------- */
+  /* ---------- 화면 배치 ----------
+     속도계는 왼쪽 위 한 자리에 고정, 코칭 카드 · 알림 칩은 그 오른쪽에 떠서 속도를 가리지 않아요 */
   const top = (px: number) => `calc(env(safe-area-inset-top) + ${px}px)`
   const navVisible = !!guide
-  const slotTop = navVisible ? 86 : 10
+  const slotTop = navVisible ? SPEED_TOP : 10
   const cardShown = coachAlert && coachAlert.style === 'card'
   const chipShown = coachAlert && coachAlert.style === 'chip'
   const mutedShown = !coach.on && !coachAlert
-  const speedTop = slotTop + (cardShown ? 112 : chipShown || mutedShown ? 58 : 0)
+  const side = { top: top(slotTop), left: SIDE_LEFT }
   const showHipass = !!(vehicle?.hipass && route && route.toll > 0 && guide?.turn === 'toll' && guideDist < 2000)
 
   /* ---------- 화면 아래 상태 안내 ---------- */
@@ -327,6 +342,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 같으면 괜찮고 1이라도 넘으면 깜빡
   const overspeed = !!cameraLimit && live.speedKmh > cameraLimit
   const aheadCamera = upcomingCamera(upcoming)
+  // 하단 바에 목적지와 번갈아 보여 줄 현재 위치 이름
+  const hereName = useHereName(live.pos)
   const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : overspeed ? 'camera' : pulse
 
   return (
@@ -369,27 +386,27 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
             coach.mute()
             setDismissedId(coachAlert.id)
           }}
-          style={{ top: top(slotTop) }}
+          style={{ ...side, width: `min(246px, calc(100% - ${SIDE_LEFT + 10}px))` }}
         />
       )}
       {chipShown && (
-        <div className="bump-chip--live" style={{ top: top(slotTop) }}>
+        <div className="bump-chip--live" style={side}>
           <BumpChip>띵 · {coachAlert.distance} {coachAlert.target}</BumpChip>
         </div>
       )}
       {mutedShown && (
-        <div className="drive-muted" style={{ top: top(slotTop) }}>
+        <div className="drive-muted" style={side}>
           <MutedBar onPullDown={coach.unmute} />
         </div>
       )}
 
       {live.pos && (
-        <div style={{ position: 'absolute', top: top(speedTop), left: 0 }}>
+        <div style={{ position: 'absolute', top: top(SPEED_TOP), left: 0 }}>
           <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.speedKmh} />
         </div>
       )}
       {showHipass && guide && route && (
-        <div style={{ position: 'absolute', left: 122, top: top(speedTop + 23) }}>
+        <div style={{ position: 'absolute', left: 12, top: top(SPEED_TOP + 112) }}>
           <HipassChip label={guide.name} fee={`${route.toll.toLocaleString('ko-KR')}원`} />
         </div>
       )}
@@ -426,6 +443,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       <DriveBottomBar
         destName={dest.name}
         destArea={dest.area}
+        hereName={hereName?.name}
+        hereArea={hereName?.area}
         arrive={route ? formatArrival(remainingS) : '--:--'}
         remainKm={route ? (remainingM / 1000).toFixed(1) : '-'}
         onRefresh={handleRefresh}
@@ -443,7 +462,10 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         />
       )}
 
-      {sheet === 'menu' && <DriveMenuSheet onClose={() => setSheet(null)} onChangeRoute={() => setSheet('routes')} onEnd={() => finish(false)} />}
+      {sheet === 'menu' && <DriveMenuSheet onClose={() => setSheet(null)} onChangeRoute={() => setSheet('routes')} onEnd={() => {
+        setSheet(null)
+        setEndIn(END_COUNTDOWN_S)
+      }} />}
       {sheet === 'routes' && (
         <RouteChangeSheet
           from={live.pos}
@@ -458,6 +480,24 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
           }}
           onClose={() => setSheet(null)}
         />
+      )}
+
+      {endIn !== null && endIn > 0 && (
+        <div className="drive-end" role="alertdialog" aria-label="주행 종료">
+          <div className="drive-end__box">
+            <div className="drive-end__count" aria-live="assertive">{endIn}</div>
+            <div className="drive-end__text">{endIn}초 뒤 주행을 끝낼게요</div>
+            <div className="drive-end__sub">지금까지 달린 기록은 저장돼요</div>
+            <div className="drive-end__actions">
+              <Button variant="secondary" onClick={() => setEndIn(null)} style={{ flex: 1 }}>
+                계속 주행
+              </Button>
+              <Button onClick={() => setEndIn(0)} style={{ flex: 1 }}>
+                지금 종료
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   )

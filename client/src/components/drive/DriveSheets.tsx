@@ -1,5 +1,5 @@
 // 주행 화면 세부설정(☰) 시트와 경로 변경 시트
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BottomSheet, Button, Icon, Slider, Toggle } from '../ui'
 import { updateVoice, voiceSettings } from '../../lib/voice'
 import { fetchRoute, type RouteQuery, type RouteResult } from '../../hooks/useRoute'
@@ -19,18 +19,6 @@ type MenuProps = {
 
 export function DriveMenuSheet({ onClose, onChangeRoute, onEnd }: MenuProps) {
   const v = voiceSettings.useValue()
-  const [confirmEnd, setConfirmEnd] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current)
-  }, [])
-
-  // 실수로 누르지 않게 두 번 눌러야 끝나요
-  const handleEnd = () => {
-    if (confirmEnd) return onEnd()
-    setConfirmEnd(true)
-    timer.current = setTimeout(() => setConfirmEnd(false), 3000)
-  }
 
   return (
     <BottomSheet backdrop onClose={onClose} label="주행 세부설정">
@@ -68,8 +56,9 @@ export function DriveMenuSheet({ onClose, onChangeRoute, onEnd }: MenuProps) {
             경로 변경
           </Button>
         )}
-        <Button variant="secondary" onClick={handleEnd} className={confirmEnd ? 'dm-end--confirm' : ''} style={{ flex: 1 }}>
-          {confirmEnd ? '한 번 더 누르면 종료' : '주행 종료'}
+        {/* 누르면 5초 카운트다운 뒤 끝나요 (그 사이 취소 가능) */}
+        <Button variant="secondary" onClick={onEnd} style={{ flex: 1 }}>
+          주행 종료
         </Button>
       </div>
     </BottomSheet>
