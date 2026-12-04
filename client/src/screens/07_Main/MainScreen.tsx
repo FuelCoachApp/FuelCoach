@@ -49,7 +49,7 @@ export function MainScreen() {
   const [locateState, setLocateState] = useState<LocateState>('idle')
   const [myCoords, setMyCoords] = useState<LngLat | null>(getLastKnownLocation)
 
-  const { allPlaces: favoritePlaces, routes: favoriteRoutes } = useFavorites()
+  const { home: homePlace, allPlaces: favoritePlaces, routes: favoriteRoutes } = useFavorites()
   const { recent: recentPlaces, addRecent, removeRecent } = useRecentPlaces()
 
   const screenRef = useRef<HTMLElement>(null)
@@ -254,6 +254,15 @@ export function MainScreen() {
     navigate('/route')
   }
 
+  // 등록한 집으로 경로 추천 안내 (아직 집이 없으면 집 등록 화면으로)
+  const handleGoHome = () => {
+    if (homePlace) {
+      handleOpenFavoritePlace(homePlace)
+      return
+    }
+    navigate('/places/new', { state: { presetKind: 'home' } })
+  }
+
   const handleOpenFavoriteRoute = (route: FavoriteRoute) => {
     if (Number.isFinite(route.dest.x) && Number.isFinite(route.dest.y)) {
       addRecent({
@@ -309,10 +318,21 @@ export function MainScreen() {
       </MapView>
 
       <div className="map-top home-top">
-        <button className="map-search" onClick={handleSearch}>
-          <Icon name="search" size={20} />
-          어디로 갈까요?
-        </button>
+        <div className="home-top__main">
+          <button className="map-search" onClick={handleSearch}>
+            <Icon name="search" size={20} />
+            어디로 갈까요?
+          </button>
+          <button
+            type="button"
+            className="home-shortcut"
+            onClick={handleGoHome}
+            aria-label={homePlace ? '집으로 경로 추천' : '집 등록하기'}
+          >
+            <Icon name="home" size={16} strokeWidth={2.2} />
+            <span>집</span>
+          </button>
+        </div>
         <div className="map-side">
           <button className="square-btn square-btn--outline" onClick={handleSafeDrive} aria-label="안심주행 시작">
             <Icon name="navigate" size={24} strokeWidth={2.4} />
