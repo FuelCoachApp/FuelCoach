@@ -124,8 +124,22 @@
 .map__kakao img {
   filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.92);
 }
+/* 타일은 한 장씩이 아니라 타일 묶음(카카오가 타일 img 를 한 div 에 모아 둬요) 전체에 한 번만 걸어요.
+   한 장씩 걸면 지도를 끄는 동안 타일마다 따로 그려져서 경계에 가는 줄이 생기고 깜빡여요. */
+.map__kakao div:has(> img[src*='/tile/']) {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.92);
+}
+.map__kakao div:has(> img[src*='/tile/']) > img {
+  filter: none;
+}
+/* 타일이 아직 안 온 자리에 카카오 기본 바탕(밝은 격자)이 번쩍이지 않게 덮어요.
+   색은 어둡게 뒤집은 지도 바탕(땅)색과 맞춰서, 타일이 스르륵 나타날 때도 네모가 안 보여요. */
+:root:not([data-theme='light']) .map__kakao {
+  background: #111413 !important;
+}
 /* 라이트 테마에서는 카카오 지도 원래 색 그대로 */
-[data-theme='light'] .map__kakao img {
+[data-theme='light'] .map__kakao img,
+[data-theme='light'] .map__kakao div:has(> img[src*='/tile/']) {
   filter: none;
 }
 /* 키가 없거나 불러오기 실패 (개발 중에만 보여요) */
