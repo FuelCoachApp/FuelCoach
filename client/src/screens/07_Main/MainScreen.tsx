@@ -308,7 +308,7 @@ export function MainScreen() {
         <span className="map-dot" style={{ left: '49.5%', top: '39%' }} aria-label="내 위치" />
       </MapView>
 
-      <div className="map-top" style={{ right: 8 }}>
+      <div className="map-top home-top">
         <button className="map-search" onClick={handleSearch}>
           <Icon name="search" size={20} />
           어디로 갈까요?
