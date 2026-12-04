@@ -32,8 +32,11 @@
   align-items: center;
   justify-content: space-between;
   height: 56px;
-  padding: 0 var(--page-x) 0 14px;
+  padding: 0 var(--page-x);
   flex: none;
+}
+.screen--padded .header {
+  padding: 0;
 }
 .header__left {
   display: flex;
@@ -43,6 +46,7 @@
 .header__back {
   width: 36px;
   height: 36px;
+  margin-left: -12px;
   display: grid;
   place-items: center;
   border-radius: var(--r);

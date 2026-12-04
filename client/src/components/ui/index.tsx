@@ -41,11 +41,11 @@ export function Header({ title, showBack = true, onBack, right }: HeaderProps) {
     <header className="header">
       <div className="header__left">
         {showBack && (
-          <button className="header__back" onClick={onBack ?? (() => navigate(-1))} aria-label="뒤로 가기">
+          <button type="button" className="header__back" onClick={onBack ?? (() => navigate(-1))} aria-label="뒤로 가기">
             <Icon name="back" size={24} strokeWidth={2.4} />
           </button>
         )}
-        <h1 className="header__title" style={showBack ? undefined : { paddingLeft: 6 }}>
+        <h1 className="header__title">
           {title}
         </h1>
       </div>
