@@ -104,6 +104,13 @@
   font-style: normal;
   color: var(--mint);
 }
+/* 추정 연비가 어떻게 나온 숫자인지 (계기판 연비와 헷갈리지 않게) */
+.rp-total__basis {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
 .rp-month-nav {
   display: flex;
   justify-content: center;

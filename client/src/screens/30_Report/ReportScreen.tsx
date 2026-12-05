@@ -93,8 +93,17 @@ export function ReportScreen() {
             <span>지금까지</span>
             <b>
               연료 <em>{liters(s?.totals.savedL ?? 0)}L</em> 절감
-              {s?.totals.avgKmL ? <> · 연비 <em>{s.totals.avgKmL}km/L</em></> : null}
+              {s?.totals.avgKmL ? <> · 추정 연비 <em>{s.totals.avgKmL}km/L</em></> : null}
             </b>
+            {/* 계기판 연비와 달라서 헷갈리지 않게, 어떻게 나온 숫자인지 같이 보여 줘요 */}
+            {s?.totals.avgKmL ? (
+              <p className="rp-total__basis">
+                {s.totals.officialKmL
+                  ? `공인연비 ${s.totals.officialKmL}km/L × ${s.totals.realWorldFactor ?? 0.85}(실제 도로 보정)에 코칭으로 아낀 만큼 더한 값이에요.`
+                  : '공인연비에 실제 도로 보정과 코칭으로 아낀 만큼을 더한 값이에요.'}{' '}
+                차 계기판 연비와는 다를 수 있어요.
+              </p>
+            ) : null}
           </div>
         </div>
 

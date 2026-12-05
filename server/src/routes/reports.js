@@ -4,12 +4,13 @@
 //        → { month, prevMonth, nextMonth, hasNext, today, totals, prevMonthSavedWon, days, trips }
 //          days: { "3": { savedWon, trips } } — 달력 칸 아래 숫자 (키는 날짜)
 //   GET /api/reports/summary                 지금까지 누적 (나의 정보 화면, 레포트 위쪽 카드)
-//        → { totals: { trips, distanceM, savedWon, savedL, avgKmL }, byVehicle: { 차id: { distanceM, savedWon } }, latestTrip, prevEcoScore }
+//        → { totals: { trips, distanceM, savedWon, savedL, avgKmL, officialKmL, realWorldFactor }, byVehicle: { 차id: { distanceM, savedWon } }, latestTrip, prevEcoScore }
+//          avgKmL 은 계기판처럼 잰 값이 아니라 '공인연비 × 실제 도로 보정 + 코칭 절감'으로 계산한 추정 연비예요
 const router = require('express').Router();
 const mongoose = require('mongoose');
 const Trip = require('../models/Trip');
 const { httpError } = require('../utils/httpError');
-const { MIN_TRIP_M } = require('../services/fuelSaving');
+const { MIN_TRIP_M, REAL_WORLD_FACTOR } = require('../services/fuelSaving');
 const { tripView } = require('./trips');
 
 // 거의 안 움직인 기록(예전에 잘못 저장된 것)은 점수·합계·목록에서 빼요
@@ -34,12 +35,13 @@ function shiftMonth(month, delta) {
 const round = (n, digits) => Math.round(n * 10 ** digits) / 10 ** digits;
 
 function sumTrips(trips) {
-  const t = { trips: trips.length, distanceM: 0, savedWon: 0, savedL: 0, estimatedL: 0 };
+  const t = { trips: trips.length, distanceM: 0, savedWon: 0, savedL: 0, estimatedL: 0, baselineL: 0 };
   for (const trip of trips) {
     t.distanceM += trip.measured?.distanceM || 0;
     t.savedWon += trip.fuel?.savedWon || 0;
     t.savedL += trip.fuel?.savedL || 0;
     t.estimatedL += trip.fuel?.estimatedL || 0;
+    t.baselineL += trip.fuel?.baselineL || 0;
   }
   return t;
 }
@@ -105,6 +107,9 @@ router.get('/summary', async (req, res) => {
       savedWon: sum.savedWon,
       savedL: round(sum.savedL, 3),
       avgKmL: sum.estimatedL > 0 ? round(km / sum.estimatedL, 1) : null, // 지금까지 평균 연비 (추정)
+      // 추정의 기준: 주행에 쓴 차들의 공인연비(거리로 가중 평균)와 실제 도로 보정값 → 화면에 '공인 ○km/L × 0.85' 로 보여 줘요
+      officialKmL: sum.baselineL > 0 ? round(km / sum.baselineL / REAL_WORLD_FACTOR, 1) : null,
+      realWorldFactor: REAL_WORLD_FACTOR,
     },
     latestTrip: trips[0] ? tripView(trips[0]) : null, // 레포트 위쪽 에코 점수 카드
     prevEcoScore: trips[1]?.ecoScore ?? null, // "지난 주행보다 ▲ ○점"

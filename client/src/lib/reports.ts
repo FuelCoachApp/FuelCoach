@@ -40,7 +40,18 @@ export type MonthlyReport = {
 }
 
 export type ReportSummary = {
-  totals: { trips: number; distanceM: number; savedWon: number; savedL: number; avgKmL: number | null }
+  totals: {
+    trips: number
+    distanceM: number
+    savedWon: number
+    savedL: number
+    /** 추정 연비 (계기판 연비가 아니에요: 공인연비 × 실제 도로 보정 + 코칭 절감) */
+    avgKmL: number | null
+    /** 추정의 기준이 된 공인연비 (주행한 차들, 거리 가중 평균) — 옛 서버면 없어요 */
+    officialKmL?: number | null
+    /** 실제 도로 보정 (0.85) */
+    realWorldFactor?: number
+  }
   latestTrip: TripItem | null
   prevEcoScore: number | null
 }

@@ -94,4 +94,4 @@ function calcTrip(measured, events, vehicle, pricePerL) {
   };
 }
 
-module.exports = { MIN_TRIP_M, calcTrip, pickPricePerL, DEFAULT_KML, DEFAULT_PRICE };
+module.exports = { MIN_TRIP_M, REAL_WORLD_FACTOR, calcTrip, pickPricePerL, DEFAULT_KML, DEFAULT_PRICE };
