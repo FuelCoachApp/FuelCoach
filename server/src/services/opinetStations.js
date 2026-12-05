@@ -222,9 +222,14 @@ function routeSamples(path, cum) {
 function isHighwayStation(s) {
   return /방향\)|고속|휴게소/.test(s.name) || s.brandCode === 'RTX';
 }
-/** 반대 방향 고속도로 주유소: 우리나라는 오른쪽으로 달려서, 진행 방향 왼쪽 휴게소에는 못 들어가요 (예: 서울 쪽으로 가는데 '(부산방향)') */
+/** 양쪽 방향에서 다 들어갈 수 있는 휴게소 (이름에 '양방향' · '(상하행)' 등) */
+function isBothWaysStation(s) {
+  return /양방향|상하행|상･하행|상·하행|상\/하행/.test(s.name);
+}
+/** 반대 방향 고속도로 주유소: 우리나라는 오른쪽으로 달려서, 진행 방향 왼쪽 휴게소에는 못 들어가요 (예: 서울 쪽으로 가는데 '(부산방향)')
+    양방향 휴게소는 어느 쪽으로 가든 들어갈 수 있어서 빼지 않아요 */
 function isOppositeHighwayStation(s, proj) {
-  return isHighwayStation(s) && proj.side === 'left' && proj.offsetM < 400;
+  return isHighwayStation(s) && !isBothWaysStation(s) && proj.side === 'left' && proj.offsetM < 400;
 }
 
 async function cheapStationsAlongRoute({ path, fuel = 'GASOLINE', limit = 10, maxOffRouteM = MAX_OFF_ROUTE_M }) {
