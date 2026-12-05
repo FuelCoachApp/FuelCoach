@@ -87,7 +87,16 @@ function formatRouteCard(id: RouteOptionId, label: string, route: RouteResult | 
 }
 
 function formatStationDist(m: number) {
-  return m < 1000 ? `${m}m` : `${(m / 1000).toFixed(1)}km`
+  return m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`
+}
+
+/** 서버로 보낼 경로 점 수 (경로 모양은 충분히 남기고 요청은 작게) */
+const GAS_PATH_POINTS = 400
+/** 경로 점을 고르게 골라 max 개 이하로 (처음 · 끝 점은 꼭 넣어요) */
+function thinPath(path: LngLat[], max: number): LngLat[] {
+  if (path.length <= max) return path
+  const step = (path.length - 1) / (max - 1)
+  return Array.from({ length: max }, (_, i) => path[Math.round(i * step)])
 }
 
 type StationFuel = 'GASOLINE' | 'DIESEL' | 'LPG'
@@ -228,15 +237,13 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
     return pts
   }, [origin, waypoints, dest.x, dest.y])
 
-  // 주변 주유소 검색 중심점: 현재 선택 경로의 중간 지점 (없으면 출발·도착 중간)
-  const gasSearchCenter = useMemo<LngLat>(() => {
-    if (activeRoute?.path?.length) {
-      return activeRoute.path[Math.floor(activeRoute.path.length / 2)]
-    }
-    return [(origin[0] + dest.x) / 2, (origin[1] + dest.y) / 2]
-  }, [activeRoute, origin, dest.x, dest.y])
-
-  const gasCenterKey = `${gasSearchCenter[0].toFixed(4)},${gasSearchCenter[1].toFixed(4)}`
+  // 주변 주유소는 지금 고른 경로 전체를 따라 찾아요 (경로선 1km 안 · 싼 순, 서버가 경로 위 여러 지점에서 찾아 합쳐요)
+  //   예전엔 경로 한가운데 한 점 주변만 찾아서, 긴 경로면 중간 지역(예: 천안→서울이면 오산·동탄) 주유소만 나왔어요
+  //   경로를 아직 못 받았으면 출발지 주변에서 찾아요
+  const gasPath = useMemo(() => (activeRoute?.path?.length ? thinPath(activeRoute.path, GAS_PATH_POINTS) : null), [activeRoute])
+  const gasCenterKey = gasPath
+    ? `route:${gasPath.length}:${gasPath[0].join(',')}:${gasPath[gasPath.length - 1].join(',')}:${activeRoute?.distance ?? 0}`
+    : `${origin[0].toFixed(4)},${origin[1].toFixed(4)}`
   // 주유소 가격은 내 차 연료로 (하이브리드는 쓰는 연료로, 차가 없으면 휘발유)
   const gasFuel = stationFuel(myCar)
 
@@ -252,9 +259,15 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
     const ctrl = new AbortController()
     setGasLoading(true)
     setGasError(null)
-    apiFetch(`/api/places/gas-stations?x=${gasSearchCenter[0]}&y=${gasSearchCenter[1]}&radius=3500&fuel=${gasFuel}`, {
-      signal: ctrl.signal,
-    })
+    const request = gasPath
+      ? apiFetch('/api/places/gas-stations/route', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: gasPath, fuel: gasFuel }),
+          signal: ctrl.signal,
+        })
+      : apiFetch(`/api/places/gas-stations?x=${origin[0]}&y=${origin[1]}&radius=3500&fuel=${gasFuel}`, { signal: ctrl.signal })
+    request
       .then(async (res) => {
         const body = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(body.message || `주유소 정보를 불러오지 못했어요. (HTTP ${res.status})`)
@@ -563,7 +576,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
 
           {showGas && !gasLoading && !gasError && gasStations.length === 0 && (
             <div className="route__gas-card route__gas-card--empty" role="status">
-              <span>경로 주변 3.5km 안에 주유소가 없어요.</span>
+              <span>{gasPath ? '경로 1km 안에 주유소가 없어요.' : '주변 3.5km 안에 주유소가 없어요.'}</span>
             </div>
           )}
 
@@ -572,7 +585,11 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
               <div className="route__gas-card-head">
                 <span className="route__gas-brand">{selectedStation.brand}</span>
                 {selectedStation.isLpg && <span className="route__gas-tag">LPG</span>}
-                <span className="route__gas-dist">{formatStationDist(selectedStation.distance)}</span>
+                <span className="route__gas-dist">
+                  {selectedStation.alongM != null
+                    ? `출발 ${formatStationDist(selectedStation.alongM)} 지점 · 경로에서 ${formatStationDist(selectedStation.distance)}`
+                    : formatStationDist(selectedStation.distance)}
+                </span>
                 <button
                   type="button"
                   className="route__gas-close"

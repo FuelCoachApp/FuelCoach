@@ -100,6 +100,8 @@ export type MapGasStation = {
   y: number
   distance: number
   placeUrl?: string
+  /** 경로를 따라 찾았을 때: 출발에서 경로를 따라 몇 m 지점 (distance 는 경로선에서 떨어진 거리) */
+  alongM?: number
   /** 실제 판매가격 (원/L, 오피넷). 없으면 가격을 모르는 목록이에요 */
   price?: number
   /** 주유소가 이 가격을 알린 시각 (ISO) */

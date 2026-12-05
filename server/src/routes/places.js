@@ -2,6 +2,7 @@
 //   GET    /api/places/search?q=검색어          천안 지역 장소 검색 (카카오 응답은 저장하지 않아요)
 //                                 &scope=all  전국에서 검색 (집 등록)
 //   GET    /api/places/gas-stations?x=&y=&radius=&fuel=  주변 주유소 — 오피넷 실제 가격, 싼 순 (키가 없으면 카카오 목록 · 가격 없음)
+//   POST   /api/places/gas-stations/route    { path, fuel }  경로 전체를 따라 주유소 — 경로선 1km 안, 싼 순
 //   GET    /api/places/reverse?x=경도&y=위도    지도 핀 좌표 → 주소 미리보기 (+ 동 이름 region, 도로명 roadName)
 //   GET    /api/places                         내 즐겨찾기 장소 목록
 //   POST   /api/places                         즐겨찾기 장소 저장 (HOME은 1개 유지)
@@ -12,7 +13,8 @@ const mongoose = require('mongoose');
 const Place = require('../models/Place');
 const FuelPrice = require('../models/FuelPrice');
 const { searchPlaces, reverseGeocode, searchGasStations } = require('../services/kakao');
-const { cheapStationsAround } = require('../services/opinetStations');
+const { cheapStationsAround, cheapStationsAlongRoute, routeSamples, isOppositeHighwayStation } = require('../services/opinetStations');
+const { cumulative, projectOnPath } = require('../utils/pathGeo');
 const { httpError } = require('../utils/httpError');
 const { DEFAULT_PRICE } = require('../services/fuelSaving');
 
@@ -65,14 +67,29 @@ router.get('/reverse', async (req, res) => {
   res.json(await reverseGeocode(x, y));
 });
 
+const STATION_FUELS = ['GASOLINE', 'DIESEL', 'LPG'];
+const pickFuel = (v) => (STATION_FUELS.includes(String(v || '').toUpperCase()) ? String(v).toUpperCase() : 'GASOLINE');
+
+/** DB에 저장된 최근 평균 유가 (없으면 기본 참고 유가) */
+async function nationalAverage(fuel) {
+  let avgFuelWon = DEFAULT_PRICE[fuel];
+  let fuelDate = null;
+  if (mongoose.connection.readyState === 1) {
+    const latest = await FuelPrice.findOne({ fuel }).sort({ date: -1 }).lean().catch(() => null);
+    if (latest && Number.isFinite(latest.avgWon)) {
+      avgFuelWon = latest.avgWon;
+      fuelDate = latest.date;
+    }
+  }
+  return { avgFuelWon, fuelDate };
+}
+
 router.get('/gas-stations', async (req, res) => {
   const x = Number(req.query.x);
   const y = Number(req.query.y);
   if (!validCoords(x, y)) throw httpError(400, 'BAD_REQUEST', '올바른 좌표(x, y)를 보내 주세요.');
   const radius = req.query.radius ? Number(req.query.radius) : 3500;
-  const fuel = ['GASOLINE', 'DIESEL', 'LPG'].includes(String(req.query.fuel || '').toUpperCase())
-    ? String(req.query.fuel).toUpperCase()
-    : 'GASOLINE';
+  const fuel = pickFuel(req.query.fuel);
 
   // 주유소별 실제 가격: 오피넷 (가격 낮은 순). 키가 없거나 오피넷이 안 되면 카카오 주변 주유소(가격 없음, 가까운 순)
   let stations;
@@ -85,26 +102,66 @@ router.get('/gas-stations', async (req, res) => {
     stations = await searchGasStations(x, y, radius);
   }
 
-  // DB에 저장된 최근 평균 유가가 있으면 함께 전달해요 (없으면 기본 참고 유가)
-  let avgFuelWon = DEFAULT_PRICE[fuel];
-  let fuelDate = null;
-  if (mongoose.connection.readyState === 1) {
-    const latest = await FuelPrice.findOne({ fuel }).sort({ date: -1 }).lean().catch(() => null);
-    if (latest && Number.isFinite(latest.avgWon)) {
-      avgFuelWon = latest.avgWon;
-      fuelDate = latest.date;
-    }
-  }
-
   res.json({
     stations,
     priced, // true: 주유소별 실제 가격(오피넷) · 가격 낮은 순
     fuel,
-    avgFuelWon,
-    fuelDate,
+    ...(await nationalAverage(fuel)),
     fetchedAt: new Date().toISOString(),
   });
 });
+
+// 경로 전체를 따라 주유소 찾기: POST /api/places/gas-stations/route  { path: [[경도, 위도], ...], fuel }
+//   경로선에서 1km 안쪽 주유소를 가격 낮은 순으로 (오피넷). 오피넷이 안 되면 카카오로 같은 지점들을 찾아서 먼저 지나가는 순
+const MAX_PATH_POINTS = 1000;
+router.post('/gas-stations/route', async (req, res) => {
+  const raw = req.body && req.body.path;
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length > MAX_PATH_POINTS) {
+    throw httpError(400, 'BAD_REQUEST', `path 는 [경도, 위도] 점 2~${MAX_PATH_POINTS}개로 보내 주세요.`);
+  }
+  const path = raw.map((p) => (Array.isArray(p) ? [Number(p[0]), Number(p[1])] : [NaN, NaN]));
+  if (!path.every(([x, y]) => validCoords(x, y))) throw httpError(400, 'BAD_REQUEST', 'path 에 올바르지 않은 좌표가 있어요.');
+  const fuel = pickFuel(req.body.fuel);
+
+  let stations;
+  let priced = false;
+  try {
+    stations = await cheapStationsAlongRoute({ path, fuel });
+    priced = true;
+  } catch (err) {
+    if (err.code !== 'OPINET_OFF') console.warn(`[주유소] 오피넷 가격을 못 받아서 카카오 목록으로 보여요 — ${err.message}`);
+    stations = await kakaoStationsAlongRoute(path);
+  }
+
+  res.json({
+    stations,
+    priced,
+    alongRoute: true, // distance = 경로선에서 떨어진 거리, alongM = 출발에서 몇 m 지점
+    fuel,
+    ...(await nationalAverage(fuel)),
+    fetchedAt: new Date().toISOString(),
+  });
+});
+
+/** 오피넷이 안 될 때: 카카오로 경로 위 지점들 주변 주유소를 찾아서 경로선 1km 안쪽만, 먼저 지나가는 순 (가격 없음) */
+async function kakaoStationsAlongRoute(path) {
+  const cum = cumulative(path);
+  const { points, radius } = routeSamples(path, cum);
+  const lists = await Promise.allSettled(points.map(([x, y]) => searchGasStations(x, y, radius)));
+  const byId = new Map();
+  for (const r of lists) {
+    if (r.status !== 'fulfilled') continue;
+    for (const s of r.value) {
+      if (byId.has(s.id)) continue;
+      const proj = projectOnPath(path, cum, [s.x, s.y]);
+      if (!proj || proj.offsetM > 1000) continue;
+      if (isOppositeHighwayStation({ name: s.name, brandCode: '' }, proj)) continue;
+      byId.set(s.id, { ...s, distance: Math.round(proj.offsetM), alongM: Math.round(proj.alongM) });
+    }
+  }
+  if (!byId.size && lists.every((r) => r.status === 'rejected')) throw lists[0].reason;
+  return [...byId.values()].sort((a, b) => a.alongM - b.alongM).slice(0, 10);
+}
 
 router.get('/', async (req, res) => {
   ensureDb();

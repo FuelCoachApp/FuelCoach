@@ -1,4 +1,4 @@
-// 오피넷 주변 주유소 실제 가격 — 경로 추천 화면 '주변 주유소'
+// 오피넷 주변 주유소 실제 가격 — 경로 추천 화면 '주변 주유소' (경로 전체를 따라 찾아요)
 //   1) aroundAll.do : 좌표 반경 안 주유소 + 연료별 판매가격 (가격 낮은 순)
 //   2) detailById.do : 주유소 주소 · 전화 · 가격 갱신 시각 (가격 낮은 몇 곳만)
 // 오피넷 좌표는 KATEC(카텍) 이라서 GPS 좌표(WGS84)와 proj4 로 서로 바꿔요.
@@ -7,6 +7,7 @@
 const proj4 = require('proj4');
 const config = require('../config');
 const { httpError } = require('../utils/httpError');
+const { cumulative, pointAlong, projectOnPath } = require('../utils/pathGeo');
 
 const AROUND_URL = 'https://www.opinet.co.kr/api/aroundAll.do';
 const DETAIL_URL = 'https://www.opinet.co.kr/api/detailById.do';
@@ -136,18 +137,8 @@ function toIso(at) {
   return `${at.slice(0, 4)}-${at.slice(4, 6)}-${at.slice(6, 8)}T${at.slice(8, 10)}:${at.slice(10, 12)}:${at.slice(12, 14)}+09:00`;
 }
 
-/**
- * 주변 주유소를 가격 낮은 순으로 (같은 값이면 가까운 순) limit 곳
- * fuel: GASOLINE · DIESEL · LPG (하이브리드는 부르는 쪽에서 쓰는 연료로 바꿔 보내요)
- */
-async function cheapStationsAround({ x, y, radius = 3500, fuel = 'GASOLINE', limit = 10 }) {
-  if (!config.opinetKey) throw httpError(503, 'OPINET_OFF', 'OPINET_KEY 가 없어요.');
-  const prodcd = PRODCD[fuel] || PRODCD.GASOLINE;
-  const r = Math.max(500, Math.min(5000, Math.round(Number(radius) || 3500))); // 오피넷 반경은 5km까지
-  const list = (await around(x, y, r, prodcd))
-    .slice()
-    .sort((a, b) => a.price - b.price || a.distance - b.distance)
-    .slice(0, limit);
+/** 주소 · 전화 · 가격 시각을 붙여서 화면에 보낼 모양으로 */
+async function decorate(list, prodcd, fuel) {
   const details = await Promise.all(list.map((s) => detail(s.id)));
   return list.map((s, i) => {
     const d = details[i];
@@ -161,7 +152,8 @@ async function cheapStationsAround({ x, y, radius = 3500, fuel = 'GASOLINE', lim
       phone: (d && d.phone) || '',
       x: s.x,
       y: s.y,
-      distance: s.distance, // m (검색 중심에서)
+      distance: s.distance, // m (검색 중심에서 · 경로를 따라 찾았으면 경로선에서)
+      ...(s.alongM != null ? { alongM: s.alongM } : {}), // 출발에서 경로를 따라 몇 m 지점
       price: s.price, // 원/L
       priceAt: toIso(priceAt && priceAt.at), // 이 주유소가 가격을 알린 시각
       carWash: !!(d && d.carWash),
@@ -169,4 +161,76 @@ async function cheapStationsAround({ x, y, radius = 3500, fuel = 'GASOLINE', lim
   });
 }
 
-module.exports = { cheapStationsAround, BRAND, PRODCD };
+function checkKey() {
+  if (!config.opinetKey) throw httpError(503, 'OPINET_OFF', 'OPINET_KEY 가 없어요.');
+}
+
+/**
+ * 주변 주유소를 가격 낮은 순으로 (같은 값이면 가까운 순) limit 곳
+ * fuel: GASOLINE · DIESEL · LPG (하이브리드는 부르는 쪽에서 쓰는 연료로 바꿔 보내요)
+ */
+async function cheapStationsAround({ x, y, radius = 3500, fuel = 'GASOLINE', limit = 10 }) {
+  checkKey();
+  const prodcd = PRODCD[fuel] || PRODCD.GASOLINE;
+  const r = Math.max(500, Math.min(5000, Math.round(Number(radius) || 3500))); // 오피넷 반경은 5km까지
+  const list = (await around(x, y, r, prodcd))
+    .slice()
+    .sort((a, b) => a.price - b.price || a.distance - b.distance)
+    .slice(0, limit);
+  return decorate(list, prodcd, fuel);
+}
+
+/* ---------- 경로 전체를 따라 찾기 ----------
+   경로 위에 찾을 지점을 고르게 놓고(출발지 포함, 8km 간격 · 최대 8곳) 지점마다 반경 안 주유소를 받아 합쳐요.
+   그중 경로선에서 MAX_OFF_ROUTE_M 안쪽(크게 돌아가지 않는 곳)만 남기고 가격 낮은 순으로 limit 곳.
+   경로가 아주 길면(약 60km 넘게) 지점 사이에 빈 구간이 생길 수 있어요 — 하루 호출 수 때문에 지점 수를 묶어 둬요 */
+const SAMPLE_SPACING_M = 8000;
+const MAX_SAMPLES = 8;
+const MAX_OFF_ROUTE_M = 1000;
+
+/** 경로 위에서 찾을 지점들과 반경 */
+function routeSamples(path, cum) {
+  const total = cum[cum.length - 1] || 0;
+  const n = Math.min(MAX_SAMPLES, Math.max(1, Math.ceil(total / SAMPLE_SPACING_M) + 1));
+  if (n === 1 || total < 1500) return { points: [pointAlong(path, cum, total / 2)], radius: 3000 };
+  const gap = total / (n - 1);
+  const points = Array.from({ length: n }, (_, i) => pointAlong(path, cum, i * gap));
+  // 이웃 지점의 반경이 겹치도록 (반경은 오피넷 한도 5km까지)
+  const radius = Math.round(Math.max(2500, Math.min(5000, gap / 2 + 1500)));
+  return { points, radius };
+}
+
+/** 고속도로 휴게소 주유소인지 (이름의 '(서울방향)' · 고속도로알뜰 · 휴게소) */
+function isHighwayStation(s) {
+  return /방향\)|고속|휴게소/.test(s.name) || s.brandCode === 'RTX';
+}
+/** 반대 방향 고속도로 주유소: 우리나라는 오른쪽으로 달려서, 진행 방향 왼쪽 휴게소에는 못 들어가요 (예: 서울 쪽으로 가는데 '(부산방향)') */
+function isOppositeHighwayStation(s, proj) {
+  return isHighwayStation(s) && proj.side === 'left' && proj.offsetM < 400;
+}
+
+async function cheapStationsAlongRoute({ path, fuel = 'GASOLINE', limit = 10, maxOffRouteM = MAX_OFF_ROUTE_M }) {
+  checkKey();
+  const prodcd = PRODCD[fuel] || PRODCD.GASOLINE;
+  const cum = cumulative(path);
+  const { points, radius } = routeSamples(path, cum);
+  const lists = await Promise.allSettled(points.map(([x, y]) => around(x, y, radius, prodcd)));
+  const ok = lists.filter((r) => r.status === 'fulfilled');
+  if (!ok.length) throw lists[0].reason;
+  // 같은 주유소는 한 번만, 경로선에서 가까운 곳만
+  const byId = new Map();
+  for (const r of ok) {
+    for (const s of r.value) {
+      if (byId.has(s.id)) continue;
+      const proj = projectOnPath(path, cum, [s.x, s.y]);
+      if (!proj || proj.offsetM > maxOffRouteM) continue;
+      if (isOppositeHighwayStation(s, proj)) continue;
+      byId.set(s.id, { ...s, distance: Math.round(proj.offsetM), alongM: Math.round(proj.alongM) });
+    }
+  }
+  // 가격 낮은 순, 같은 값이면 먼저 지나가는 곳
+  const list = [...byId.values()].sort((a, b) => a.price - b.price || a.alongM - b.alongM).slice(0, limit);
+  return decorate(list, prodcd, fuel);
+}
+
+module.exports = { cheapStationsAround, cheapStationsAlongRoute, routeSamples, isOppositeHighwayStation, BRAND, PRODCD };
