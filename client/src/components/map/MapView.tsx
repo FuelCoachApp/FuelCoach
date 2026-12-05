@@ -102,11 +102,15 @@ export type MapGasStation = {
   placeUrl?: string
   /** 경로를 따라 찾았을 때: 출발에서 경로를 따라 몇 m 지점 (distance 는 경로선에서 떨어진 거리) */
   alongM?: number
+  /** 경로선 바로 옆(150m 안)이라 돌아가지 않아도 되는 곳 (고속도로 휴게소 등) */
+  onWay?: boolean
   /** 실제 판매가격 (원/L, 오피넷). 없으면 가격을 모르는 목록이에요 */
   price?: number
   /** 주유소가 이 가격을 알린 시각 (ISO) */
   priceAt?: string | null
   carWash?: boolean
+  /** false 면 주소 · 전화를 아직 안 받았어요 (카드에 띄울 때 /gas-stations/detail/:id 로 받아요) */
+  detailed?: boolean
 }
 
 export type MapViewProps = {
@@ -625,7 +629,7 @@ export function MapView({
       btn.setAttribute('aria-label', station.price != null ? `${station.name} ${station.price}원 주유소 정보 보기` : `${station.name} 주유소 정보 보기`)
       btn.innerHTML =
         station.price != null
-          ? `<span class="map-gas__icon">⛽</span><span class="map-gas__text">${escapeText(shortBrand)}</span><span class="map-gas__price">${station.price.toLocaleString('ko-KR')}</span>${cheapest ? '<span class="map-gas__best">최저</span>' : ''}`
+          ? `<span class="map-gas__icon">⛽</span><span class="map-gas__text">${escapeText(shortBrand)}</span><span class="map-gas__price">${station.price.toLocaleString('ko-KR')}</span>${cheapest ? '<span class="map-gas__best">최저</span>' : station.onWay ? '<span class="map-gas__best map-gas__way">가는 길</span>' : ''}`
           : `<span class="map-gas__icon">⛽</span><span class="map-gas__text">${escapeText(shortBrand)}</span><span class="map-gas__dist">${distText}</span>`
       btn.addEventListener('click', (e) => {
         e.stopPropagation()

@@ -277,6 +277,9 @@
   background: var(--bg);
   color: var(--mint);
 }
+.map-gas__way {
+  color: var(--amber);
+}
 .map-gas--cheapest {
   z-index: 1;
 }

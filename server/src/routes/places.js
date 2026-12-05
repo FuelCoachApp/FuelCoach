@@ -2,7 +2,8 @@
 //   GET    /api/places/search?q=검색어          천안 지역 장소 검색 (카카오 응답은 저장하지 않아요)
 //                                 &scope=all  전국에서 검색 (집 등록)
 //   GET    /api/places/gas-stations?x=&y=&radius=&fuel=  주변 주유소 — 오피넷 실제 가격, 싼 순 (키가 없으면 카카오 목록 · 가격 없음)
-//   POST   /api/places/gas-stations/route    { path, fuel }  경로 전체를 따라 주유소 — 경로선 1km 안, 싼 순
+//   GET    /api/places/gas-stations/detail/:id?fuel=  주유소 한 곳 주소 · 전화 · 가격 시각 (카드에 띄울 때만)
+//   POST   /api/places/gas-stations/route    { path, fuel }  경로 전체를 따라 주유소 — 경로선 1km 안 싼 곳 + 가는 길(150m 안) 섞어서
 //   GET    /api/places/reverse?x=경도&y=위도    지도 핀 좌표 → 주소 미리보기 (+ 동 이름 region, 도로명 roadName)
 //   GET    /api/places                         내 즐겨찾기 장소 목록
 //   POST   /api/places                         즐겨찾기 장소 저장 (HOME은 1개 유지)
@@ -13,7 +14,7 @@ const mongoose = require('mongoose');
 const Place = require('../models/Place');
 const FuelPrice = require('../models/FuelPrice');
 const { searchPlaces, reverseGeocode, searchGasStations } = require('../services/kakao');
-const { cheapStationsAround, cheapStationsAlongRoute, routeSamples, isOppositeHighwayStation } = require('../services/opinetStations');
+const { stationDetail, cheapStationsAround, cheapStationsAlongRoute, routeSamples, isOppositeHighwayStation, mixOnWay } = require('../services/opinetStations');
 const { cumulative, projectOnPath } = require('../utils/pathGeo');
 const { httpError } = require('../utils/httpError');
 const { DEFAULT_PRICE } = require('../services/fuelSaving');
@@ -111,6 +112,14 @@ router.get('/gas-stations', async (req, res) => {
   });
 });
 
+// 주유소 한 곳 상세 (주소 · 전화 · 가격 시각): GET /api/places/gas-stations/detail/:id?fuel=
+//   목록에는 상세를 붙이지 않고(오피넷 호출 아끼기), 화면이 카드에 띄우는 주유소만 이걸로 받아요. id = 오피넷 주유소 코드
+router.get('/gas-stations/detail/:id', async (req, res) => {
+  const id = String(req.params.id || '');
+  if (!/^[A-Za-z0-9]{4,20}$/.test(id)) throw httpError(400, 'BAD_REQUEST', '올바른 주유소 코드를 보내 주세요.');
+  res.json(await stationDetail(id, pickFuel(req.query.fuel)));
+});
+
 // 경로 전체를 따라 주유소 찾기: POST /api/places/gas-stations/route  { path: [[경도, 위도], ...], fuel }
 //   경로선에서 1km 안쪽 주유소를 가격 낮은 순으로 (오피넷). 오피넷이 안 되면 카카오로 같은 지점들을 찾아서 먼저 지나가는 순
 const MAX_PATH_POINTS = 1000;
@@ -160,7 +169,8 @@ async function kakaoStationsAlongRoute(path) {
     }
   }
   if (!byId.size && lists.every((r) => r.status === 'rejected')) throw lists[0].reason;
-  return [...byId.values()].sort((a, b) => a.alongM - b.alongM).slice(0, 10);
+  // 가격을 모르니 먼저 지나가는 순 — 가는 길에 바로 있는 곳도 섞어요
+  return mixOnWay([...byId.values()], 10, (a, b) => a.alongM - b.alongM);
 }
 
 router.get('/', async (req, res) => {

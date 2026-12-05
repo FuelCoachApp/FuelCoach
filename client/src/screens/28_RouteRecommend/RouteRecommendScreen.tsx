@@ -294,6 +294,32 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
 
   const selectedStation = gasStations.find((s) => s.id === selectedGasId) ?? null
 
+  // 카드에 띄운 주유소의 주소 · 전화 · 가격 시각은 그때 한 곳만 받아요 (오피넷 하루 호출 수 아끼기)
+  //   한 번 물어본 주유소는 다시 묻지 않아요 (실패해도 — 카드는 주소 없이 가격만 보여 줘요)
+  const detailAsked = useRef(new Set<string>())
+  const [detailLoading, setDetailLoading] = useState<string | null>(null)
+  useEffect(() => {
+    const st = selectedStation
+    if (!showGas || !gasPriced || !st || st.detailed !== false || detailAsked.current.has(st.id)) return
+    detailAsked.current.add(st.id)
+    setDetailLoading(st.id)
+    apiFetch(`/api/places/gas-stations/detail/${encodeURIComponent(st.id)}?fuel=${gasFuel}`)
+      .then(async (res) => {
+        if (!res.ok) return
+        const d = (await res.json().catch(() => null)) as Partial<MapGasStation> | null
+        if (!d) return
+        setGasStations((list) =>
+          list.map((s) =>
+            s.id === st.id ? { ...s, address: d.address ?? s.address, phone: d.phone ?? s.phone, priceAt: d.priceAt ?? s.priceAt, carWash: d.carWash ?? s.carWash, detailed: true } : s,
+          ),
+        )
+      })
+      .catch(() => {})
+      .finally(() => setDetailLoading((id) => (id === st.id ? null : id)))
+    // 고른 주유소가 바뀔 때만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showGas, gasPriced, selectedStation?.id, selectedStation?.detailed])
+
   useEffect(() => {
     const screenEl = screenRef.current
     const handleEl = handleRef.current
@@ -564,7 +590,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
             {gasLoading
               ? '주변 주유소 찾는 중...'
               : showGas
-                ? `주변 주유소 ON${gasPriced ? ' · 싼 순' : ''} (${gasStations.length})`
+                ? `주변 주유소 ON${gasPriced ? ' · 싼 곳 + 가는 길' : ''} (${gasStations.length})`
                 : '주변 주유소 OFF'}
           </button>
 
@@ -585,6 +611,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
               <div className="route__gas-card-head">
                 <span className="route__gas-brand">{selectedStation.brand}</span>
                 {selectedStation.isLpg && <span className="route__gas-tag">LPG</span>}
+                {selectedStation.onWay && <span className="route__gas-tag">가는 길</span>}
                 <span className="route__gas-dist">
                   {selectedStation.alongM != null
                     ? `출발 ${formatStationDist(selectedStation.alongM)} 지점 · 경로에서 ${formatStationDist(selectedStation.distance)}`
@@ -610,7 +637,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
                 </div>
               )}
               <p className="route__gas-meta">
-                {shortAddress(selectedStation.address) || '주소 정보 없음'}
+                {shortAddress(selectedStation.address) || (detailLoading === selectedStation.id ? '주소 불러오는 중…' : '주소 정보 없음')}
                 {selectedStation.phone ? ` · ${selectedStation.phone}` : ''}
               </p>
               <div className="route__gas-foot">

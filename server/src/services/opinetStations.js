@@ -1,8 +1,8 @@
 // 오피넷 주변 주유소 실제 가격 — 경로 추천 화면 '주변 주유소' (경로 전체를 따라 찾아요)
 //   1) aroundAll.do : 좌표 반경 안 주유소 + 연료별 판매가격 (가격 낮은 순)
-//   2) detailById.do : 주유소 주소 · 전화 · 가격 갱신 시각 (가격 낮은 몇 곳만)
+//   2) detailById.do : 주유소 주소 · 전화 · 가격 갱신 시각 (화면이 카드에 띄우는 한 곳만, stationDetail)
 // 오피넷 좌표는 KATEC(카텍) 이라서 GPS 좌표(WGS84)와 proj4 로 서로 바꿔요.
-// 하루 호출 수가 정해져 있어서, 주변 목록은 10분 · 주유소 상세는 12시간 동안 기억해 두고 다시 쓰지 않아요 (DB에는 저장하지 않아요).
+// 하루 호출 수가 정해져 있어서, 주변 목록은 30분 · 주유소 상세는 12시간 동안 기억해 두고 다시 쓰지 않아요 (DB에는 저장하지 않아요).
 // 출처 표시: 유가 정보는 한국석유공사 오피넷 자료예요.
 const proj4 = require('proj4');
 const config = require('../config');
@@ -33,7 +33,7 @@ const BRAND = {
   SKG: 'SK가스',
 };
 
-const AROUND_TTL_MS = 10 * 60 * 1000;
+const AROUND_TTL_MS = 30 * 60 * 1000; // 주유소 가격은 하루에 몇 번만 바뀌어요 — 오래 기억해서 호출 수를 아껴요
 const DETAIL_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_CACHE = 500;
 const aroundCache = new Map(); // key → { at, list }
@@ -71,7 +71,7 @@ async function opinetGet(url, params) {
   return Array.isArray(oil) ? oil : [oil];
 }
 
-/** 반경 안 주유소 + 가격 (가격 낮은 순). 10분 동안 기억해요 */
+/** 반경 안 주유소 + 가격 (가격 낮은 순). 30분 동안 기억해요 */
 async function around(x, y, radius, prodcd) {
   // 200m 격자로 묶어서 조금 움직여도 같은 결과를 다시 써요
   const key = `${prodcd}:${radius}:${x.toFixed(3)},${y.toFixed(3)}`;
@@ -103,7 +103,8 @@ async function around(x, y, radius, prodcd) {
       };
     })
     .filter(Boolean);
-  remember(aroundCache, key, { list });
+  // 빈 결과는 기억하지 않아요 (오피넷이 하루 한도를 넘으면 오류 대신 빈 목록을 줘요 — 한도가 풀리면 바로 다시 받게)
+  if (list.length) remember(aroundCache, key, { list });
   return list;
 }
 
@@ -124,7 +125,8 @@ async function detail(id) {
           })),
         }
       : null;
-    remember(detailCache, id, { detail: value });
+    // 빈 응답(하루 한도 초과 등)은 기억하지 않아요 — 12시간 동안 주소 없이 굳지 않게
+    if (value) remember(detailCache, id, { detail: value });
     return value;
   } catch {
     return null;
@@ -137,11 +139,13 @@ function toIso(at) {
   return `${at.slice(0, 4)}-${at.slice(4, 6)}-${at.slice(6, 8)}T${at.slice(8, 10)}:${at.slice(10, 12)}:${at.slice(12, 14)}+09:00`;
 }
 
-/** 주소 · 전화 · 가격 시각을 붙여서 화면에 보낼 모양으로 */
+/** 주소 · 전화 · 가격 시각을 붙여서 화면에 보낼 모양으로
+    상세는 이미 기억해 둔 것만 붙여요 (오피넷을 새로 부르지 않아요).
+    없으면 화면이 카드에 그 주유소를 띄울 때 stationDetail 로 한 곳만 받아요 — 목록마다 10번씩 부르던 걸 줄였어요 */
 async function decorate(list, prodcd, fuel) {
-  const details = await Promise.all(list.map((s) => detail(s.id)));
-  return list.map((s, i) => {
-    const d = details[i];
+  return list.map((s) => {
+    const hit = recall(detailCache, s.id, DETAIL_TTL_MS);
+    const d = hit ? hit.detail : null;
     const priceAt = d && d.prices.find((p) => p.prodcd === prodcd);
     return {
       id: s.id,
@@ -153,12 +157,23 @@ async function decorate(list, prodcd, fuel) {
       x: s.x,
       y: s.y,
       distance: s.distance, // m (검색 중심에서 · 경로를 따라 찾았으면 경로선에서)
-      ...(s.alongM != null ? { alongM: s.alongM } : {}), // 출발에서 경로를 따라 몇 m 지점
+      ...(s.alongM != null ? { alongM: s.alongM, onWay: !!s.onWay } : {}), // 출발에서 경로를 따라 몇 m 지점 · 가는 길에 바로 있는지
       price: s.price, // 원/L
       priceAt: toIso(priceAt && priceAt.at), // 이 주유소가 가격을 알린 시각
       carWash: !!(d && d.carWash),
+      detailed: !!d, // false 면 화면이 상세(주소 · 전화)를 따로 받아요
     };
   });
+}
+
+/** 주유소 한 곳의 상세 (주소 · 전화 · 세차 · 가격 시각) — 화면에서 카드에 띄울 때 한 곳씩 불러요. 12시간 기억 */
+async function stationDetail(id, fuel = 'GASOLINE') {
+  checkKey();
+  const d = await detail(id);
+  if (!d) throw httpError(502, 'OPINET_EMPTY', '오피넷에서 주유소 정보를 받지 못했어요 (하루 호출 한도를 넘었을 수 있어요).');
+  const prodcd = PRODCD[fuel] || PRODCD.GASOLINE;
+  const priceAt = d.prices.find((p) => p.prodcd === prodcd);
+  return { id, address: d.address, phone: d.phone, carWash: d.carWash, priceAt: toIso(priceAt && priceAt.at), detailed: true };
 }
 
 function checkKey() {
@@ -173,7 +188,10 @@ async function cheapStationsAround({ x, y, radius = 3500, fuel = 'GASOLINE', lim
   checkKey();
   const prodcd = PRODCD[fuel] || PRODCD.GASOLINE;
   const r = Math.max(500, Math.min(5000, Math.round(Number(radius) || 3500))); // 오피넷 반경은 5km까지
-  const list = (await around(x, y, r, prodcd))
+  const found = await around(x, y, r, prodcd);
+  // 오피넷은 하루 호출 한도를 넘으면 오류 대신 빈 목록을 줘요 → 카카오 목록으로 넘어가게 오류로 알려요
+  if (!found.length) throw httpError(502, 'OPINET_EMPTY', '오피넷에서 주유소를 받지 못했어요 (하루 호출 한도를 넘었을 수 있어요).');
+  const list = found
     .slice()
     .sort((a, b) => a.price - b.price || a.distance - b.distance)
     .slice(0, limit);
@@ -217,6 +235,10 @@ async function cheapStationsAlongRoute({ path, fuel = 'GASOLINE', limit = 10, ma
   const lists = await Promise.allSettled(points.map(([x, y]) => around(x, y, radius, prodcd)));
   const ok = lists.filter((r) => r.status === 'fulfilled');
   if (!ok.length) throw lists[0].reason;
+  // 모든 지점이 비었으면 오피넷 한도 초과일 가능성이 커요 → 카카오 목록으로 넘어가게
+  if (ok.every((r) => !r.value.length)) {
+    throw httpError(502, 'OPINET_EMPTY', '오피넷에서 주유소를 받지 못했어요 (하루 호출 한도를 넘었을 수 있어요).');
+  }
   // 같은 주유소는 한 번만, 경로선에서 가까운 곳만
   const byId = new Map();
   for (const r of ok) {
@@ -228,9 +250,35 @@ async function cheapStationsAlongRoute({ path, fuel = 'GASOLINE', limit = 10, ma
       byId.set(s.id, { ...s, distance: Math.round(proj.offsetM), alongM: Math.round(proj.alongM) });
     }
   }
-  // 가격 낮은 순, 같은 값이면 먼저 지나가는 곳
-  const list = [...byId.values()].sort((a, b) => a.price - b.price || a.alongM - b.alongM).slice(0, limit);
+  const list = mixOnWay([...byId.values()], limit, (a, b) => a.price - b.price || a.alongM - b.alongM);
   return decorate(list, prodcd, fuel);
 }
 
-module.exports = { cheapStationsAround, cheapStationsAlongRoute, routeSamples, isOppositeHighwayStation, BRAND, PRODCD };
+/* ---------- '가장 싼 곳' + '가는 길에 바로 있는 곳' 섞기 ----------
+   싼 곳만 고르면 1km 옆으로 빠져야 하는 곳이 몇 원 싸다는 이유로, 경로 바로 위 주유소(고속도로 휴게소 등)를 밀어내요.
+   그래서 limit 곳 중 ON_WAY_SLOTS 곳은 경로선 ON_WAY_M 안쪽(돌아가지 않아도 되는 곳) 중 싼 곳으로 채워요.
+   가는 길에 있는 곳이 모자라면 나머지는 그냥 싼 곳으로 채워요. 보여 줄 때는 다시 가격 낮은 순이에요. */
+const ON_WAY_M = 150; // 고속도로 휴게소 주유소는 경로선(도로 가운데)에서 50~100m 쯤 떨어져 있어요
+const ON_WAY_SLOTS = 4;
+
+/** 경로선에서 이만큼 안쪽이면 '가는 길에 바로 있는 곳' */
+function isOnWay(s) {
+  return s.distance <= ON_WAY_M;
+}
+
+/** byPrice 순서로 정렬해서 [싼 곳 (limit - 4)] + [가는 길 4] + [나머지 싼 곳] 을 골라요. 결과도 byPrice 순 */
+function mixOnWay(all, limit, byPrice) {
+  const sorted = all.slice().sort(byPrice);
+  const picked = new Set(sorted.slice(0, Math.max(0, limit - ON_WAY_SLOTS)));
+  for (const s of sorted) {
+    if ([...picked].filter(isOnWay).length >= ON_WAY_SLOTS || picked.size >= limit) break;
+    if (isOnWay(s)) picked.add(s);
+  }
+  for (const s of sorted) {
+    if (picked.size >= limit) break;
+    picked.add(s);
+  }
+  return sorted.filter((s) => picked.has(s)).map((s) => ({ ...s, onWay: isOnWay(s) }));
+}
+
+module.exports = { stationDetail, cheapStationsAround, cheapStationsAlongRoute, routeSamples, isOppositeHighwayStation, mixOnWay, BRAND, PRODCD };
