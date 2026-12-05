@@ -583,10 +583,13 @@
 
 /* ================= 하단 탭바 ================= */
 .tabbar {
+  /* 가운데 맞추기는 화면(.screen)과 똑같이 margin auto 로 — translateX(-50%) 는 창 너비가 홀수면
+     0.5px 어긋나서 양옆이 1px 번져 보여요 (위 화면과 경계가 딱 안 맞던 문제) */
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: 0;
-  transform: translateX(-50%);
+  margin: 0 auto;
   width: 100%;
   max-width: var(--content-max);
   height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
