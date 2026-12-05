@@ -17,7 +17,8 @@ const PRODUCT = { B027: 'GASOLINE', D047: 'DIESEL', K015: 'LPG' };
 
 /** 오피넷에서 전국 평균을 받아요 → [{ date: '2026-12-04', fuel, avgWon }] */
 async function fetchNationalAverage(key = config.opinetKey) {
-  const params = new URLSearchParams({ out: 'json', certkey: key });
+  // 오피넷 API는 문서마다 키 이름이 달라서(code · certkey) 둘 다 보내요 (opinetStations.js 와 같게)
+  const params = new URLSearchParams({ out: 'json', code: key, certkey: key });
   const res = await fetch(`${URL}?${params}`, { signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`오피넷 응답 오류 (HTTP ${res.status})`);
   const body = await res.json().catch(() => null);
@@ -31,7 +32,10 @@ async function fetchNationalAverage(key = config.opinetKey) {
     if (!fuel || !Number.isFinite(won) || won <= 0 || !/^\d{8}$/.test(d)) continue;
     out.push({ date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, fuel, avgWon: Math.round(won) });
   }
-  if (!out.length) throw new Error('오피넷 응답에 휘발유 · 경유 · LPG 값이 없어요 (키가 맞는지 확인해 주세요)');
+  if (!out.length) {
+    // 오피넷은 하루 호출 한도를 넘거나 키가 틀리면 오류 대신 빈 목록을 줘요
+    throw new Error('오피넷이 빈 값을 줬어요 — 오늘 호출 한도(주유소 검색과 같이 써요)를 다 썼거나 키가 틀렸어요. 한도면 자정 지나 풀려요');
+  }
   return out;
 }
 
@@ -56,7 +60,12 @@ function startFuelPriceSync() {
     if (mongoose.connection.readyState !== 1) return console.warn('[유가] DB 연결이 없어서 오피넷 유가를 저장하지 못했어요');
     syncFuelPrices()
       .then((rows) => console.log(`[유가] 오피넷 전국 평균 ${rows[0].date}: ${rows.map((r) => `${r.fuel} ${r.avgWon}원`).join(' · ')}`))
-      .catch((err) => console.warn(`[유가] 오피넷 유가 받기 실패 — ${err.message}`));
+      .catch(async (err) => {
+        console.warn(`[유가] 오피넷 유가 받기 실패 — ${err.message}`);
+        // 계산은 멈추지 않아요: DB에 저장된 최근 값(없으면 기본값)으로 해요
+        const last = await FuelPrice.findOne({ area: '전국' }).sort({ date: -1 }).lean().catch(() => null);
+        console.warn(last ? `[유가] 저장된 최근 유가(${last.date})로 계산해요` : '[유가] 저장된 유가가 없어서 기본 유가로 계산해요');
+      });
   };
   run();
   setInterval(run, EVERY_MS).unref();
