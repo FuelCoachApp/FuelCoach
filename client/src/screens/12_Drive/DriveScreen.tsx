@@ -156,8 +156,13 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const shownPos = onRoute ? prog!.point : live.pos
   const shownHeading = onRoute && mapBearing !== null ? mapBearing : live.heading
   const myAlong = prog?.alongM ?? 0
-  const remainingM = geo ? Math.max(0, geo.total - myAlong) : 0
-  const remainingS = route && geo && geo.total > 0 ? route.duration * (remainingM / geo.total) : 0
+  // 남은 거리 · 시간
+  //   지도 선(점과 점 사이를 이은 길이)으로는 '얼마나 왔는지 비율'만 재고, 거리 숫자는 카카오가 알려준 도로 거리(route.distance)에 곱해요.
+  //   → 경로 추천 카드 · 출발 음성("목적지까지 ○킬로미터")과 화면 아래 남은 km 가 같은 기준이 돼요 (예전엔 선 길이라서 조금씩 달랐어요)
+  const lineLeftM = geo ? Math.max(0, geo.total - myAlong) : 0 // 도착 판단은 지도 선 기준 그대로
+  const leftRatio = geo && geo.total > 0 ? lineLeftM / geo.total : 0
+  const remainingM = route ? route.distance * leftRatio : 0
+  const remainingS = route ? route.duration * leftRatio : 0
 
   /* ---------- 코칭 알림 (그 지점에 가까워졌을 때만) ---------- */
   const upcoming = geo && prog ? geo.points.map((p) => ({ point: p, distM: p.alongM - myAlong })) : []
@@ -369,11 +374,11 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   }, [endIn])
 
   useEffect(() => {
-    if (!geo || !prog || remainingM > ARRIVE_M) return
+    if (!geo || !prog || lineLeftM > ARRIVE_M) return
     finish(true)
     if (voice.guideOn) speak('목적지에 도착했어요. 안내를 마칠게요', voice.guideVol, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remainingM <= ARRIVE_M && !!prog])
+  }, [lineLeftM <= ARRIVE_M && !!prog])
 
   /* ---------- 버튼 ---------- */
   const [toast, setToast] = useState<string | null>(null)
