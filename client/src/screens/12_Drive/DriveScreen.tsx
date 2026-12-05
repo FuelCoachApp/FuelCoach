@@ -196,6 +196,16 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (pulseTimer.current) clearTimeout(pulseTimer.current)
   }, [])
 
+  // 첫 경로를 받으면 "안내를 시작합니다" (재탐색 · 경로 변경 때는 다시 말하지 않아요)
+  //   ⚠ 음성은 이 화면의 효과(useEffect)가 적힌 순서대로 차례에 들어가요. 회전 · 단속카메라 · 코칭 안내보다 먼저 나오도록 이 자리(그 효과들보다 위)에 둬요
+  const startSaid = useRef(false)
+  useEffect(() => {
+    if (!route || startSaid.current) return
+    startSaid.current = true
+    if (voice.guideOn) speak('안내를 시작합니다', voice.guideVol)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route])
+
   // 단속카메라 위치는 길안내 음성으로 먼저 알려요 (코칭 음성보다 위에 있어야 같은 순간에 먼저 읽어요)
   const cameraSaid = useCameraVoice(upcoming, live.speedKmh, voice.guideOn, voice.guideVol)
 
@@ -238,15 +248,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (voice.guideOn) speak(guideVoice(guide, guideDist, { hipass: vehicle?.hipass }), voice.guideVol)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guide, Math.round(guideDist / 10)])
-
-  // 첫 경로를 받으면 "안내를 시작합니다" (재탐색 · 경로 변경 때는 다시 말하지 않아요)
-  const startSaid = useRef(false)
-  useEffect(() => {
-    if (!route || startSaid.current) return
-    startSaid.current = true
-    if (voice.guideOn) speak('안내를 시작합니다', voice.guideVol)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route])
 
   /* ---------- 경로 이탈 → 재탐색 (실제 주행) ----------
      GPS 위치를 받을 때마다 경로선과 비교해요. 이런 위치가 OFF_FIXES 번 연달아 오면 지금 자리 · 달리는 방향으로 다시 찾아요
