@@ -19,7 +19,10 @@ import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
-import { guideShort, guideTitle, guideVoice, guidesOnPath, nextGuides, voiceStage, withDirection } from '../../lib/guidance'
+import {
+  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, laneHint, laneShowM, nextGuides, roadNameAt, straightVoice, tripVoice,
+  voiceStage, withDirection,
+} from '../../lib/guidance'
 import { useGuideRegions, useHereName } from '../../lib/guideDirection'
 import { driveSession, toDriveVehicle, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
 import { useVehicles } from '../../lib/vehicles'
@@ -57,6 +60,7 @@ const OFF_HEADING_DEG = 50 // '다른 방향'으로 볼 각도 차이
 const OFF_FIXES = 3 // 이런 GPS 위치가 연달아 몇 번 오면 재탐색
 const REROUTE_GAP_MS = 6000 // 재탐색끼리 최소 간격 (새 경로를 받은 뒤부터)
 const TURN_WINDOW_M = 10 // 지도를 돌릴 방향을 내 차 앞뒤 몇 m 사이로 볼지 (작을수록 모퉁이에 딱 맞춰 돌아요)
+const STRAIGHT_VOICE_M = 1500 // 다음 안내가 이만큼 넘게 멀면 '○○로를 따라 몇 킬로미터 직진입니다'
 const END_COUNTDOWN_S = 5 // 주행 종료를 누르고 실제로 끝나기까지
 
 export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = null }: DriveScreenProps) {
@@ -169,6 +173,15 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const regionOf = useGuideRegions([rawGuide, rawAfter], guideDist, route?.path, geo?.cum)
   const guide = withDirection(rawGuide, regionOf(rawGuide))
   const afterGuide = withDirection(rawAfter, regionOf(rawAfter))
+  // 차로 안내: 도는 방향으로 왼쪽 · 오른쪽 차로 (회전 600m · 고속도로 1.2km 앞부터 카드에 그림)
+  const lane = guide && guideDist <= laneShowM(guide) ? laneHint(guide) : null
+  // 바로 뒤에 이어지는 안내 (200m 안) — '이어서 100미터 앞 좌회전입니다.'
+  const chained =
+    guide && afterGuide && afterGuide.type !== 0 && afterGuide.alongM - guide.alongM <= CHAIN_M
+      ? { guide: afterGuide, gapM: afterGuide.alongM - guide.alongM }
+      : null
+  // 목적지가 길 왼쪽 · 오른쪽 (도착 직전 안내)
+  const destSide = useMemo(() => (route ? destinationSide(route.path, dest.lngLat) : null), [route, dest.lngLat])
 
   /* ---------- 지도 화면: 경로 전체 → 주행 화면(따라가기) ---------- */
   const [camera, setCamera] = useState<'overview' | 'follow' | 'free' | 'free-overview'>('overview')
@@ -202,7 +215,10 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   useEffect(() => {
     if (!route || startSaid.current) return
     startSaid.current = true
-    if (voice.guideOn) speak('안내를 시작합니다', voice.guideVol)
+    if (!voice.guideOn) return
+    speak('안내를 시작합니다', voice.guideVol)
+    // 이어서 전체 거리 · 걸리는 시간 (티맵처럼)
+    speak(tripVoice(route.distance, route.duration), voice.guideVol)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route])
 
@@ -233,21 +249,39 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertId])
 
-  // 길안내 음성: 회전은 300m·직전, 고속도로 출입구·톨게이트·휴게소는 1km·300m·직전에 한 번씩
-  //   예) "300미터 앞, 천안대로 방면 좌회전입니다."  "1킬로미터 앞, 천안 톨게이트입니다. 하이패스 차로를 이용하세요."
+  // 길안내 음성 (티맵처럼 자세히 — 단계는 lib/guidance voiceStage)
+  //   회전: 1km(시속 50↑) · 500m(시속 30↑) · 300m · 바로 앞 / 고속도로 출입구 · 톨게이트 · 휴게소: 1km · 500m · 300m · 바로 앞
+  //   예) "300미터 앞, 천안대로 방면 우회전입니다. 이어서 100미터 앞 좌회전입니다. 오른쪽 차로로 이동하세요."
+  //       "1킬로미터 앞, 천안 톨게이트입니다. 하이패스 차로를 이용하세요."   "잠시 후 목적지에 도착합니다. 목적지는 오른쪽에 있습니다."
   const spoken = useRef(new Set<string>())
   useEffect(() => {
     // 재탐색 중에는 벗어난 옛 경로의 안내를 읽지 않아요
     if (!guide || !prog || guide.type === 0 || routeLoading) return // 그냥 직진은 읽지 않아요
-    const stage = voiceStage(guide, guideDist)
+    const stage = voiceStage(guide, guideDist, live.speedKmh)
     if (!stage) return
     const key = `${guide.x},${guide.y}:${stage}`
     if (spoken.current.has(key)) return
     spoken.current.add(key)
     if (stage === 'near' && guide.turn !== 'arrive') firePulse('guide')
-    if (voice.guideOn) speak(guideVoice(guide, guideDist, { hipass: vehicle?.hipass }), voice.guideVol)
+    if (voice.guideOn)
+      speak(guideVoice(guide, guideDist, { hipass: vehicle?.hipass, lane: laneHint(guide), then: chained, destSide }), voice.guideVol)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guide, Math.round(guideDist / 10)])
+
+  // 긴 직진: 안내 지점을 지났는데 다음 안내가 1.5km 넘게 멀면 "천안대로를 따라 3.2킬로미터 직진입니다."
+  const passedKey = rawGuide ? `${rawGuide.x},${rawGuide.y}` : ''
+  useEffect(() => {
+    if (!passedKey || !route || !geo || !prog || routeLoading || !voice.guideOn) return
+    const ahead = geo.guides.find((g) => g.alongM > myAlong + 3 && g.type !== 0)
+    const distM = (ahead?.alongM ?? geo.total) - myAlong
+    if (distM < STRAIGHT_VOICE_M) return
+    const key = `straight:${passedKey}`
+    if (spoken.current.has(key)) return
+    spoken.current.add(key)
+    speak(straightVoice(distM, roadNameAt(route.roads ?? [], geo.cum, myAlong)), voice.guideVol)
+    // 다음 안내 지점이 바뀔 때(= 안내 지점을 지났을 때)만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [passedKey, !!prog, routeLoading])
 
   /* ---------- 경로 이탈 → 재탐색 (실제 주행) ----------
      GPS 위치를 받을 때마다 경로선과 비교해요. 이런 위치가 OFF_FIXES 번 연달아 오면 지금 자리 · 달리는 방향으로 다시 찾아요
@@ -449,6 +483,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
             toll={guide.turn === 'toll' && route && route.toll > 0 ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
             distance={formatDistance(guideDist)}
             next={afterGuide ? guideShort(afterGuide, guide.alongM) : null}
+            lanes={lane?.lanes}
+            activeLanes={lane?.active}
+            laneText={lane?.text}
           />
         )}
         <div className="drive-stack__side">

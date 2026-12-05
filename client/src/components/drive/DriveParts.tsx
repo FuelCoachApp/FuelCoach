@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, typ
 import { updateVoice, voiceSettings } from '../../lib/voice'
 import { Icon, type IconName } from '../ui'
 import type { Maneuver } from '../../mocks/data'
-import type { Turn } from '../../lib/guidance'
+import type { LaneArrow, Turn } from '../../lib/guidance'
 import './drive.css'
 
 /** 위·아래로 미는 동작을 감지해요. 손가락이 카드 밖으로 나가도 끝까지 따라가요 */
@@ -26,7 +26,15 @@ function useVerticalSwipe(direction: 'up' | 'down', threshold: number, onSwipe?:
 }
 
 /* ---------------- 길안내 카드 (화면 맨 위) ---------------- */
-type Lane = 'up' | 'right'
+type Lane = LaneArrow
+const LANE_ICON: Record<Lane, IconName> = {
+  up: 'arrowUp',
+  left: 'turnLeft',
+  right: 'turnRight',
+  uturn: 'uturn',
+  'bear-left': 'bearLeft',
+  'bear-right': 'bearRight',
+}
 type NavCardProps = {
   maneuver: Maneuver | Turn
   title: string
@@ -34,9 +42,11 @@ type NavCardProps = {
   distance: string
   /** '다음' 칸 (우회전 1.2km). 없으면 숨겨요 */
   next?: string | null
-  /** 차선 안내 — 카카오 길찾기는 차선 정보를 주지 않아서 실제 주행에서는 비어 있어요 */
+  /** 차로 안내 그림 — 길찾기가 실제 차로 정보를 주지 않아서, 도는 방향으로 왼쪽 · 오른쪽 차로만 밝게 해요 (lib/guidance laneHint) */
   lanes?: readonly Lane[]
   activeLanes?: number[]
+  /** 그림 옆 글자: '오른쪽 차로로' */
+  laneText?: string | null
 }
 const TURN_ICON: Record<Exclude<Maneuver | Turn, 'ic'>, IconName> = {
   right: 'turnRight',
@@ -51,7 +61,7 @@ const TURN_ICON: Record<Exclude<Maneuver | Turn, 'ic'>, IconName> = {
   rest: 'rest',
   waypoint: 'pin',
 }
-export function NavCard({ maneuver, title, toll, distance, next, lanes = [], activeLanes = [] }: NavCardProps) {
+export function NavCard({ maneuver, title, toll, distance, next, lanes = [], activeLanes = [], laneText }: NavCardProps) {
   return (
     <section className={`nav-card nav-card--${maneuver}`} aria-label="길안내">
       <div className="nav-card__main">
@@ -72,13 +82,16 @@ export function NavCard({ maneuver, title, toll, distance, next, lanes = [], act
           </div>
         )}
       </div>
-      <div className="nav-card__lanes" aria-label="차선 안내">
-        {lanes.map((l, i) => (
-          <span key={i} className={`lane ${activeLanes.includes(i) ? 'lane--on' : ''}`}>
-            <Icon name={l === 'up' ? 'arrowUp' : 'turnRight'} size={18} strokeWidth={2.4} />
-          </span>
-        ))}
-      </div>
+      {lanes.length > 0 && (
+        <div className="nav-card__lanes" role="img" aria-label={laneText ? `차로 안내: ${laneText} 이동` : '차로 안내'}>
+          {lanes.map((l, i) => (
+            <span key={i} className={`lane ${activeLanes.includes(i) ? 'lane--on' : ''}`}>
+              <Icon name={LANE_ICON[l]} size={18} strokeWidth={2.4} />
+            </span>
+          ))}
+          {laneText && <span className="nav-card__lane-text">{laneText}</span>}
+        </div>
+      )}
     </section>
   )
 }

@@ -194,7 +194,38 @@ function spokenAhead(distM: number) {
  *   1킬로미터 앞, 천안 톨게이트입니다. 하이패스 차로를 이용하세요.
  *   잠시 후 목적지에 도착합니다.
  */
-export function guideVoice(g: GuideOnPath, distM: number, opts: { hipass?: boolean } = {}) {
+export function guideVoice(g: GuideOnPath, distM: number, opts: VoiceOptions = {}) {
+  const main = guideVoiceMain(g, distM, opts)
+  const extra: string[] = []
+  // 차로: 300미터 · 500미터 · 1킬로미터 앞에서만 (바로 앞에서는 차로를 바꾸기엔 늦어요). 지금 안내의 차로라서 '이어서'보다 먼저
+  if (opts.lane && distM >= 80) extra.push(opts.lane.voice)
+  // 이어지는 안내: '이어서 100미터 앞 좌회전입니다.' (두 안내가 가까우면 미리 알려줘야 차로를 미리 잡아요)
+  if (opts.then) extra.push(chainVoice(opts.then))
+  // 목적지가 길 어느 쪽인지 (바로 앞에서)
+  if (g.turn === 'arrive' && distM < 80 && opts.destSide) extra.push(`목적지는 ${opts.destSide === 'left' ? '왼쪽' : '오른쪽'}에 있습니다.`)
+  return [main, ...extra].join(' ')
+}
+
+export type VoiceOptions = {
+  hipass?: boolean
+  /** 차로 안내 (laneHint) */
+  lane?: LaneHint | null
+  /** 이 안내 바로 뒤에 이어지는 안내와 그 사이 거리 */
+  then?: { guide: GuideOnPath; gapM: number } | null
+  /** 목적지가 길 왼쪽 · 오른쪽 */
+  destSide?: 'left' | 'right' | null
+}
+
+/** 바로 뒤 안내가 이만큼 안에 있으면 '이어서 …' 로 같이 읽어요 */
+export const CHAIN_M = 200
+
+function chainVoice({ guide, gapM }: { guide: GuideOnPath; gapM: number }) {
+  const what = guide.turn === 'arrive' ? '목적지' : guide.turn === 'waypoint' ? '경유지' : guideTitle(guide)
+  if (gapM < 80) return `이어서 바로 ${what}입니다.`
+  return `이어서 ${spokenAhead(gapM)} ${what}입니다.`
+}
+
+function guideVoiceMain(g: GuideOnPath, distM: number, opts: VoiceOptions) {
   // '300미터 앞,' 뒤에는 쉼표를 두고 '잠시 후' 뒤에는 바로 이어 읽어요
   const ahead = distM < 80 ? '잠시 후' : `${spokenAhead(distM)},`
   const near = distM < 80
@@ -223,10 +254,127 @@ export function guideVoice(g: GuideOnPath, distM: number, opts: { hipass?: boole
   }
 }
 
-/** 몇 m 앞에서 읽을지: 고속도로 출입구·톨게이트·휴게소는 1km·300m·직전, 나머지는 300m·직전 */
-export function voiceStage(g: GuideOnPath, distM: number): 'near' | 'mid' | 'far' | null {
+/** 안내를 읽는 단계 — far 1km · half 500m · mid 300m · near 바로 앞 */
+export type VoiceStage = 'near' | 'mid' | 'half' | 'far'
+
+/**
+ * 몇 m 앞에서 읽을지 (티맵처럼)
+ *   - 회전: 300m · 바로 앞. 시속 30km 넘게 달리면 500m, 시속 50km 넘게 달리면 1km 앞에서도
+ *   - 고속도로 출입구 · 톨게이트 · 휴게소: 1km · 500m · 300m · 바로 앞
+ *   - 지하차도 · 고가도로 · 목적지: 300m · 바로 앞
+ * 단계마다 거리 칸이 떨어져 있어서(예: 500m 칸은 380~550m), 안내가 막 바뀐 자리에서 두 단계를 연달아 읽지 않아요
+ */
+export function voiceStage(g: GuideOnPath, distM: number, speedKmh = 0): VoiceStage | null {
   if (distM <= 60) return 'near'
   if (distM <= 300) return 'mid'
-  if ((g.group === 'highway' || g.group === 'facility') && distM <= 1000) return 'far'
+  const far = g.group === 'highway' || g.group === 'facility'
+  const turn = g.group === 'turn'
+  if (distM > 380 && distM <= 550 && (far || (turn && speedKmh >= 30))) return 'half'
+  if (distM > 750 && distM <= 1100 && (far || (turn && speedKmh >= 50))) return 'far'
   return null
+}
+
+/* ---------- 차로 안내 ----------
+   카카오 · 티맵 길찾기는 실제 차로 수 · 차로별 방향을 주지 않아요.
+   그래서 '다음에 어느 쪽으로 도는지'로 왼쪽 · 오른쪽 차로를 미리 알려줘요 (몇 차로인지는 말하지 않아요).
+   그림은 차로 3개로 그리고 가야 할 쪽만 밝게 해요. */
+export type LaneArrow = 'up' | 'left' | 'right' | 'uturn' | 'bear-left' | 'bear-right'
+export type LaneHint = {
+  side: 'left' | 'right'
+  lanes: LaneArrow[]
+  active: number[]
+  /** 카드에 쓰는 말 */
+  text: string
+  /** 음성으로 읽는 말 */
+  voice: string
+}
+
+/** 이 안내에서 어느 쪽 차로로 가야 하는지. 알 수 없거나 필요 없으면 null */
+export function laneHint(g: GuideOnPath | null): LaneHint | null {
+  if (!g) return null
+  let side: 'left' | 'right' | null = null
+  let arrow: LaneArrow = 'up'
+  const t = g.type
+  if (g.group === 'turn') {
+    if (g.turn === 'left' || g.turn === 'bear-left' || g.turn === 'uturn') side = 'left'
+    else if (g.turn === 'right' || g.turn === 'bear-right') side = 'right'
+    arrow = g.turn === 'left' || g.turn === 'right' || g.turn === 'uturn' || g.turn === 'bear-left' || g.turn === 'bear-right' ? g.turn : 'up'
+  } else if (g.group === 'highway') {
+    if (/왼쪽/.test(g.word)) side = 'left'
+    else if (/오른쪽/.test(g.word)) side = 'right'
+    else if (t === 7 || t === 42) side = 'right' // 방향 없는 고속도로 출구는 대부분 오른쪽이에요
+    arrow = side === 'left' ? 'bear-left' : 'bear-right'
+  } else if (g.group === 'road' && (t === 16 || t === 17)) {
+    side = 'right' // 고가도로 · 지하차도 옆길
+    arrow = 'bear-right'
+  }
+  if (!side) return null
+  const uturn = g.turn === 'uturn'
+  return {
+    side,
+    lanes: side === 'left' ? [arrow, 'up', 'up'] : ['up', 'up', arrow],
+    active: side === 'left' ? [0] : [2],
+    text: uturn ? '가장 왼쪽 차로로' : side === 'left' ? '왼쪽 차로로' : '오른쪽 차로로',
+    voice: uturn ? '가장 왼쪽 차로로 이동하세요.' : side === 'left' ? '왼쪽 차로로 이동하세요.' : '오른쪽 차로로 이동하세요.',
+  }
+}
+
+/** 차로 그림을 보여 줄 거리 (고속도로 쪽은 더 멀리서부터) */
+export function laneShowM(g: GuideOnPath) {
+  return g.group === 'highway' ? 1200 : 600
+}
+
+/* ---------- 긴 직진 · 도로 이름 ---------- */
+
+/** 받침이 있으면 '을', 없으면 '를' (천안대로를 · 번영로를 · 경부고속도로를) */
+export function eulReul(word: string) {
+  const c = word.trim().charCodeAt(word.trim().length - 1)
+  if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 === 0 ? '를' : '을'
+  return '을(를)'
+}
+
+/** 경로 위 이 거리에서 달리는 도로 이름 (모르면 '') */
+export function roadNameAt(roads: RouteResult['roads'], cum: number[], alongM: number) {
+  let name = ''
+  for (const r of roads) {
+    const start = cum[r.from] ?? 0
+    const end = cum[r.to] ?? start
+    if (alongM + 1 >= start && alongM <= end) name = (r.name ?? '').trim()
+    if (start > alongM) break
+  }
+  return name
+}
+
+/** '천안대로를 따라 2.4킬로미터 직진입니다.' / '다음 안내까지 3킬로미터 직진입니다.' */
+export function straightVoice(distM: number, roadName: string) {
+  const km = Math.round(distM / 100) / 10
+  const d = `${Number.isInteger(km) ? km : km.toFixed(1)}킬로미터`
+  return roadName ? `${roadName}${eulReul(roadName)} 따라 ${d} 직진입니다.` : `다음 안내까지 ${d} 직진입니다.`
+}
+
+/** 출발할 때: '목적지까지 12.3킬로미터, 약 25분 걸립니다.' */
+export function tripVoice(distM: number, durationS: number) {
+  const km = distM >= 1000 ? `${(Math.round(distM / 100) / 10).toString()}킬로미터` : `${Math.max(10, Math.round(distM / 10) * 10)}미터`
+  const min = Math.max(1, Math.round(durationS / 60))
+  const time = min >= 60 ? `${Math.floor(min / 60)}시간${min % 60 ? ` ${min % 60}분` : ''}` : `${min}분`
+  return `목적지까지 ${km}, 약 ${time} 걸립니다.`
+}
+
+/** 목적지가 경로 끝에서 길 왼쪽 · 오른쪽 어디에 있는지 (경로 끝에서 10m 안이면 모름) */
+export function destinationSide(path: LngLat[], dest: LngLat): 'left' | 'right' | null {
+  if (path.length < 2) return null
+  const end = path[path.length - 1]
+  // 끝에서 조금 앞 점 (같은 점이 겹쳐 있을 수 있어서)
+  let i = path.length - 2
+  while (i > 0 && path[i][0] === end[0] && path[i][1] === end[1]) i--
+  const a = path[i]
+  const kx = Math.cos((end[1] * Math.PI) / 180)
+  const vx = (end[0] - a[0]) * kx
+  const vy = end[1] - a[1]
+  const wx = (dest[0] - end[0]) * kx
+  const wy = dest[1] - end[1]
+  const offM = Math.hypot(wx, wy) * 111320
+  if (offM < 10 || Math.hypot(vx, vy) === 0) return null
+  const cross = vx * wy - vy * wx
+  return cross > 0 ? 'left' : 'right'
 }

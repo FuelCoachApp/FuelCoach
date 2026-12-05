@@ -116,6 +116,12 @@
   background: #fff;
   color: var(--nav-bg);
 }
+.nav-card__lane-text {
+  align-self: center;
+  margin-left: 4px;
+  font-size: 14px;
+  font-weight: 800;
+}
 
 /* ---------------- 코칭 카드 ---------------- */
 .coach-card {
