@@ -110,6 +110,10 @@
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-3);
+  word-break: keep-all; /* 한글은 띄어쓰기에서만 줄 바꾸기 (계 / 기판 방지) */
+}
+.rp-total__basis span {
+  display: block; /* 한 문장씩 한 줄로 */
 }
 .rp-month-nav {
   display: flex;
