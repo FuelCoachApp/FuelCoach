@@ -223,11 +223,9 @@ type BottomBarProps = {
   arrive: string
   remainKm: number | string
   onRefresh?: () => void
-  /** 새로고침 중이면 아이콘이 계속 돌아가요 */
-  refreshing?: boolean
   onMenu?: () => void
 }
-export function DriveBottomBar({ destName, destArea, hereName, hereArea, arrive, remainKm, onRefresh, refreshing, onMenu }: BottomBarProps) {
+export function DriveBottomBar({ destName, destArea, hereName, hereArea, arrive, remainKm, onRefresh, onMenu }: BottomBarProps) {
   // 5초마다 목적지 ↔ 현재 위치를 번갈아 보여요
   const [showHere, setShowHere] = useState(false)
   //   (이름이 바뀔 때마다 처음부터 세지 않게 '이름이 있는지'만 봐요 — 고속도로에선 이름이 자주 바뀌어요)
@@ -239,7 +237,7 @@ export function DriveBottomBar({ destName, destArea, hereName, hereArea, arrive,
   }, [hasHere])
   const here = showHere && !!hereName
 
-  // 누르면 아이콘이 한 바퀴 돌아요
+  // 누를 때마다 아이콘이 딱 한 바퀴 돌아요 (새로고침이 끝날 때까지 계속 돌지 않아요 — 누르는 즉시 바뀌니까요)
   const [spin, setSpin] = useState(0)
   const handleRefresh = () => {
     setSpin((n) => n + 1)
@@ -250,7 +248,7 @@ export function DriveBottomBar({ destName, destArea, hereName, hereArea, arrive,
     <footer className="drive-bar">
       <button
         key={spin}
-        className={`drive-bar__btn ${refreshing ? 'drive-bar__btn--busy' : spin ? 'drive-bar__btn--spin' : ''}`}
+        className={`drive-bar__btn ${spin ? 'drive-bar__btn--spin' : ''}`}
         onClick={handleRefresh}
         aria-label="현재 위치 새로고침"
       >

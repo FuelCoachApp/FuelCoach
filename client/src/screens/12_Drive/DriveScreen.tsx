@@ -382,23 +382,24 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     setTimeout(() => setToast((t) => (t === text ? null : t)), 2200)
   }
 
-  // ↻ 위치 새로고침: GPS를 새로 받고 내 차로 화면을 다시 맞춰요. 경로를 크게 벗어났거나 길찾기가 실패했으면 다시 찾아요
-  const [refreshing, setRefreshing] = useState(false)
-  const handleRefresh = async () => {
-    setRefreshing(true)
-    const here = await live.refresh()
-    setRefreshing(false)
+  // ↻ 새로고침: 누르는 즉시 지금 위치(GPS는 계속 받고 있어요)로 화면을 맞추고, 지금 위치 · 달리는 방향에서 경로를 다시 찾아요
+  //   (예전엔 GPS를 새로 한 번 더 받을 때까지(최대 10초) 기다렸다가 경로를 벗어났을 때만 다시 찾아서, 아이콘이 계속 돌고 늦게 바뀌었어요)
+  //   GPS 새로 받기는 뒤에서 따로 해요 — 기다리지 않아요
+  const handleRefresh = () => {
     setCamera('follow')
-    if (!here) return showToast('위치를 받지 못했어요')
-    const off = route && geo ? projectOnPath(route.path, geo.cum, here)?.offsetM ?? 0 : Infinity
-    if (!sim && (routeError || off > OFF_ROUTE_M)) {
-      reroute(here, live.heading)
-      showToast('현재 위치에서 경로를 다시 찾아요')
-    } else if (routeError) {
-      setReq((r) => ({ ...r, nonce: r.nonce + 1 }))
-    } else {
-      showToast('현재 위치를 새로 받았어요')
+    const here = live.pos
+    void live.refresh() // 뒤에서 GPS를 새로 받아 위치를 한 번 더 다듬어요
+    if (!here) {
+      // 아직 위치가 없으면 위치가 오는 대로 길찾기가 시작돼요 (길찾기가 실패했던 거면 다시)
+      if (routeError) setReq((r) => ({ ...r, nonce: r.nonce + 1 }))
+      return showToast('현재 위치를 찾는 중이에요')
     }
+    if (sim) return showToast('현재 위치로 화면을 맞췄어요')
+    lastReroute.current = Date.now()
+    rerouting.current = true // 새 경로가 오면 회전 안내를 처음부터 다시 읽어요
+    offCount.current = 0
+    reroute(here, live.speedKmh >= 5 ? live.heading : null)
+    showToast('현재 위치에서 경로를 다시 찾아요')
   }
   const handleLocate = () => setCamera('follow')
 
@@ -563,7 +564,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         arrive={route ? formatArrival(remainingS) : '--:--'}
         remainKm={route ? (remainingM / 1000).toFixed(1) : '-'}
         onRefresh={handleRefresh}
-        refreshing={refreshing}
         onMenu={() => setSheet('menu')}
       />
 

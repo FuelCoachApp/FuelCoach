@@ -415,12 +415,9 @@
   font-size: 13px;
   font-weight: 800;
 }
-/* 누르면 한 바퀴 돌고, 위치를 받는 중이면 계속 돌아요 */
+/* 누를 때마다 딱 한 바퀴 */
 .drive-bar__btn--spin svg {
   animation: drive-spin 0.7s ease-in-out;
-}
-.drive-bar__btn--busy svg {
-  animation: drive-spin 0.8s linear infinite;
 }
 @keyframes drive-spin {
   to {
