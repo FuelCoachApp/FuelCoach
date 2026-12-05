@@ -42,6 +42,8 @@ export type RouteQuery = {
   hipass?: boolean
   /** 카카오 차종 = 고속도로 통행료 차종 (1 1종 · 2 2종 · 3 3종 · 6 경차) — 내 차에서 vehicleCarType() 으로 구해요 */
   carType?: number
+  /** 출발할 때 차가 달리는 방향(도, 0 = 북쪽). 재탐색 때 넣으면 그 방향 차로에서 출발하는 길을 찾아요 (되돌아가라는 길 X) */
+  heading?: number
 }
 
 function errorText(err: Error) {
@@ -58,6 +60,7 @@ export async function fetchRoute(origin: LngLat, destination: LngLat, q: RouteQu
   if (q.fuel) qs.set('fuel', q.fuel)
   if (q.hipass) qs.set('hipass', 'true')
   if (q.carType) qs.set('carType', String(q.carType))
+  if (q.heading != null && Number.isFinite(q.heading)) qs.set('heading', String(Math.round(q.heading)))
   // 로그인 토큰을 붙여서 불러요 (서버가 로그인한 사람만 길찾기를 허용해요)
   let res: Response
   try {

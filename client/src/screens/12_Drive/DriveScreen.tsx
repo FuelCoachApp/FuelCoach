@@ -17,7 +17,7 @@ import { type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
 import { DriveMap } from '../../components/map/DriveMap'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
-import { bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
+import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { guideShort, guideTitle, guideVoice, guidesOnPath, nextGuides, voiceStage, withDirection } from '../../lib/guidance'
 import { useGuideRegions, useHereName } from '../../lib/guideDirection'
@@ -50,7 +50,12 @@ const FOLLOW_LEVEL = 2 // 주행 화면 확대 수준 (작을수록 가까이)
 const SNAP_M = 20 // 경로선에서 이 거리 안이면 내 차를 경로선 위에 보여 줘요
 const CAR_ANCHOR_Y = 0.7 // 주행 화면에서 내 차가 놓일 높이 (화면 아래쪽 70%)
 const ARRIVE_M = 30 // 이 거리 안이면 도착
-const OFF_ROUTE_M = 50 // 경로선에서 이만큼 벗어나면 재탐색 후보
+const OFF_ROUTE_M = 35 // 경로선에서 이만큼 벗어나면 재탐색 후보 (GPS가 부정확하면 정확도 × 1.5 까지 넉넉히)
+const OFF_ROUTE_MAX_M = 70 // 정확도가 아무리 나빠도 이만큼 벗어나면 재탐색 후보
+const OFF_HEADING_M = 18 // 이만큼만 벗어나도 경로와 다른 방향으로 달리면 재탐색 후보
+const OFF_HEADING_DEG = 50 // '다른 방향'으로 볼 각도 차이
+const OFF_FIXES = 3 // 이런 GPS 위치가 연달아 몇 번 오면 재탐색
+const REROUTE_GAP_MS = 6000 // 재탐색끼리 최소 간격 (새 경로를 받은 뒤부터)
 const TURN_WINDOW_M = 10 // 지도를 돌릴 방향을 내 차 앞뒤 몇 m 사이로 볼지 (작을수록 모퉁이에 딱 맞춰 돌아요)
 const END_COUNTDOWN_S = 5 // 주행 종료를 누르고 실제로 끝나기까지
 
@@ -73,15 +78,21 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   /* ---------- 길찾기 요청 (처음 · 재탐색 때만 바뀌어요) ---------- */
   const optsRef = useRef<RouteOptions>(session.options)
-  const [req, setReq] = useState<{ origin?: LngLat; nonce: number }>({ origin: sim ? (handoffFrom ?? simStart.lngLat) : undefined, nonce: 0 })
+  // heading: 재탐색 때 차가 달리던 방향 — 그 방향 차로에서 출발하는 길을 찾아요 (왔던 길로 되돌아가라고 하지 않게)
+  const [req, setReq] = useState<{ origin?: LngLat; heading?: number; nonce: number }>({ origin: sim ? (handoffFrom ?? simStart.lngLat) : undefined, nonce: 0 })
   const query: RouteQuery = useMemo(
-    () => ({ ...(vehicle ? { fuel: vehicle.fuel, hipass: vehicle.hipass, carType: vehicle.carType } : {}), ...optsRef.current }),
+    () => ({
+      ...(vehicle ? { fuel: vehicle.fuel, hipass: vehicle.hipass, carType: vehicle.carType } : {}),
+      ...optsRef.current,
+      ...(req.heading != null ? { heading: req.heading } : {}),
+    }),
     // 요청이 바뀔 때만 옵션을 다시 읽어요
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [req, vehicle],
   )
   const { route, error: routeError, loading: routeLoading, setRoute } = useRoute(req.origin, dest.lngLat, query, req.nonce)
-  const reroute = (from: LngLat) => setReq((r) => ({ origin: from, nonce: r.nonce + 1 }))
+  const reroute = (from: LngLat, heading?: number | null) =>
+    setReq((r) => ({ origin: from, heading: heading ?? undefined, nonce: r.nonce + 1 }))
 
   /* ---------- 실시간 내 위치 ---------- */
   const simKmh = simSpeed.useValue().kmh
@@ -107,16 +118,22 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     return { cum, total: cum[cum.length - 1], guides: guidesOnPath(route.guides ?? [], route.path, cum, route.roads ?? []), points }
   }, [route, sim, simLimitKmh])
 
-  // 출발 · 도착 표시 (아이콘 + 글자) — 경로선 처음과 목적지
+  // 출발 · 도착 표시 (아이콘 + 글자) — 처음 출발한 곳과 목적지
+  //   출발 아이콘은 처음 받은 경로의 시작점에 고정해요. 재탐색 · 경로 변경으로 새 경로가 와도 지금 위치로 옮겨 가지 않아요
+  //   (모의 주행 출발지를 바꿨을 때만 새 경로의 시작점으로 다시 잡아요 — skip: 그 전 경로는 건너뛰기)
+  const [start, setStart] = useState<{ at: LngLat | null; skip: unknown }>({ at: null, skip: null })
+  useEffect(() => {
+    if (route && route.path.length >= 2 && !start.at && route !== start.skip) setStart({ at: route.path[0], skip: null })
+  }, [route, start])
   const routePoints = useMemo<MapRoutePoint[] | undefined>(() => {
     if (!route || route.path.length < 2) return undefined
-    const [sx, sy] = route.path[0]
+    const [sx, sy] = start.at ?? route.path[0]
     const [ex, ey] = dest.lngLat
     return [
       { x: sx, y: sy, kind: 'start' },
       { x: ex, y: ey, kind: 'end' },
     ]
-  }, [route, dest.lngLat])
+  }, [route, start.at, dest.lngLat])
 
   const prog = geo && route && live.pos ? projectOnPath(route.path, geo.cum, live.pos) : null
   // 지도를 돌릴 방향: 경로 위에 있으면 경로 방향(GPS 흔들림 없이 부드럽게), 아니면 GPS 진행 방향
@@ -210,7 +227,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   //   예) "300미터 앞, 천안대로 방면 좌회전입니다."  "1킬로미터 앞, 천안 톨게이트입니다. 하이패스 차로를 이용하세요."
   const spoken = useRef(new Set<string>())
   useEffect(() => {
-    if (!guide || !prog || guide.type === 0) return // 그냥 직진은 읽지 않아요
+    // 재탐색 중에는 벗어난 옛 경로의 안내를 읽지 않아요
+    if (!guide || !prog || guide.type === 0 || routeLoading) return // 그냥 직진은 읽지 않아요
     const stage = voiceStage(guide, guideDist)
     if (!stage) return
     const key = `${guide.x},${guide.y}:${stage}`
@@ -221,18 +239,50 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guide, Math.round(guideDist / 10)])
 
-  /* ---------- 경로 이탈 → 재탐색 (실제 주행) ---------- */
-  const offCount = useRef(0)
-  const offset = prog?.offsetM ?? 0
+  // 첫 경로를 받으면 "안내를 시작합니다" (재탐색 · 경로 변경 때는 다시 말하지 않아요)
+  const startSaid = useRef(false)
   useEffect(() => {
-    if (sim || !prog || routeLoading) return
-    offCount.current = offset > OFF_ROUTE_M ? offCount.current + 1 : 0
-    if (offCount.current >= 3 && live.pos) {
-      offCount.current = 0
-      reroute(live.pos)
-    }
+    if (!route || startSaid.current) return
+    startSaid.current = true
+    if (voice.guideOn) speak('안내를 시작합니다', voice.guideVol)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [offset])
+  }, [route])
+
+  /* ---------- 경로 이탈 → 재탐색 (실제 주행) ----------
+     GPS 위치를 받을 때마다 경로선과 비교해요. 이런 위치가 OFF_FIXES 번 연달아 오면 지금 자리 · 달리는 방향으로 다시 찾아요
+       - 경로선에서 OFF_ROUTE_M(GPS가 부정확하면 그만큼 더 넉넉히) 넘게 떨어졌을 때
+       - 조금(OFF_HEADING_M)만 떨어졌어도 경로와 전혀 다른 방향으로 달리고 있을 때 (갈림길에서 다른 쪽으로 빠진 경우 — 빨리 알아채요)
+     (예전엔 50m · 3번이었고, 방향 없이 찾아서 '왔던 길로 되돌아가라'는 경로가 나오기도 했어요) */
+  const offCount = useRef(0)
+  const lastReroute = useRef(0)
+  const rerouting = useRef(false)
+  useEffect(() => {
+    if (sim || !live.pos || !route || !geo || !prog || routeLoading || finished.current) return
+    if (geo.total - prog.alongM < ARRIVE_M * 3) return // 목적지 바로 앞에서는 찾지 않아요
+    const acc = live.accuracyM ?? 10
+    const limit = Math.max(OFF_ROUTE_M, Math.min(OFF_ROUTE_MAX_M, acc * 1.5))
+    const i = Math.min(prog.index, route.path.length - 2)
+    const routeDir = bearingDeg(route.path[i], route.path[i + 1])
+    const wrongWay =
+      live.speedKmh >= 15 && live.heading !== null && prog.offsetM > OFF_HEADING_M && angleDiff(live.heading, routeDir) > OFF_HEADING_DEG
+    offCount.current = prog.offsetM > limit || wrongWay ? offCount.current + 1 : 0
+    if (offCount.current < OFF_FIXES || Date.now() - lastReroute.current < REROUTE_GAP_MS) return
+    offCount.current = 0
+    lastReroute.current = Date.now()
+    rerouting.current = true
+    if (voice.guideOn) speak('경로를 벗어나 새 경로를 찾습니다', voice.guideVol, true)
+    reroute(live.pos, live.speedKmh >= 5 ? live.heading : null)
+    // GPS 위치를 새로 받을 때마다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live.pos])
+  // 새 경로가 오면: 다음 재탐색은 잠깐 쉬고(새 경로에 올라탈 시간), 새 경로의 회전 안내를 처음부터 다시 읽어요
+  useEffect(() => {
+    if (!rerouting.current || routeLoading) return
+    rerouting.current = false
+    lastReroute.current = Date.now()
+    offCount.current = 0
+    spoken.current.clear()
+  }, [route, routeLoading])
 
   /* ---------- 주행 기록 · 도착 ---------- */
   const startedAt = useRef(Date.now())
@@ -307,7 +357,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (!here) return showToast('위치를 받지 못했어요')
     const off = route && geo ? projectOnPath(route.path, geo.cum, here)?.offsetM ?? 0 : Infinity
     if (!sim && (routeError || off > OFF_ROUTE_M)) {
-      reroute(here)
+      reroute(here, live.heading)
       showToast('현재 위치에서 경로를 다시 찾아요')
     } else if (routeError) {
       setReq((r) => ({ ...r, nonce: r.nonce + 1 }))
@@ -326,6 +376,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       simOrigin.set({ name: place.name, lngLat: at })
       setSimRestart((n) => n + 1)
       setReq((r) => ({ origin: at, nonce: r.nonce + 1 }))
+      setStart({ at: null, skip: route }) // 새 출발지에서 온 경로의 시작점으로 출발 아이콘을 다시 잡아요
       showToast(`출발지를 ${place.name}(으)로 바꿨어요`)
     } else {
       // 목적지: 지금 자리에서 새 목적지로 경로를 다시 찾아요 (주행 기록은 이어서)

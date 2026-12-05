@@ -73,9 +73,10 @@ async function getDirections({
   carHipass = false,
   carType = 1,
   alternatives = false,
+  originAngle = null, // 출발할 때 차가 향한 방향(0~359). 넣으면 그 방향으로 가는 차로에서 출발해요 (재탐색)
 }) {
   const params = new URLSearchParams({
-    origin: `${origin.x},${origin.y}`,
+    origin: originAngle === null ? `${origin.x},${origin.y}` : `${origin.x},${origin.y},angle=${originAngle}`,
     destination: `${destination.x},${destination.y}`,
     priority,
     car_fuel: carFuel === 'HYBRID' ? 'GASOLINE' : carFuel,
@@ -119,12 +120,14 @@ async function getDirections({
 module.exports = { getDirections, trimRoute };
 
 /* ---------- 장소 검색 (카카오 로컬 키워드 검색) ---------- */
-// 천안시 범위(대략적인 사각형)로 찾고, 주소가 '천안'인 곳만 남겨요.
+// 기본은 천안시 범위(대략적인 사각형)로 찾고, 주소가 '천안'인 곳만 남겨요.
+// nationwide: 전국에서 찾아요 (집 등록 — 천안 밖에 사는 사람도 집을 등록할 수 있게). 카카오 결과는 저장하지 않아서 DB 크기와는 상관없어요.
 const PLACE_URL = 'https://dapi.kakao.com/v2/local/search/keyword.json';
 const CHEONAN_RECT = '126.98,36.66,127.38,36.98'; // 서쪽 경도, 남쪽 위도, 동쪽 경도, 북쪽 위도
 
-async function searchPlaces(query, near) {
-  const params = new URLSearchParams({ query, rect: CHEONAN_RECT, size: '15' });
+async function searchPlaces(query, near, { nationwide = false } = {}) {
+  const params = new URLSearchParams({ query, size: '15' });
+  if (!nationwide) params.set('rect', CHEONAN_RECT);
   if (near) {
     params.set('x', String(near.x));
     params.set('y', String(near.y));
@@ -148,7 +151,7 @@ async function searchPlaces(query, near) {
 
   return (body.documents || [])
     // 주소가 천안이거나, 이름에 '천안'이 들어간 곳 (예: 천안아산역은 주소가 아산시예요)
-    .filter((d) => /천안/.test(`${d.place_name} ${d.address_name} ${d.road_address_name}`))
+    .filter((d) => nationwide || /천안/.test(`${d.place_name} ${d.address_name} ${d.road_address_name}`))
     .map((d) => ({
       id: d.id,
       name: d.place_name,

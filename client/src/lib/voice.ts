@@ -100,6 +100,45 @@ function fetchClip(text: string): Promise<string> {
   return job
 }
 
+/* ---------- 다른 앱 소리(음악 등)와 함께 쓰기 ----------
+   안내 음성을 읽는 동안에만 다른 소리를 작게 하고, 다 읽으면 원래 크기로 돌려놔요.
+   - 아이폰(사파리 16.4+): 평소엔 audioSession 을 'ambient'(다른 소리와 섞어서 · 줄이지 않음)로 두고,
+     읽을 때만 'auto'(기본 — 안내가 잘 들리게 다른 소리를 줄여요)로 바꿔요
+   - 소리를 안 낼 때는 효과음(AudioContext)을 멈춰 둬요. 켜져 있기만 해도 휴대폰이 '소리 내는 중'으로 봐서
+     앱을 켜자마자(주행 전부터) 음악이 계속 작아졌어요 */
+type AudioSessionLike = { type: string }
+const audioSession = (typeof navigator !== 'undefined' ? (navigator as unknown as { audioSession?: AudioSessionLike }).audioSession : undefined) ?? null
+function setSessionType(type: 'ambient' | 'auto') {
+  try {
+    if (audioSession && audioSession.type !== type) audioSession.type = type
+  } catch {
+    /* 바꿀 수 없는 환경 */
+  }
+}
+setSessionType('ambient')
+
+const RELEASE_MS = 700 // 다 읽고 이만큼 조용하면 다른 소리를 원래 크기로
+let holds = 0 // 지금 소리를 내는 것 수 (안내 음성 · '띵')
+let releaseTimer: ReturnType<typeof setTimeout> | null = null
+/** 소리를 내기 직전에 불러요 — 안내가 잘 들리게 해요 */
+function holdAudio() {
+  holds += 1
+  if (releaseTimer) clearTimeout(releaseTimer)
+  releaseTimer = null
+  setSessionType('auto')
+}
+/** 소리를 다 냈으면 불러요 — 조금 기다렸다가 다른 소리를 원래 크기로 */
+function releaseAudio() {
+  holds = Math.max(0, holds - 1)
+  if (holds > 0 || releaseTimer) return
+  releaseTimer = setTimeout(() => {
+    releaseTimer = null
+    if (holds > 0) return
+    if (audioCtx?.state === 'running') void audioCtx.suspend().catch(() => {})
+    setSessionType('ambient')
+  }, RELEASE_MS)
+}
+
 /* ---------- 읽기 순서 ----------
    여러 문장이 겹치면 순서대로 읽어요. interrupt 면 읽던 것과 기다리던 것을 다 끊고 바로 읽어요. */
 type Item = { text: string; volume: number; clip: Promise<string> | null }
@@ -140,9 +179,11 @@ function speakDevice(text: string, volume: number, done: () => void) {
 async function playNext() {
   const item = queue.shift()
   if (!item) {
+    if (playing) releaseAudio()
     playing = false
     return
   }
+  if (!playing) holdAudio()
   playing = true
   const my = session
   const next = () => {
@@ -192,6 +233,7 @@ export function speak(text: string, volume: number, interrupt = false) {
 export function stopSpeaking() {
   session += 1
   queue.length = 0
+  if (playing) releaseAudio()
   playing = false
   if (player) {
     player.onended = null
@@ -231,13 +273,19 @@ let unlocked = false
 let unlocking = false
 let synthUnlocked = false
 let silentUrl = ''
+let ctxUnlocked = false
 const UNLOCK_EVENTS = ['touchend', 'click', 'keydown']
 
 function unlockAudio() {
   // '띵' 효과음: 누름 안에서 만들고 깨워야 아이폰에서 소리가 나요
   try {
     const ctx = soundCtx()
-    if (ctx?.state === 'suspended') void ctx.resume()
+    // 누름 안에서 한 번 깨워 두면 나중에(누르지 않아도) 다시 깨울 수 있어요. 깨운 뒤엔 바로 재워요 (켜 두면 음악이 작아져요)
+    if (ctx?.state === 'suspended' && !ctxUnlocked)
+      void ctx.resume().then(() => {
+        ctxUnlocked = true
+        if (holds === 0) void ctx.suspend().catch(() => {})
+      }).catch(() => {})
   } catch {
     /* 효과음을 못 내는 환경 */
   }
@@ -286,18 +334,30 @@ function soundCtx() {
 /** 과속방지턱처럼 짧은 효과음 '띵' */
 export function ding(volume: number) {
   if (volume <= 0) return
+  let ctx: AudioContext | null = null
   try {
-    audioCtx = soundCtx()
-    if (!audioCtx) return
-    const osc = audioCtx.createOscillator()
-    const gain = audioCtx.createGain()
-    osc.frequency.value = 1320
-    gain.gain.setValueAtTime((volume / 100) * 0.25, audioCtx.currentTime)
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35)
-    osc.connect(gain).connect(audioCtx.destination)
-    osc.start()
-    osc.stop(audioCtx.currentTime + 0.36)
+    ctx = soundCtx()
   } catch {
-    /* 소리를 못 내는 환경이면 화면 알림만 */
+    ctx = null
   }
+  if (!ctx) return // 소리를 못 내는 환경이면 화면 알림만
+  const c = ctx
+  holdAudio()
+  const play = () => {
+    try {
+      const osc = c.createOscillator()
+      const gain = c.createGain()
+      osc.frequency.value = 1320
+      gain.gain.setValueAtTime((volume / 100) * 0.25, c.currentTime)
+      gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.35)
+      osc.connect(gain).connect(c.destination)
+      osc.start()
+      osc.stop(c.currentTime + 0.36)
+    } catch {
+      /* 소리를 못 내는 환경 */
+    }
+    setTimeout(releaseAudio, 400) // 다 울리면 다시 재워요
+  }
+  if (c.state === 'running') play()
+  else c.resume().then(play, releaseAudio)
 }
