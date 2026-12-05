@@ -1,5 +1,6 @@
 // 장소 검색 & 즐겨찾기 장소 API
 //   GET    /api/places/search?q=검색어          천안 지역 장소 검색 (카카오 응답은 저장하지 않아요)
+//                                 &scope=all  전국에서 검색 (집 등록)
 //   GET    /api/places/reverse?x=경도&y=위도    지도 핀 좌표 → 주소 미리보기 (+ 동 이름 region, 도로명 roadName)
 //   GET    /api/places                         내 즐겨찾기 장소 목록
 //   POST   /api/places                         즐겨찾기 장소 저장 (HOME은 1개 유지)
@@ -52,7 +53,7 @@ router.get('/search', async (req, res) => {
     const [x, y] = String(req.query.near).split(',').map(Number);
     if (Number.isFinite(x) && Number.isFinite(y)) near = { x, y };
   }
-  res.json({ places: await searchPlaces(q, near) });
+  res.json({ places: await searchPlaces(q, near, { nationwide: req.query.scope === 'all' }) });
 });
 
 router.get('/reverse', async (req, res) => {

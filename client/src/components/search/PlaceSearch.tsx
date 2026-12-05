@@ -37,9 +37,11 @@ type PlaceSearchProps = {
   overlay?: boolean
   /** 고른 곳을 '최근'에 남길지 (즐겨찾기 등록·경유지 고르기는 안 남겨요) */
   remember?: boolean
+  /** 전국에서 찾기 (집 등록). 기본은 천안 지역만 */
+  nationwide?: boolean
 }
 
-export function PlaceSearch({ placeholder, onPick, onBack, label = '목적지 검색', overlay = false, remember = true }: PlaceSearchProps) {
+export function PlaceSearch({ placeholder, onPick, onBack, label = '목적지 검색', overlay = false, remember = true, nationwide = false }: PlaceSearchProps) {
   const [query, setQuery] = useState('')
   const { recent: recentAll, addRecent, removeRecent } = useRecentPlaces()
   const [places, setPlaces] = useState<Place[]>([])
@@ -58,7 +60,7 @@ export function PlaceSearch({ placeholder, onPick, onBack, label = '목적지 �
     const ctrl = new AbortController()
     setLoading(true)
     const t = setTimeout(() => {
-      apiFetch(`/api/places/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal })
+      apiFetch(`/api/places/search?q=${encodeURIComponent(q)}${nationwide ? '&scope=all' : ''}`, { signal: ctrl.signal })
         .then(async (res) => {
           const body = await res.json().catch(() => ({}))
           if (!res.ok) throw new Error(body.message || `서버 오류 (HTTP ${res.status})`)
