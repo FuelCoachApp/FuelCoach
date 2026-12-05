@@ -1,6 +1,7 @@
 // 장소 검색 & 즐겨찾기 장소 API
 //   GET    /api/places/search?q=검색어          천안 지역 장소 검색 (카카오 응답은 저장하지 않아요)
 //                                 &scope=all  전국에서 검색 (집 등록)
+//   GET    /api/places/gas-stations?x=&y=&radius=&fuel=  주변 주유소 — 오피넷 실제 가격, 싼 순 (키가 없으면 카카오 목록 · 가격 없음)
 //   GET    /api/places/reverse?x=경도&y=위도    지도 핀 좌표 → 주소 미리보기 (+ 동 이름 region, 도로명 roadName)
 //   GET    /api/places                         내 즐겨찾기 장소 목록
 //   POST   /api/places                         즐겨찾기 장소 저장 (HOME은 1개 유지)
@@ -11,6 +12,7 @@ const mongoose = require('mongoose');
 const Place = require('../models/Place');
 const FuelPrice = require('../models/FuelPrice');
 const { searchPlaces, reverseGeocode, searchGasStations } = require('../services/kakao');
+const { cheapStationsAround } = require('../services/opinetStations');
 const { httpError } = require('../utils/httpError');
 const { DEFAULT_PRICE } = require('../services/fuelSaving');
 
@@ -72,7 +74,16 @@ router.get('/gas-stations', async (req, res) => {
     ? String(req.query.fuel).toUpperCase()
     : 'GASOLINE';
 
-  const stations = await searchGasStations(x, y, radius);
+  // 주유소별 실제 가격: 오피넷 (가격 낮은 순). 키가 없거나 오피넷이 안 되면 카카오 주변 주유소(가격 없음, 가까운 순)
+  let stations;
+  let priced = false;
+  try {
+    stations = await cheapStationsAround({ x, y, radius, fuel });
+    priced = true;
+  } catch (err) {
+    if (err.code !== 'OPINET_OFF') console.warn(`[주유소] 오피넷 가격을 못 받아서 카카오 목록으로 보여요 — ${err.message}`);
+    stations = await searchGasStations(x, y, radius);
+  }
 
   // DB에 저장된 최근 평균 유가가 있으면 함께 전달해요 (없으면 기본 참고 유가)
   let avgFuelWon = DEFAULT_PRICE[fuel];
@@ -87,6 +98,7 @@ router.get('/gas-stations', async (req, res) => {
 
   res.json({
     stations,
+    priced, // true: 주유소별 실제 가격(오피넷) · 가격 낮은 순
     fuel,
     avgFuelWon,
     fuelDate,

@@ -453,3 +453,37 @@
     margin: 0 auto;
   }
 }
+
+/* 주유소 실제 가격 (오피넷) */
+.route__gas-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  margin-top: 4px;
+}
+.route__gas-price b {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--mint);
+}
+.route__gas-price-label,
+.route__gas-price-unit {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.route__gas-price-unit {
+  margin-left: -4px;
+}
+.route__gas-diff {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.route__gas-diff--cheap {
+  color: var(--mint);
+}
+.route__gas-tag--best {
+  align-self: center;
+}

@@ -100,6 +100,11 @@ export type MapGasStation = {
   y: number
   distance: number
   placeUrl?: string
+  /** 실제 판매가격 (원/L, 오피넷). 없으면 가격을 모르는 목록이에요 */
+  price?: number
+  /** 주유소가 이 가격을 알린 시각 (ISO) */
+  priceAt?: string | null
+  carWash?: boolean
 }
 
 export type MapViewProps = {
@@ -611,7 +616,15 @@ export function MapView({
       btn.setAttribute('aria-label', `${station.name} 주유소 정보 보기`)
       const shortBrand = station.brand.replace(/에너지|칼텍스|오일뱅크|주유소/g, '') || '주유'
       const distText = station.distance < 1000 ? `${station.distance}m` : `${(station.distance / 1000).toFixed(1)}km`
-      btn.innerHTML = `<span class="map-gas__icon">⛽</span><span class="map-gas__text">${shortBrand}</span><span class="map-gas__dist">${distText}</span>`
+      // 가격을 알면 가격(가장 싼 곳은 '최저'), 모르면 거리
+      const cheapest = station.price != null && gasStations.every((s) => s.price == null || s.price >= station.price!)
+      if (station.price != null) btn.classList.add('map-gas--priced')
+      if (cheapest) btn.classList.add('map-gas--cheapest')
+      btn.setAttribute('aria-label', station.price != null ? `${station.name} ${station.price}원 주유소 정보 보기` : `${station.name} 주유소 정보 보기`)
+      btn.innerHTML =
+        station.price != null
+          ? `<span class="map-gas__icon">⛽</span><span class="map-gas__text">${escapeText(shortBrand)}</span><span class="map-gas__price">${station.price.toLocaleString('ko-KR')}</span>${cheapest ? '<span class="map-gas__best">최저</span>' : ''}`
+          : `<span class="map-gas__icon">⛽</span><span class="map-gas__text">${escapeText(shortBrand)}</span><span class="map-gas__dist">${distText}</span>`
       btn.addEventListener('click', (e) => {
         e.stopPropagation()
         onGasStationClickRef.current?.(station)

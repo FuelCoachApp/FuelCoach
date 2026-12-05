@@ -90,6 +90,35 @@ function formatStationDist(m: number) {
   return m < 1000 ? `${m}m` : `${(m / 1000).toFixed(1)}km`
 }
 
+type StationFuel = 'GASOLINE' | 'DIESEL' | 'LPG'
+const FUEL_LABEL: Record<StationFuel, string> = { GASOLINE: '휘발유', DIESEL: '경유', LPG: 'LPG' }
+
+/** 주유소 가격을 볼 연료: 내 차 연료 (하이브리드는 쓰는 연료, 차가 없으면 휘발유) */
+function stationFuel(car: { fuel: string; hybridFuel: string | null } | null): StationFuel {
+  const f = (car?.fuel === 'HYBRID' ? car.hybridFuel ?? 'gasoline' : car?.fuel ?? 'GASOLINE').toUpperCase()
+  return f === 'DIESEL' || f === 'LPG' ? f : 'GASOLINE'
+}
+
+/** '12.05 17:51 기준 · ' (가격을 알린 시각) */
+function priceAtText(iso?: string | null) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())} 기준 · `
+}
+
+/** 전국 평균보다 몇 원 싼지 · 비싼지 */
+function PriceDiff({ price, avg }: { price: number; avg: number }) {
+  const diff = Math.round(avg - price)
+  if (Math.abs(diff) < 1) return <span className="route__gas-diff">전국 평균과 같아요</span>
+  return (
+    <span className={`route__gas-diff ${diff > 0 ? 'route__gas-diff--cheap' : ''}`}>
+      전국 평균보다 {Math.abs(diff).toLocaleString()}원 {diff > 0 ? '싸요' : '비싸요'}
+    </span>
+  )
+}
+
 /** children: 위에 덮을 시트 (경로 즐겨찾기 프레임에서 사용) */
 // 가로로 든 폰 (RouteRecommendScreen.css 와 같은 조건): 목록이 오른쪽에 고정돼서 접거나 끌지 않아요
 const LANDSCAPE_PHONE = '(orientation: landscape) and (max-height: 500px)'
@@ -110,6 +139,9 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
   const [gasLoading, setGasLoading] = useState(false)
   const [gasError, setGasError] = useState<string | null>(null)
   const [avgFuelWon, setAvgFuelWon] = useState(DEFAULT_AVG_FUEL_WON)
+  // 주유소별 실제 가격을 받았는지 (오피넷) · 내 차 연료의 전국 평균 (주유소 카드 비교용)
+  const [gasPriced, setGasPriced] = useState(false)
+  const [gasAvgWon, setGasAvgWon] = useState<number | null>(null)
 
   const [collapsed, setCollapsed] = useState(false)
   const [dragHeight, setDragHeight] = useState<number | null>(null)
@@ -205,6 +237,8 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
   }, [activeRoute, origin, dest.x, dest.y])
 
   const gasCenterKey = `${gasSearchCenter[0].toFixed(4)},${gasSearchCenter[1].toFixed(4)}`
+  // 주유소 가격은 내 차 연료로 (하이브리드는 쓰는 연료로, 차가 없으면 휘발유)
+  const gasFuel = stationFuel(myCar)
 
   // 주변 주유소 ON 일 때 실시간 조회
   useEffect(() => {
@@ -218,7 +252,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
     const ctrl = new AbortController()
     setGasLoading(true)
     setGasError(null)
-    apiFetch(`/api/places/gas-stations?x=${gasSearchCenter[0]}&y=${gasSearchCenter[1]}&radius=3500`, {
+    apiFetch(`/api/places/gas-stations?x=${gasSearchCenter[0]}&y=${gasSearchCenter[1]}&radius=3500&fuel=${gasFuel}`, {
       signal: ctrl.signal,
     })
       .then(async (res) => {
@@ -226,7 +260,10 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
         if (!res.ok) throw new Error(body.message || `주유소 정보를 불러오지 못했어요. (HTTP ${res.status})`)
         const list = (body as { stations?: MapGasStation[]; avgFuelWon?: number }).stations ?? []
         setGasStations(list)
-        if (typeof body.avgFuelWon === 'number') setAvgFuelWon(body.avgFuelWon)
+        setGasPriced(body.priced === true)
+        setGasAvgWon(typeof body.avgFuelWon === 'number' ? body.avgFuelWon : null)
+        // 경로 카드 기름값은 지금처럼 휘발유 평균으로 계산해요
+        if (typeof body.avgFuelWon === 'number' && gasFuel === 'GASOLINE') setAvgFuelWon(body.avgFuelWon)
         setSelectedGasId((prev) => (prev && list.some((s) => s.id === prev) ? prev : list[0]?.id ?? null))
       })
       .catch((err: Error) => {
@@ -240,7 +277,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
       })
     return () => ctrl.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showGas, gasCenterKey])
+  }, [showGas, gasCenterKey, gasFuel])
 
   const selectedStation = gasStations.find((s) => s.id === selectedGasId) ?? null
 
@@ -496,7 +533,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
               <circle cx="189" cy="140" r="8" fill="var(--bg)" stroke="var(--text)" strokeWidth="3" />
             </svg>
             <span className="route__pin"><Icon name="pin" size={26} strokeWidth={2.4} /></span>
-            {showGas && mockGasPrices.map((g, i) => (
+            {showGas && gasStations.length === 0 && mockGasPrices.map((g, i) => (
               <span key={g.id} className={`route__gas route__gas--${i}`}>
                 <Icon name="fuel" size={14} strokeWidth={2.2} />
                 {g.price}
@@ -514,7 +551,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
             {gasLoading
               ? '주변 주유소 찾는 중...'
               : showGas
-                ? `주변 주유소 ON (${gasStations.length})`
+                ? `주변 주유소 ON${gasPriced ? ' · 싼 순' : ''} (${gasStations.length})`
                 : '주변 주유소 OFF'}
           </button>
 
@@ -546,12 +583,25 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
                 </button>
               </div>
               <b className="route__gas-name">{selectedStation.name}</b>
+              {selectedStation.price != null && (
+                <div className="route__gas-price">
+                  <span className="route__gas-price-label">{FUEL_LABEL[gasFuel]}</span>
+                  <b>{selectedStation.price.toLocaleString()}원</b>
+                  <span className="route__gas-price-unit">/L</span>
+                  {gasAvgWon != null && <PriceDiff price={selectedStation.price} avg={gasAvgWon} />}
+                  {gasStations[0]?.id === selectedStation.id && <span className="route__gas-tag route__gas-tag--best">주변 최저</span>}
+                </div>
+              )}
               <p className="route__gas-meta">
                 {shortAddress(selectedStation.address) || '주소 정보 없음'}
                 {selectedStation.phone ? ` · ${selectedStation.phone}` : ''}
               </p>
               <div className="route__gas-foot">
-                <span className="route__gas-avg">평균 휘발유 약 {avgFuelWon.toLocaleString()}원/L</span>
+                <span className="route__gas-avg">
+                  {selectedStation.price != null
+                    ? `${priceAtText(selectedStation.priceAt)}오피넷`
+                    : `평균 ${FUEL_LABEL[gasFuel]} 약 ${(gasAvgWon ?? avgFuelWon).toLocaleString()}원/L`}
+                </span>
                 <div className="route__gas-actions">
                   {gasStations.length > 1 && (
                     <button type="button" className="route__gas-btn" onClick={handleCycleStation}>

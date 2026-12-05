@@ -263,6 +263,23 @@
   font-size: 10.5px;
   opacity: 0.78;
 }
+/* 실제 가격 (오피넷) */
+.map-gas__price {
+  font-size: 12px;
+  font-weight: 900;
+}
+.map-gas__best {
+  margin-left: 2px;
+  padding: 1px 5px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 800;
+  background: var(--bg);
+  color: var(--mint);
+}
+.map-gas--cheapest {
+  z-index: 1;
+}
 /* 내 위치 */
 .map-me {
   width: 44px;
