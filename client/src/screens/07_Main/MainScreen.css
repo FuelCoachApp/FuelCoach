@@ -1,9 +1,13 @@
 /* 메인 — 오른쪽 버튼 줄, 하단 즐겨찾기 패널 */
 .home-panel {
-  position: absolute;
+  /* 탭바와 같은 기준(화면 맨 아래 고정)으로 놓고, 탭바 밑으로 1px 겹쳐요.
+     예전엔 홈 화면 상자(100dvh) 기준이라 폰 주소창이 들어갔다 나올 때 탭바와 1~2px 틈이 생겨서 그 사이로 지도가 비쳤어요 */
+  position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  margin: 0 auto;
+  max-width: var(--content-max);
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) - 1px);
   z-index: 15;
   display: flex;
   flex-direction: column;
