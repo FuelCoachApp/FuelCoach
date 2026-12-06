@@ -30,9 +30,8 @@ function pick(value, allowed, fallback, label) {
   return value;
 }
 
-router.get('/', async (req, res) => {
-  const q = req.query;
-
+/** 길찾기 조건(쿼리)을 읽어요 — 길찾기 · 출발 시간 비교가 같이 써요 */
+function parseOptions(q) {
   const waypoints = q.waypoints ? String(q.waypoints).split('|').map((w) => parsePoint(w, 'waypoints')) : [];
   if (waypoints.length > 5) throw badRequest('경유지는 5개까지만 넣을 수 있어요.');
 
@@ -63,6 +62,11 @@ router.get('/', async (req, res) => {
     carType,
     alternatives: q.alternatives === 'true',
   };
+  return { opts, heading };
+}
+
+router.get('/', async (req, res) => {
+  const { opts, heading } = parseOptions(req.query);
   let routes;
   try {
     routes = await getDirections({ ...opts, originAngle: heading });
@@ -78,6 +82,41 @@ router.get('/', async (req, res) => {
 
   // 카카오 응답은 여기서 앱으로 보내고 끝. DB에 저장하지 않아요.
   res.json({ routes });
+});
+
+// 출발 시간 비교: GET /api/directions/departures?origin=&destination=&...(길찾기와 같은 조건)&offsets=0,15,30,60
+//   offsets: 지금부터 몇 분 뒤 출발인지 (0~1440, 최대 8개). 0(지금)은 실시간 교통, 나머지는 카카오 미래 운행 정보(예상 교통)로 계산해요
+//   응답: { departures: [{ offsetMin, departAt, duration(초), distance(m), toll(원) } | { offsetMin, departAt, error }] }
+const pad2 = (n) => String(n).padStart(2, '0');
+/** 한국 시각 'yyyyMMddHHmm' (서버가 어느 나라에 있든) */
+function kstStamp(date) {
+  const k = new Date(date.getTime() + 9 * 3600 * 1000);
+  return `${k.getUTCFullYear()}${pad2(k.getUTCMonth() + 1)}${pad2(k.getUTCDate())}${pad2(k.getUTCHours())}${pad2(k.getUTCMinutes())}`;
+}
+
+router.get('/departures', async (req, res) => {
+  const { opts } = parseOptions(req.query);
+  const raw = req.query.offsets ? String(req.query.offsets).split(',') : ['0', '15', '30', '60'];
+  const offsets = [...new Set(raw.map(Number))].filter((n) => Number.isInteger(n) && n >= 0 && n <= 1440).sort((a, b) => a - b);
+  if (!offsets.length || offsets.length > 8) throw badRequest('offsets는 0~1440 사이 분을 1~8개 보내 주세요. 예: 0,15,30,60');
+
+  const now = Date.now();
+  const base = { ...opts, alternatives: false };
+  const departures = await Promise.all(
+    offsets.map(async (offsetMin) => {
+      const at = new Date(now + offsetMin * 60 * 1000);
+      try {
+        const [route] = await getDirections(offsetMin === 0 ? base : { ...base, departureTime: kstStamp(at) });
+        return { offsetMin, departAt: at.toISOString(), duration: route.duration, distance: route.distance, toll: route.toll };
+      } catch (err) {
+        // 한 시각만 실패하면 그 칸만 비워요 (카카오 한도 · 일시 오류)
+        if (err.code === 'KAKAO_AUTH') throw err;
+        return { offsetMin, departAt: at.toISOString(), error: err.message };
+      }
+    }),
+  );
+  if (departures.every((d) => d.error)) throw Object.assign(new Error(departures[0].error), { status: 502, code: 'KAKAO_ERROR', expose: true });
+  res.json({ departures });
 });
 
 module.exports = router;

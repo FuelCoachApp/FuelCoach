@@ -89,7 +89,7 @@ export const SCREEN_GROUPS: { group: string; items: { label: string; path: strin
   {
     group: '주행',
     items: [
-      { label: '출발 시간 추천 시트', path: '/drive/departure', file: 'DepartureTimeScreen' },
+      { label: '출발 시간 비교 시트', path: '/drive/departure', file: 'DepartureTimeScreen' },
       { label: '주행 (기본)', path: '/drive', file: 'DriveScreen' },
       { label: '주행 · 모의 주행 (컴퓨터 확인용)', path: '/drive?sim=1', file: 'DriveScreen' },
       { label: '주행 · 코칭 강조(초록)', path: '/drive/coach', file: 'DriveCoachEmphasisScreen' },

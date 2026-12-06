@@ -689,7 +689,14 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
           <span className="sheet__handle" aria-hidden />
         </button>
         <div ref={bodyRef} className="route__sheet-body">
-          <button className="route__compare" onClick={() => navigate('/drive/departure')}>
+          <button
+            className="route__compare"
+            onClick={() => {
+              // 출발 시간 비교도 지금 고른 목적지 · 경유지 · 경로 옵션으로 계산해요
+              setActiveRoute({ dest, waypoints, option: selected })
+              navigate('/drive/departure')
+            }}
+          >
             <Icon name="clock" size={17} />
             출발 시간 비교
           </button>

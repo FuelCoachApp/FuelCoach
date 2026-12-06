@@ -14,8 +14,13 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: 11px;
   color: var(--text-2);
+  cursor: pointer;
 }
 .bars__bar {
   width: 34px;
@@ -25,9 +30,22 @@
 .bars__bar--on {
   background: var(--mint);
 }
+.bars__bar--sel {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.depart-status {
+  margin: 12px 2px 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.depart-status--error {
+  color: var(--red, #ff5a5a);
+}
 .depart-row {
   display: grid;
-  grid-template-columns: 92px 1fr auto;
+  grid-template-columns: 108px 1fr auto;
   align-items: center;
 }
 .depart-row b {

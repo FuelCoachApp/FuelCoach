@@ -3,6 +3,8 @@
 const config = require('../config');
 
 const DIRECTIONS_URL = 'https://apis-navi.kakaomobility.com/v1/directions';
+// 미래 운행 정보 길찾기: 출발 시각(departure_time)을 넣으면 그 시각의 예상 교통으로 경로 · 시간을 계산해요 (출발 시간 비교)
+const FUTURE_DIRECTIONS_URL = 'https://apis-navi.kakaomobility.com/v1/future/directions';
 
 function httpError(status, code, message) {
   const err = new Error(message);
@@ -74,6 +76,7 @@ async function getDirections({
   carType = 1,
   alternatives = false,
   originAngle = null, // 출발할 때 차가 향한 방향(0~359). 넣으면 그 방향으로 가는 차로에서 출발해요 (재탐색)
+  departureTime = null, // 'yyyyMMddHHmm' (한국 시각). 넣으면 미래 운행 정보 길찾기 · 요약만 받아요
 }) {
   const params = new URLSearchParams({
     origin: originAngle === null ? `${origin.x},${origin.y}` : `${origin.x},${origin.y},angle=${originAngle}`,
@@ -84,14 +87,15 @@ async function getDirections({
     car_type: String(carType),
     alternatives: String(alternatives),
     road_details: 'false',
-    summary: 'false',
+    summary: departureTime ? 'true' : 'false',
   });
+  if (departureTime) params.set('departure_time', departureTime);
   if (waypoints.length) params.set('waypoints', waypoints.map((w) => `${w.x},${w.y}`).join('|'));
   if (avoid.length) params.set('avoid', avoid.join('|'));
 
   let res;
   try {
-    res = await fetch(`${DIRECTIONS_URL}?${params}`, {
+    res = await fetch(`${departureTime ? FUTURE_DIRECTIONS_URL : DIRECTIONS_URL}?${params}`, {
       headers: { Authorization: `KakaoAK ${config.kakaoKey}` },
       signal: AbortSignal.timeout(8000),
     });

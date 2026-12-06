@@ -67,14 +67,6 @@ export const mockPlaceSearchResult = {
   address: '충남 천안시 동남구 ○○로 00 (예시)',
 }
 
-/* ---------- 출발 시간 추천 ---------- */
-export const mockDepartureOptions = [
-  { id: 'now', label: '지금', offset: '지금', depart: '오후 2:02 출발', arrive: '오후 2:14 도착', minutes: 12, cost: 760, saving: 0 },
-  { id: '15', label: '15분 뒤', offset: '+15', depart: '오후 2:17 출발', arrive: '오후 2:27 도착', minutes: 10, cost: 700, saving: 60 },
-  { id: '30', label: '30분 뒤', offset: '+30', depart: '오후 2:32 출발', arrive: '오후 2:43 도착', minutes: 11, cost: 730, saving: 30 },
-  { id: '60', label: '1시간 뒤', offset: '+1h', depart: '오후 3:02 출발', arrive: '오후 3:16 도착', minutes: 14, cost: 790, saving: 0 },
-]
-
 /* ---------- 주행 ---------- */
 // TODO(데이터): 출발지(현재 위치)와 목적지를 실제 값으로 바꾸기
 // 지금은 서버 연결 확인용 테스트 구간이에요 — 천안 봉정로, 경로 위에 단속카메라 3개가 있어요. [경도, 위도]
