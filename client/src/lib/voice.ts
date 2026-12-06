@@ -103,12 +103,17 @@ function fetchClip(text: string): Promise<string> {
 /* ---------- 다른 앱 소리(음악 등)와 함께 쓰기 ----------
    안내 음성을 읽는 동안에만 다른 소리를 작게 하고, 다 읽으면 원래 크기로 돌려놔요.
    - 아이폰(사파리 16.4+): 평소엔 audioSession 을 'ambient'(다른 소리와 섞어서 · 줄이지 않음)로 두고,
-     읽을 때만 'auto'(기본 — 안내가 잘 들리게 다른 소리를 줄여요)로 바꿔요
+     읽을 때만 'transient'(길안내용 — 잠깐 다른 소리를 줄였다가 끝나면 다시 키워요)로 바꿔요.
+     'auto' 로 바꾸면 음악 앱이 '중단'으로 알아듣고 아예 멈출 때가 있었어요
+   - 안드로이드(크롬): <audio> 소리가 5초보다 길면 크롬이 '오래 쓰는 소리'로 보고 소리 권한을 통째로 가져가요.
+     그러면 음악 앱(특히 블루투스)이 멈추고 다시 안 켜져요 → 긴 안내(경로 재탐색 등)는 문장으로 나누고,
+     그래도 4.5초가 넘는 소리는 <audio> 대신 효과음 통로(Web Audio, 소리 권한을 가져가지 않아요)로 재생해요
+   - 다 읽으면 <audio> 에서 소리 파일을 떼요. 멈춘 채로 붙어 있으면 휴대폰이 '아직 재생 중'으로 보고 음악을 계속 작게 했어요
    - 소리를 안 낼 때는 효과음(AudioContext)을 멈춰 둬요. 켜져 있기만 해도 휴대폰이 '소리 내는 중'으로 봐서
      앱을 켜자마자(주행 전부터) 음악이 계속 작아졌어요 */
 type AudioSessionLike = { type: string }
 const audioSession = (typeof navigator !== 'undefined' ? (navigator as unknown as { audioSession?: AudioSessionLike }).audioSession : undefined) ?? null
-function setSessionType(type: 'ambient' | 'auto') {
+function setSessionType(type: 'ambient' | 'transient') {
   try {
     if (audioSession && audioSession.type !== type) audioSession.type = type
   } catch {
@@ -125,7 +130,7 @@ function holdAudio() {
   holds += 1
   if (releaseTimer) clearTimeout(releaseTimer)
   releaseTimer = null
-  setSessionType('auto')
+  setSessionType('transient')
 }
 /** 소리를 다 냈으면 불러요 — 조금 기다렸다가 다른 소리를 원래 크기로 */
 function releaseAudio() {
@@ -151,6 +156,74 @@ let lastUtterance: SpeechSynthesisUtterance | null = null // 읽는 도중에 �
 const wait = (ms: number) => new Promise<null>((r) => setTimeout(() => r(null), ms))
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v / 100))
 const audio = () => (player ??= new Audio())
+/** 이보다 긴 소리는 <audio> 로 재생하지 않아요 (안드로이드 크롬은 5초부터 음악을 멈춰요) */
+const LONG_CLIP_S = 4.5
+let bufferSource: AudioBufferSourceNode | null = null
+
+/** <audio> 에서 소리 파일을 떼요 — 멈춘 채로 붙어 있으면 휴대폰이 소리 권한을 계속 쥐고 있어서 음악이 작게 남아요 */
+function detachPlayer(a: HTMLAudioElement) {
+  a.onended = null
+  a.onerror = null
+  try {
+    a.pause()
+    a.removeAttribute('src')
+    a.load()
+  } catch {
+    /* 무시 */
+  }
+}
+
+/** 소리 길이(초). 모르면 null */
+const durations = new Map<string, Promise<AudioBuffer | null>>()
+function decodeClip(url: string): Promise<AudioBuffer | null> {
+  const hit = durations.get(url)
+  if (hit) return hit
+  const ctx = (() => {
+    try {
+      return soundCtx()
+    } catch {
+      return null
+    }
+  })()
+  const job: Promise<AudioBuffer | null> = !ctx
+    ? Promise.resolve(null)
+    : fetch(url)
+        .then((r) => r.arrayBuffer())
+        .then((b) => new Promise<AudioBuffer>((ok, no) => ctx.decodeAudioData(b, ok, no)))
+        .catch(() => null)
+  durations.set(url, job)
+  if (durations.size > MAX_CLIPS) durations.delete(durations.keys().next().value as string)
+  return job
+}
+
+/** 효과음 통로(Web Audio)로 재생 — 소리 권한을 가져가지 않아서 음악이 멈추지 않아요. 못 하면 false */
+async function playBuffer(buf: AudioBuffer, volume: number, done: () => void): Promise<boolean> {
+  const ctx = audioCtx
+  if (!ctx) return false
+  try {
+    if (ctx.state !== 'running') await ctx.resume()
+    if (ctx.state !== 'running') return false
+    const src = ctx.createBufferSource()
+    const gain = ctx.createGain()
+    src.buffer = buf
+    gain.gain.value = clamp01(volume)
+    src.connect(gain).connect(ctx.destination)
+    let finished = false
+    const end = () => {
+      if (finished) return
+      finished = true
+      if (bufferSource === src) bufferSource = null
+      done()
+    }
+    src.onended = end
+    setTimeout(end, buf.duration * 1000 + 1500) // onended 가 안 오는 경우 대비
+    bufferSource = src
+    src.start()
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** 기기 목소리로 읽기. 다 읽으면 done */
 function speakDevice(text: string, volume: number, done: () => void) {
@@ -181,6 +254,7 @@ async function playNext() {
   if (!item) {
     if (playing) releaseAudio()
     playing = false
+    if (player && !unlocking) detachPlayer(player)
     return
   }
   if (!playing) holdAudio()
@@ -192,6 +266,11 @@ async function playNext() {
   const url = item.clip ? await Promise.race([item.clip.catch(() => null), wait(CLOUD_WAIT_MS)]) : null
   if (my !== session) return
   if (url) {
+    // 길이를 먼저 봐요. 긴 소리는 효과음 통로로 (음악이 멈추지 않게)
+    const buf = await Promise.race([decodeClip(url), wait(1500)])
+    if (my !== session) return
+    if (buf && buf.duration >= LONG_CLIP_S && (await playBuffer(buf, item.volume, next))) return
+    if (my !== session) return
     const a = audio()
     let settled = false
     const fallback = () => {
@@ -219,6 +298,21 @@ async function playNext() {
   speakDevice(item.text, item.volume, next)
 }
 
+/** 긴 안내를 문장으로 나눠요 — 한 번에 읽는 소리가 짧아야 음악이 멈추지 않고 잠깐 작아지기만 해요 */
+export function splitSentences(text: string): string[] {
+  const parts = text
+    .split(/(?<=[.!?。])\s+/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+  // 너무 짧은 조각은 앞 문장에 붙여요 (예: '네.')
+  const out: string[] = []
+  for (const p of parts) {
+    if (out.length && (p.length < 6 || out[out.length - 1].length < 6)) out[out.length - 1] += ' ' + p
+    else out.push(p)
+  }
+  return out.length ? out : [text]
+}
+
 /**
  * 문장을 소리로 읽어요. volume 0~100.
  * interrupt=true 면 읽던 문장을 끊고 바로 읽어요 (코칭처럼 급한 안내).
@@ -226,7 +320,7 @@ async function playNext() {
 export function speak(text: string, volume: number, interrupt = false) {
   if (typeof window === 'undefined' || volume <= 0 || !text.trim()) return
   if (interrupt) stopSpeaking()
-  queue.push({ text, volume, clip: cloudOff ? null : fetchClip(text) })
+  for (const part of splitSentences(text)) queue.push({ text: part, volume, clip: cloudOff ? null : fetchClip(part) })
   if (!playing) void playNext()
 }
 
@@ -235,10 +329,16 @@ export function stopSpeaking() {
   queue.length = 0
   if (playing) releaseAudio()
   playing = false
-  if (player) {
-    player.onended = null
-    player.onerror = null
-    player.pause()
+  if (player) detachPlayer(player)
+  if (bufferSource) {
+    const src = bufferSource
+    bufferSource = null
+    src.onended = null
+    try {
+      src.stop()
+    } catch {
+      /* 이미 끝남 */
+    }
   }
   lastUtterance = null
   window.speechSynthesis?.cancel()
@@ -309,7 +409,7 @@ function unlockAudio() {
     a.play()
       .then(() => {
         unlocked = true
-        if (a.src === silentUrl) a.pause() // 그 사이 안내가 시작됐으면 멈추지 않아요
+        if (a.src === silentUrl) detachPlayer(a) // 그 사이 안내가 시작됐으면 멈추지 않아요
       })
       .catch(() => {
         /* 이번 누름으로는 못 열었어요 → 다음 누름 때 다시 */

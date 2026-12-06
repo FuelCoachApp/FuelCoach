@@ -1,6 +1,5 @@
 // 장소 검색 & 즐겨찾기 장소 API
-//   GET    /api/places/search?q=검색어          천안 지역 장소 검색 (카카오 응답은 저장하지 않아요)
-//                                 &scope=all  전국에서 검색 (집 등록)
+//   GET    /api/places/search?q=검색어&near=경도,위도   전국 장소 · 주소 검색 (카카오 응답은 저장하지 않아요)
 //   GET    /api/places/gas-stations?x=&y=&radius=&fuel=  주변 주유소 — 오피넷 실제 가격, 싼 순 (키가 없으면 카카오 목록 · 가격 없음)
 //   GET    /api/places/gas-stations/detail/:id?fuel=  주유소 한 곳 주소 · 전화 · 가격 시각 (카드에 띄울 때만)
 //   POST   /api/places/gas-stations/route    { path, fuel }  경로 전체를 따라 주유소 — 경로선 1km 안 싼 곳 + 가는 길(150m 안) 섞어서
@@ -56,9 +55,9 @@ router.get('/search', async (req, res) => {
   let near;
   if (req.query.near) {
     const [x, y] = String(req.query.near).split(',').map(Number);
-    if (Number.isFinite(x) && Number.isFinite(y)) near = { x, y };
+    if (validCoords(x, y)) near = { x, y };
   }
-  res.json({ places: await searchPlaces(q, near, { nationwide: req.query.scope === 'all' }) });
+  res.json({ places: await searchPlaces(q, near) });
 });
 
 router.get('/reverse', async (req, res) => {

@@ -8,6 +8,8 @@ export const appSettings = createStore('soz.appSettings', {
   autoReport: true,
   /** 주행 · 안심주행 지도를 카카오 지도로 보기 (기본: 티맵 벡터 지도. 카카오는 지도를 돌리면 글자가 같이 기울어요) */
   driveMapKakao: false,
+  /** 화면 속도를 계기판에 맞춰 올리는 비율(%). GPS 속도는 실제 속도라 계기판보다 3~6% 낮아요. 0 = GPS 그대로 */
+  speedoPct: 5,
 })
 
 export function updateAppSettings(patch: Partial<ReturnType<typeof appSettings.get>>) {

@@ -449,7 +449,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 단속카메라 알림 중 제한속도를 넘으면, 속도를 줄일 때까지 빨갛게 계속 깜빡여요
   const cameraLimit = active?.point.type === 'CAMERA' && coachAlert ? Number(active.point.attrs?.limitKmh) || null : null
   // 같으면 괜찮고 1이라도 넘으면 깜빡
-  const overspeed = !!cameraLimit && live.speedKmh > cameraLimit
+  const overspeed = !!cameraLimit && live.displayKmh > cameraLimit
   const aheadCamera = upcomingCamera(upcoming)
   // 하단 바에 목적지와 번갈아 보여 줄 현재 위치 이름
   const hereName = useHereName(live.pos)
@@ -516,7 +516,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
           )}
           {live.pos && (
             <div data-flip="speed">
-              <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.speedKmh} />
+              <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.displayKmh} />
             </div>
           )}
           {showHipass && guide && route && (

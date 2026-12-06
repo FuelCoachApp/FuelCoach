@@ -6,6 +6,7 @@ import { createStore } from '../lib/store'
 import { bearingDeg, cumulative, distanceM, pointAlong, projectOnPath, type LngLat } from '../lib/geo'
 import { saveLastKnownLocation } from '../components/map/MapView'
 import { createPositionFilter } from '../lib/positionFilter'
+import { appSettings } from '../lib/appSettings'
 
 export type LiveStatus = 'locating' | 'ok' | 'denied' | 'unavailable' | 'error' | 'waiting-path' | 'finished'
 
@@ -13,7 +14,10 @@ export type LivePosition = {
   pos: LngLat | null
   /** 진행 방향(도). 멈춰 있어 모르면 null */
   heading: number | null
+  /** 실제 속도 (GPS). 거리 · 연비 계산에 써요 */
   speedKmh: number
+  /** 화면에 보여 줄 속도 — 차 계기판처럼 보정한 값 (계기판은 법으로 실제보다 조금 높게 보여요) */
+  displayKmh: number
   accuracyM: number | null
   /** 기기가 직접 잰 속도와 그 시각(ms). 위치 차이로 어림한 속도는 흔들려서 넣지 않아요 (급가속 판단용) */
   measured: { kmh: number; t: number } | null
@@ -49,6 +53,8 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
   const [pos, setPos] = useState<LngLat | null>(null)
   const [heading, setHeading] = useState<number | null>(null)
   const [speedKmh, setSpeedKmh] = useState(0)
+  const [rawKmh, setRawKmh] = useState(0)
+  const { speedoPct } = appSettings.useValue()
   const [accuracyM, setAccuracyM] = useState<number | null>(null)
   const [measured, setMeasured] = useState<{ kmh: number; t: number } | null>(null)
   const [status, setStatus] = useState<LiveStatus>(mode === 'sim' ? 'waiting-path' : 'locating')
@@ -106,6 +112,7 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
     setMeasured(p.coords.speed != null && p.coords.speed >= 0 ? { kmh: p.coords.speed * 3.6, t: now } : null)
     setAccuracyM(p.coords.accuracy ?? null)
     setSpeedKmh(Number.isNaN(kmh) ? 0 : Math.round(kmh))
+    setRawKmh(Number.isNaN(kmh) ? 0 : kmh)
     if (!Number.isNaN(dir)) setHeading(dir)
     setStatus('ok')
     // 다른 화면(홈 · 경로 추천)도 이 위치에서 시작하게 남겨 둬요
@@ -185,6 +192,7 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
       setHeading(dir)
       const done = simAlong.current >= total
       setSpeedKmh(done ? 0 : Math.round(kmh))
+      setRawKmh(done ? 0 : kmh)
       setAccuracyM(5)
       setStatus(done ? 'finished' : 'ok')
       return done
@@ -213,7 +221,17 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
     })
   }, [mode, apply, onError])
 
-  return { pos, heading, speedKmh, accuracyM, measured, status, refresh }
+  // 모의 주행 속도는 '계기판 속도'로 보고 그대로 보여요
+  const displayKmh = mode === 'sim' ? speedKmh : speedoKmh(rawKmh, speedoPct)
+  return { pos, heading, speedKmh, displayKmh, accuracyM, measured, status, refresh }
+}
+
+/** GPS 속도(실제 속도)를 차 계기판 속도로 바꿔요.
+ *  계기판은 실제보다 낮게 보이면 안 돼서(안전기준) 대부분 3~6% 높게 보여요. 그래서 GPS 속도가 계기판보다 늘 몇 km/h 낮게 떠요.
+ *  아주 느릴 때(3km/h 아래)는 GPS 흔들림이라 0으로 보여요 */
+export function speedoKmh(rawKmh: number, pct: number) {
+  if (!Number.isFinite(rawKmh) || rawKmh < 3) return 0
+  return Math.round(rawKmh * (1 + Math.max(0, pct) / 100))
 }
 
 /** 위치 상태를 사람이 읽는 문장으로 */

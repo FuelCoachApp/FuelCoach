@@ -1,9 +1,10 @@
-// 장소 검색 패널 (천안 지역): 검색 화면(/search)과 주행 중 목적지 바꾸기·모의 주행 출발지/목적지 고르기에 같이 써요.
+// 장소 검색 패널 (전국 · 장소 이름과 주소 둘 다): 검색 화면(/search)과 주행 중 목적지 바꾸기·모의 주행 출발지/목적지 고르기에 같이 써요.
 // - 입력하고 0.3초 쉬면 서버(/api/places/search)로 찾아요. 고른 곳은 '최근'에 올라가요.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Badge, Icon } from '../ui'
 import { apiFetch } from '../../lib/auth'
 import { shortAddress, useRecentPlaces, type Place } from '../../lib/recentSearch'
+import { getLastKnownLocation } from '../map/MapView'
 import '../../screens/27_Search/SearchScreen.css'
 
 /** 검색어와 같은 부분을 민트색으로 표시 */
@@ -37,11 +38,9 @@ type PlaceSearchProps = {
   overlay?: boolean
   /** 고른 곳을 '최근'에 남길지 (즐겨찾기 등록·경유지 고르기는 안 남겨요) */
   remember?: boolean
-  /** 전국에서 찾기 (집 등록). 기본은 천안 지역만 */
-  nationwide?: boolean
 }
 
-export function PlaceSearch({ placeholder, onPick, onBack, label = '목적지 검색', overlay = false, remember = true, nationwide = false }: PlaceSearchProps) {
+export function PlaceSearch({ placeholder, onPick, onBack, label = '목적지 검색', overlay = false, remember = true }: PlaceSearchProps) {
   const [query, setQuery] = useState('')
   const { recent: recentAll, addRecent, removeRecent } = useRecentPlaces()
   const [places, setPlaces] = useState<Place[]>([])
@@ -60,7 +59,10 @@ export function PlaceSearch({ placeholder, onPick, onBack, label = '목적지 �
     const ctrl = new AbortController()
     setLoading(true)
     const t = setTimeout(() => {
-      apiFetch(`/api/places/search?q=${encodeURIComponent(q)}${nationwide ? '&scope=all' : ''}`, { signal: ctrl.signal })
+      // 지금(마지막) 위치를 같이 보내서, 같은 이름이 여러 곳이면 가까운 곳이 앞에 오게 해요
+      const here = getLastKnownLocation()
+      const near = here ? `&near=${here[0]},${here[1]}` : ''
+      apiFetch(`/api/places/search?q=${encodeURIComponent(q)}${near}`, { signal: ctrl.signal })
         .then(async (res) => {
           const body = await res.json().catch(() => ({}))
           if (!res.ok) throw new Error(body.message || `서버 오류 (HTTP ${res.status})`)

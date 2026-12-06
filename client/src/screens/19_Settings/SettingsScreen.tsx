@@ -70,6 +70,22 @@ export function SettingsScreen() {
         </div>
         <SettingRow title="주행 중 화면 켜두기" sub="꺼지면 위치를 받을 수 없어요" checked={s.keepScreenOn} onChange={(on) => updateAppSettings({ keepScreenOn: on })} />
         <SettingRow title="주행 지도를 카카오 지도로" sub="기본은 티맵 지도 · 카카오는 지도를 돌리면 글자가 같이 기울어요" checked={s.driveMapKakao} onChange={(on) => updateAppSettings({ driveMapKakao: on })} />
+        <div className="setting-row setting-row--slider" style={{ display: 'block' }}>
+          <div className="setting-row__title">속도 표시</div>
+          <div className="setting-row__sub" style={{ marginBottom: 10 }}>GPS 속도는 실제 속도라 계기판보다 몇 km/h 낮아요. 계기판에 맞춰 올려서 보여 줘요</div>
+          <Segmented
+            tone="dark"
+            ariaLabel="속도 표시 보정"
+            value={String(s.speedoPct)}
+            onChange={(v) => updateAppSettings({ speedoPct: Number(v) })}
+            options={[
+              { value: '0', label: 'GPS 그대로' },
+              { value: '3', label: '+3%' },
+              { value: '5', label: '+5%' },
+              { value: '7', label: '+7%' },
+            ]}
+          />
+        </div>
         <SettingRow title="도착하면 리포트로 자동 이동" sub="10초 뒤 넘어가요" checked={s.autoReport} onChange={(on) => updateAppSettings({ autoReport: on })} />
       </Card>
 

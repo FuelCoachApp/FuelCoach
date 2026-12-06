@@ -7,7 +7,7 @@ export type IconName =
   | 'navigate' | 'locate' | 'refresh' | 'menu' | 'check' | 'pencil' | 'info' | 'shield'
   | 'car' | 'swap' | 'sound' | 'mute' | 'camera' | 'toll' | 'curve' | 'congestion'
   | 'signal' | 'bump' | 'pin' | 'plus' | 'arrowUp' | 'turnRight' | 'turnLeft' | 'uturn' | 'flag'
-  | 'bearRight' | 'bearLeft' | 'roundabout' | 'rest'
+  | 'bearRight' | 'bearLeft' | 'roundabout' | 'rest' | 'straightLeft' | 'straightRight'
   | 'gear' | 'clock' | 'close' | 'chevronUp' | 'fuel' | 'bars'
   | 'oil' | 'coolant' | 'battery' | 'brake' | 'engine' | 'tire'
   | 'trafficLight' | 'child' | 'intersection' | 'phoneOff' | 'hipass'
@@ -49,6 +49,9 @@ const PATHS: Record<IconName, ReactNode> = {
   flag: <path d="M6 21V4M6 4h11l-2.5 4L17 12H6" />,
   bearRight: <path d="M9 21v-7.5c0-1.2.5-2.3 1.3-3.2L16 4.5M11 4h5.5v5.5" />,
   bearLeft: <path d="M15 21v-7.5c0-1.2-.5-2.3-1.3-3.2L8 4.5M13 4H7.5v5.5" />,
+  // 차로 화살표: 직진 + 좌회전 · 직진 + 우회전 (한 차로에서 둘 다 갈 수 있을 때)
+  straightLeft: <path d="M15 21V4.5M11.5 8 15 4.5 18.5 8M15 16a4 4 0 0 0-4-4H5M8 9l-3 3 3 3" />,
+  straightRight: <path d="M9 21V4.5M5.5 8 9 4.5 12.5 8M9 16a4 4 0 0 1 4-4h6M16 9l3 3-3 3" />,
   roundabout: <><circle cx="12" cy="10" r="4" /><path d="M12 21v-7M16 10h4M17.5 7.5 20 10l-2.5 2.5" /></>,
   rest: <><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9z" /><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5v2.5M11 3v3M14 3.5v2.5" /></>,
   gear: <><circle cx="12" cy="12" r="3.2" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /><circle cx="12" cy="12" r="6.5" /></>,

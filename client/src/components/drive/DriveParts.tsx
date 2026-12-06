@@ -34,6 +34,8 @@ const LANE_ICON: Record<Lane, IconName> = {
   uturn: 'uturn',
   'bear-left': 'bearLeft',
   'bear-right': 'bearRight',
+  'up-left': 'straightLeft',
+  'up-right': 'straightRight',
 }
 type NavCardProps = {
   maneuver: Maneuver | Turn

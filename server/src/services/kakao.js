@@ -119,28 +119,23 @@ async function getDirections({
 
 module.exports = { getDirections, trimRoute };
 
-/* ---------- 장소 검색 (카카오 로컬 키워드 검색) ---------- */
-// 기본은 천안시 범위(대략적인 사각형)로 찾고, 주소가 '천안'인 곳만 남겨요.
-// nationwide: 전국에서 찾아요 (집 등록 — 천안 밖에 사는 사람도 집을 등록할 수 있게). 카카오 결과는 저장하지 않아서 DB 크기와는 상관없어요.
+/* ---------- 장소 검색 (카카오 로컬 키워드 검색 + 주소 검색) ---------- */
+// 전국에서 찾아요. 카카오 결과는 저장하지 않아서 DB 크기와는 상관없어요.
+//   - 키워드 검색: 가게 · 건물 · 역 · 학교 이름 등 (한 번에 15개라 2쪽까지 받아요)
+//   - 주소 검색: '천안대로 123', '두정동 1234' 처럼 주소를 넣었을 때 (키워드 검색은 주소를 잘 못 찾아요)
+//   - near(지금 위치)를 주면 같은 이름이 여러 곳일 때 가까운 곳이 앞에 오게 정확도 순 + 거리를 붙여요
 const PLACE_URL = 'https://dapi.kakao.com/v2/local/search/keyword.json';
-const CHEONAN_RECT = '126.98,36.66,127.38,36.98'; // 서쪽 경도, 남쪽 위도, 동쪽 경도, 북쪽 위도
+const ADDRESS_URL = 'https://dapi.kakao.com/v2/local/search/address.json';
 
-async function searchPlaces(query, near, { nationwide = false } = {}) {
-  const params = new URLSearchParams({ query, size: '15' });
-  if (!nationwide) params.set('rect', CHEONAN_RECT);
-  if (near) {
-    params.set('x', String(near.x));
-    params.set('y', String(near.y));
-    params.set('sort', 'accuracy');
-  }
+async function kakaoLocal(url, params, label) {
   let res;
   try {
-    res = await fetch(`${PLACE_URL}?${params}`, {
+    res = await fetch(`${url}?${params}`, {
       headers: { Authorization: `KakaoAK ${config.kakaoKey}` },
       signal: AbortSignal.timeout(5000),
     });
   } catch (err) {
-    if (err.name === 'TimeoutError') throw httpError(504, 'KAKAO_TIMEOUT', '카카오 장소 검색 응답이 5초 넘게 없어요.');
+    if (err.name === 'TimeoutError') throw httpError(504, 'KAKAO_TIMEOUT', `카카오 ${label} 응답이 5초 넘게 없어요.`);
     throw httpError(502, 'KAKAO_UNREACHABLE', '카카오 서버에 연결하지 못했어요.');
   }
   const body = await res.json().catch(() => ({}));
@@ -148,19 +143,78 @@ async function searchPlaces(query, near, { nationwide = false } = {}) {
   if (res.status === 403) throw httpError(502, 'KAKAO_FORBIDDEN', '카카오 콘솔에서 카카오맵(로컬) API 사용 설정을 켜 주세요.');
   if (res.status === 429) throw httpError(503, 'KAKAO_QUOTA', '카카오 호출 한도를 넘었어요.');
   if (!res.ok) throw httpError(502, 'KAKAO_ERROR', `카카오 오류 (HTTP ${res.status}) ${body.msg || body.message || ''}`.trim());
+  return body;
+}
 
-  return (body.documents || [])
-    // 주소가 천안이거나, 이름에 '천안'이 들어간 곳 (예: 천안아산역은 주소가 아산시예요)
-    .filter((d) => nationwide || /천안/.test(`${d.place_name} ${d.address_name} ${d.road_address_name}`))
-    .map((d) => ({
-      id: d.id,
-      name: d.place_name,
-      address: d.road_address_name || d.address_name,
-      category: d.category_group_name || '',
-      x: Number(d.x),
-      y: Number(d.y),
-      distance: d.distance ? Number(d.distance) : undefined, // m (near 를 보냈을 때만)
-    }));
+const toRad = (d) => (d * Math.PI) / 180;
+function distanceM(a, b) {
+  const dLat = toRad(b.y - a.y);
+  const dLng = toRad(b.x - a.x);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.y)) * Math.cos(toRad(b.y)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * 6371000 * Math.asin(Math.sqrt(h)));
+}
+
+async function keywordSearch(query, near, page) {
+  const params = new URLSearchParams({ query, size: '15', page: String(page) });
+  if (near) {
+    params.set('x', String(near.x));
+    params.set('y', String(near.y));
+    params.set('sort', 'accuracy');
+  }
+  const body = await kakaoLocal(PLACE_URL, params, '장소 검색');
+  const places = (body.documents || []).map((d) => ({
+    id: d.id,
+    name: d.place_name,
+    address: d.road_address_name || d.address_name,
+    category: d.category_group_name || '',
+    x: Number(d.x),
+    y: Number(d.y),
+    distance: d.distance ? Number(d.distance) : undefined, // m (near 를 보냈을 때만)
+  }));
+  return { places, end: !body.meta || body.meta.is_end !== false };
+}
+
+async function addressSearch(query, near) {
+  const body = await kakaoLocal(ADDRESS_URL, new URLSearchParams({ query, size: '10' }), '주소 검색');
+  return (body.documents || []).map((d) => {
+    const road = d.road_address;
+    const jibun = d.address;
+    const address = (road && road.address_name) || (jibun && jibun.address_name) || d.address_name;
+    const x = Number(d.x);
+    const y = Number(d.y);
+    return {
+      id: `addr:${x.toFixed(6)},${y.toFixed(6)}`,
+      name: (road && road.building_name) || d.address_name,
+      address,
+      category: '주소',
+      x,
+      y,
+      distance: near ? distanceM(near, { x, y }) : undefined,
+    };
+  });
+}
+
+async function searchPlaces(query, near) {
+  // 주소 검색은 실패해도 키워드 결과는 보여줘요 (반대도 마찬가지)
+  const [first, addresses] = await Promise.allSettled([keywordSearch(query, near, 1), addressSearch(query, near)]);
+  if (first.status === 'rejected' && addresses.status === 'rejected') throw first.reason;
+  let keyword = first.status === 'fulfilled' ? first.value.places : [];
+  if (first.status === 'fulfilled' && !first.value.end) {
+    const second = await keywordSearch(query, near, 2).catch(() => null);
+    if (second) keyword = keyword.concat(second.places);
+  }
+  const addr = addresses.status === 'fulfilled' ? addresses.value : [];
+  // 주소처럼 생긴 검색어(숫자로 끝남 · 로/길/동/리)는 주소 결과를 먼저
+  const looksLikeAddress = /(로|길|동|리|가)\s*\d+(-\d+)?\s*$/.test(query) || /^\S+(시|도|군|구)\s/.test(query);
+  const merged = looksLikeAddress ? [...addr, ...keyword] : [...keyword, ...addr];
+  const seen = new Set();
+  return merged.filter((p) => {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
+    const key = p.id;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 module.exports.searchPlaces = searchPlaces;

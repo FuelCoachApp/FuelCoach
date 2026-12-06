@@ -275,10 +275,12 @@ export function voiceStage(g: GuideOnPath, distM: number, speedKmh = 0): VoiceSt
 }
 
 /* ---------- 차로 안내 ----------
-   카카오 · 티맵 길찾기는 실제 차로 수 · 차로별 방향을 주지 않아요.
-   그래서 '다음에 어느 쪽으로 도는지'로 왼쪽 · 오른쪽 차로를 미리 알려줘요 (몇 차로인지는 말하지 않아요).
-   그림은 차로 3개로 그리고 가야 할 쪽만 밝게 해요. */
-export type LaneArrow = 'up' | 'left' | 'right' | 'uturn' | 'bear-left' | 'bear-right'
+   카카오 길찾기(웹 API)는 실제 차로 수 · 차로별 화살표를 주지 않아요 (내비 앱 SDK에만 있어요).
+   그래서 '다음에 어느 쪽으로 도는지'로 가야 할 쪽 차로만 알려줘요 (몇 차로인지는 말하지 않아요).
+   그림은 우리나라 교차로에서 가장 흔한 3차로 모양으로 그려요:
+     교차로(좌 · 우회전 · U턴) → [좌회전] [직진] [직진+우회전]
+     방향 · 출구(고속도로 · 옆길) → 갈라지는 쪽 차로만 비스듬한 화살표 */
+export type LaneArrow = 'up' | 'left' | 'right' | 'uturn' | 'bear-left' | 'bear-right' | 'up-left' | 'up-right'
 export type LaneHint = {
   side: 'left' | 'right'
   lanes: LaneArrow[]
@@ -292,31 +294,34 @@ export type LaneHint = {
 /** 이 안내에서 어느 쪽 차로로 가야 하는지. 알 수 없거나 필요 없으면 null */
 export function laneHint(g: GuideOnPath | null): LaneHint | null {
   if (!g) return null
-  let side: 'left' | 'right' | null = null
-  let arrow: LaneArrow = 'up'
   const t = g.type
+  const hint = (side: 'left' | 'right', lanes: LaneArrow[], active: number[], uturn = false): LaneHint => ({
+    side,
+    lanes,
+    active,
+    text: uturn ? '가장 왼쪽 차로로' : side === 'left' ? '왼쪽 차로로' : '오른쪽 차로로',
+    voice: uturn ? '가장 왼쪽 차로로 이동하세요.' : side === 'left' ? '왼쪽 차로로 이동하세요.' : '오른쪽 차로로 이동하세요.',
+  })
   if (g.group === 'turn') {
-    if (g.turn === 'left' || g.turn === 'bear-left' || g.turn === 'uturn') side = 'left'
-    else if (g.turn === 'right' || g.turn === 'bear-right') side = 'right'
-    arrow = g.turn === 'left' || g.turn === 'right' || g.turn === 'uturn' || g.turn === 'bear-left' || g.turn === 'bear-right' ? g.turn : 'up'
-  } else if (g.group === 'highway') {
+    // 교차로에서 도는 경우: 좌회전 차로 · 직진 · 직진+우회전 (우회전은 보통 맨 오른쪽 차로에서 직진과 같이 해요)
+    if (g.turn === 'left') return hint('left', ['left', 'up', 'up-right'], [0])
+    if (g.turn === 'uturn') return hint('left', ['uturn', 'up', 'up-right'], [0], true)
+    if (g.turn === 'right') return hint('right', ['left', 'up', 'up-right'], [2])
+    // 왼쪽 · 오른쪽 방향(갈림길) · 왼쪽 · 오른쪽 직진
+    if (g.turn === 'bear-left') return hint('left', ['bear-left', 'up', 'up'], [0])
+    if (g.turn === 'bear-right') return hint('right', ['up', 'up', 'bear-right'], [2])
+    return null
+  }
+  if (g.group === 'highway') {
+    let side: 'left' | 'right' | null = null
     if (/왼쪽/.test(g.word)) side = 'left'
     else if (/오른쪽/.test(g.word)) side = 'right'
     else if (t === 7 || t === 42) side = 'right' // 방향 없는 고속도로 출구는 대부분 오른쪽이에요
-    arrow = side === 'left' ? 'bear-left' : 'bear-right'
-  } else if (g.group === 'road' && (t === 16 || t === 17)) {
-    side = 'right' // 고가도로 · 지하차도 옆길
-    arrow = 'bear-right'
+    if (!side) return null
+    return side === 'left' ? hint('left', ['bear-left', 'up', 'up'], [0]) : hint('right', ['up', 'up', 'bear-right'], [2])
   }
-  if (!side) return null
-  const uturn = g.turn === 'uturn'
-  return {
-    side,
-    lanes: side === 'left' ? [arrow, 'up', 'up'] : ['up', 'up', arrow],
-    active: side === 'left' ? [0] : [2],
-    text: uturn ? '가장 왼쪽 차로로' : side === 'left' ? '왼쪽 차로로' : '오른쪽 차로로',
-    voice: uturn ? '가장 왼쪽 차로로 이동하세요.' : side === 'left' ? '왼쪽 차로로 이동하세요.' : '오른쪽 차로로 이동하세요.',
-  }
+  if (g.group === 'road' && (t === 16 || t === 17)) return hint('right', ['up', 'up', 'bear-right'], [2]) // 고가도로 · 지하차도 옆길
+  return null
 }
 
 /** 차로 그림을 보여 줄 거리 (고속도로 쪽은 더 멀리서부터) */
