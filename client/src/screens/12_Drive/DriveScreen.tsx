@@ -21,7 +21,7 @@ import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, point
 import { alertText, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import {
   CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneHint, laneShowM, nextGuides, roadNameAt, straightVoice, tripVoice,
-  voiceStage, withDirection,
+  nearM, stageSayM, voiceStages, voiceTrigger, withDirection,
 } from '../../lib/guidance'
 import { useGuideRegions, useHereName } from '../../lib/guideDirection'
 import { driveSession, toDriveVehicle, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
@@ -32,7 +32,7 @@ import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
 import { useCameraVoice } from '../../hooks/useCameraVoice'
-import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
+import { ding, prefetchSpeech, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
 import { PlaceSearch } from '../../components/search/PlaceSearch'
 import { Button } from '../../components/ui'
 import { shortAddress, type Place } from '../../lib/recentSearch'
@@ -254,22 +254,47 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertId])
 
-  // 길안내 음성 (티맵처럼 자세히 — 단계는 lib/guidance voiceStage)
-  //   회전: 1km(시속 50↑) · 500m(시속 30↑) · 300m · 바로 앞 / 고속도로 출입구 · 톨게이트 · 휴게소: 1km · 500m · 300m · 바로 앞
+  // 길안내 음성 (티맵 · 카카오내비 기준 — 단계는 lib/guidance voiceStages · voiceTrigger)
+  //   고속도로 출입구 · JC · 톨게이트 · 휴게소: 2km · 1km · 500m · 잠시 후
+  //   회전: 300m · 잠시 후 (시속 40km↑ 500m, 시속 60km↑ 1km 도) / 지하차도 · 고가도로 · 목적지: 300m · 잠시 후
+  //   - '300미터 앞'은 정말 300m 앞에서 들리게, 소리가 나오기까지 달릴 거리만큼 미리 읽어요
+  //   - '잠시 후'는 거리 대신 시간으로 (지금 속도로 약 7초 전)
+  //   - 길안내는 코칭 음성 뒤에서 기다리지 않고 먼저 읽어요. 기다리는 사이 이미 지나갔으면 건너뛰어요
+  //   - 안내 문장은 그 안내가 다음 차례가 되자마자 미리 받아 둬요 (서버 음성을 기다리느라 늦지 않게)
   //   예) "300미터 앞, 천안대로 방면 우회전입니다. 이어서 100미터 앞 좌회전입니다. 오른쪽 차로로 이동하세요."
   //       "1킬로미터 앞, 천안 톨게이트입니다. 하이패스 차로를 이용하세요."   "잠시 후 목적지에 도착합니다. 목적지는 오른쪽에 있습니다."
   const spoken = useRef(new Set<string>())
+  const guideKey = guide ? `${guide.x},${guide.y}` : ''
+  const guideNow = useRef({ key: '', distM: Infinity, speedKmh: 0 })
+  guideNow.current = { key: guideKey, distM: guideDist, speedKmh: live.speedKmh }
+  const voiceOpts = guide ? { hipass: vehicle?.hipass, lane: laneHint(guide), then: chained, destSide } : null
+  useEffect(() => {
+    if (!guide || !voiceOpts || guide.type === 0 || !voice.guideOn) return
+    for (const st of voiceStages(guide, Math.max(live.speedKmh, 60))) prefetchSpeech(guideVoice(guide, stageSayM(st), voiceOpts))
+    // 다음 안내가 바뀌거나 '이어서' 안내가 붙을 때만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guideKey, chained?.guide.x, guide?.direction, voice.guideOn])
   useEffect(() => {
     // 재탐색 중에는 벗어난 옛 경로의 안내를 읽지 않아요
-    if (!guide || !prog || guide.type === 0 || routeLoading) return // 그냥 직진은 읽지 않아요
-    const stage = voiceStage(guide, guideDist, live.speedKmh)
-    if (!stage) return
-    const key = `${guide.x},${guide.y}:${stage}`
+    if (!guide || !voiceOpts || !prog || guide.type === 0 || routeLoading) return // 그냥 직진은 읽지 않아요
+    const hit = voiceTrigger(guide, guideDist, live.speedKmh)
+    if (!hit) return
+    const key = `${guideKey}:${hit.stage}`
     if (spoken.current.has(key)) return
     spoken.current.add(key)
-    if (stage === 'near' && guide.turn !== 'arrive') firePulse('guide')
-    if (voice.guideOn)
-      speak(guideVoice(guide, guideDist, { hipass: vehicle?.hipass, lane: laneHint(guide), then: chained, destSide }), voice.guideVol)
+    if (hit.stage === 'near' && guide.turn !== 'arrive') firePulse('guide')
+    if (!voice.guideOn) return
+    const myKey = guideKey
+    const near = hit.stage === 'near'
+    speak(guideVoice(guide, hit.sayM, voiceOpts), voice.guideVol, near, {
+      front: true,
+      // 차례가 왔을 때 아직 이 안내가 다음 안내이고, 미리 안내라면 '잠시 후' 거리까지 오지 않았을 때만 읽어요
+      valid: () => {
+        const now = guideNow.current
+        if (now.key !== myKey) return false
+        return near ? now.distM > 5 : now.distM > nearM(now.speedKmh)
+      },
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guide, Math.round(guideDist / 10)])
 

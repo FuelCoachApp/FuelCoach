@@ -146,8 +146,9 @@ function releaseAudio() {
 
 /* ---------- 읽기 순서 ----------
    여러 문장이 겹치면 순서대로 읽어요. interrupt 면 읽던 것과 기다리던 것을 다 끊고 바로 읽어요. */
-type Item = { text: string; volume: number; clip: Promise<string> | null }
+type Item = { text: string; volume: number; clip: Promise<string> | null; front?: boolean; valid?: () => boolean }
 const queue: Item[] = []
+let currentFront = false // 지금 읽는 문장이 길안내(front)인지
 let playing = false
 let session = 0 // 끊을 때마다 올려서, 끊기 전에 시작한 재생은 무시해요
 let player: HTMLAudioElement | null = null
@@ -251,6 +252,7 @@ function speakDevice(text: string, volume: number, done: () => void) {
 
 async function playNext() {
   const item = queue.shift()
+  currentFront = !!item?.front
   if (!item) {
     if (playing) releaseAudio()
     playing = false
@@ -263,8 +265,11 @@ async function playNext() {
   const next = () => {
     if (my === session) void playNext()
   }
+  // 차례를 기다리는 동안 이미 지나간 안내(예: 300m 앞이라고 하기엔 너무 가까워짐)는 읽지 않아요
+  if (item.valid && !item.valid()) return next()
   const url = item.clip ? await Promise.race([item.clip.catch(() => null), wait(CLOUD_WAIT_MS)]) : null
   if (my !== session) return
+  if (item.valid && !item.valid()) return next()
   if (url) {
     // 길이를 먼저 봐요. 긴 소리는 효과음 통로로 (음악이 멈추지 않게)
     const buf = await Promise.race([decodeClip(url), wait(1500)])
@@ -317,11 +322,46 @@ export function splitSentences(text: string): string[] {
  * 문장을 소리로 읽어요. volume 0~100.
  * interrupt=true 면 읽던 문장을 끊고 바로 읽어요 (코칭처럼 급한 안내).
  */
-export function speak(text: string, volume: number, interrupt = false) {
+export type SpeakOptions = {
+  /** 줄 맨 앞에 끼워요 (길안내가 코칭 음성 뒤에서 기다리지 않게). 지금 읽는 문장은 끝까지 읽어요 */
+  front?: boolean
+  /** 읽기 직전에 확인해서 false 면 건너뛰어요 (기다리는 사이 이미 지나간 안내) */
+  valid?: () => boolean
+}
+
+export function speak(text: string, volume: number, interrupt = false, opts: SpeakOptions = {}) {
   if (typeof window === 'undefined' || volume <= 0 || !text.trim()) return
-  if (interrupt) stopSpeaking()
-  for (const part of splitSentences(text)) queue.push({ text: part, volume, clip: cloudOff ? null : fetchClip(part) })
+  if (interrupt) {
+    // 코칭처럼 끊고 읽는 문장이라도 길안내는 끊지 않아요: 지금 길안내를 읽는 중이면 그 뒤에, 기다리던 길안내는 그대로 앞에
+    const keep = opts.front ? [] : queue.filter((q) => q.front)
+    if (!opts.front && playing && currentFront) {
+      queue.length = 0
+      queue.push(...keep)
+    } else {
+      stopSpeaking()
+      queue.push(...keep)
+    }
+  }
+  const items: Item[] = splitSentences(text).map((part) => ({
+    text: part,
+    volume,
+    clip: cloudOff ? null : fetchClip(part),
+    front: opts.front,
+    valid: opts.valid,
+  }))
+  if (opts.front) {
+    // 앞에 끼운 다른 길안내 뒤, 코칭 같은 보통 문장 앞
+    let at = 0
+    while (at < queue.length && queue[at].front) at++
+    queue.splice(at, 0, ...items)
+  } else queue.push(...items)
   if (!playing) void playNext()
+}
+
+/** 곧 읽을 문장을 미리 받아 둬요 (서버 음성). 읽을 때 기다리지 않아서 안내가 늦지 않아요 */
+export function prefetchSpeech(text: string) {
+  if (typeof window === 'undefined' || cloudOff || !text.trim()) return
+  for (const part of splitSentences(text)) fetchClip(part).catch(() => {})
 }
 
 export function stopSpeaking() {

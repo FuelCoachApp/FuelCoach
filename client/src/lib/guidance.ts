@@ -308,24 +308,61 @@ function guideVoiceMain(g: GuideOnPath, distM: number, opts: VoiceOptions) {
   }
 }
 
-/** 안내를 읽는 단계 — far 1km · half 500m · mid 300m · near 바로 앞 */
-export type VoiceStage = 'near' | 'mid' | 'half' | 'far'
+/** 안내를 읽는 단계 — far2 2km · far 1km · half 500m · mid 300m · near 잠시 후 */
+export type VoiceStage = 'near' | 'mid' | 'half' | 'far' | 'far2'
+
+/** 소리가 실제로 나오기까지 걸리는 시간(초) — 문장을 미리 받아 두어도 재생 준비에 이 정도 걸려요.
+ *  이만큼 달릴 거리를 더해서 일찍 읽기 시작해야 '300미터 앞'이 정말 300m 앞에서 들려요 */
+export const VOICE_LEAD_S = 1.5
+
+/** '잠시 후' 를 읽는 거리: 지금 속도로 약 7초 남았을 때 (시내 시속 50km ≈ 100m, 고속도로 시속 100km ≈ 190m) */
+export function nearM(speedKmh: number) {
+  return Math.min(250, Math.max(50, (speedKmh / 3.6) * 7))
+}
+
+/** 단계별로 읽는 기준 거리 (티맵 · 카카오내비처럼 정해진 숫자로 말해요) */
+const STAGE_M: Record<Exclude<VoiceStage, 'near'>, number> = { far2: 2000, far: 1000, half: 500, mid: 300 }
+
+/** 이 안내를 어떤 단계들에서 읽는지 (먼 것부터)
+ *   고속도로 출입구 · JC · 톨게이트 · 휴게소: 2km · 1km · 500m · 잠시 후
+ *   회전(좌 · 우회전, U턴, 갈림길, 회전교차로): 300m · 잠시 후 — 시속 40km 넘으면 500m, 시속 60km 넘으면 1km 도
+ *   지하차도 · 고가도로 · 합류 · 목적지 · 경유지: 300m · 잠시 후 (시속 60km 넘으면 1km 도) */
+export function voiceStages(g: GuideOnPath, speedKmh = 0): VoiceStage[] {
+  if (g.group === 'highway' || g.group === 'facility') return ['far2', 'far', 'half', 'near']
+  const out: VoiceStage[] = []
+  if (speedKmh >= 60) out.push('far')
+  if (g.group === 'turn' && speedKmh >= 40) out.push('half')
+  out.push('mid', 'near')
+  return out
+}
 
 /**
- * 몇 m 앞에서 읽을지 (티맵처럼)
- *   - 회전: 300m · 바로 앞. 시속 30km 넘게 달리면 500m, 시속 50km 넘게 달리면 1km 앞에서도
- *   - 고속도로 출입구 · 톨게이트 · 휴게소: 1km · 500m · 300m · 바로 앞
- *   - 지하차도 · 고가도로 · 목적지: 300m · 바로 앞
- * 단계마다 거리 칸이 떨어져 있어서(예: 500m 칸은 380~550m), 안내가 막 바뀐 자리에서 두 단계를 연달아 읽지 않아요
+ * 지금 읽어야 할 단계와 말할 거리
+ *   - 소리가 나오기까지 달릴 거리(VOICE_LEAD_S)만큼 미리 읽어요
+ *   - 말하는 거리는 '300미터', '1킬로미터' 처럼 정해진 숫자. 경로를 늦게 받아서 이미 훨씬 가까우면 실제 거리로
+ *   - 다음 단계 구간에 이미 들어왔으면 앞 단계는 건너뛰어요 (같은 안내를 연달아 두 번 읽지 않게)
  */
-export function voiceStage(g: GuideOnPath, distM: number, speedKmh = 0): VoiceStage | null {
-  if (distM <= 60) return 'near'
-  if (distM <= 300) return 'mid'
-  const far = g.group === 'highway' || g.group === 'facility'
-  const turn = g.group === 'turn'
-  if (distM > 380 && distM <= 550 && (far || (turn && speedKmh >= 30))) return 'half'
-  if (distM > 750 && distM <= 1100 && (far || (turn && speedKmh >= 50))) return 'far'
+export function voiceTrigger(g: GuideOnPath, distM: number, speedKmh = 0): { stage: VoiceStage; sayM: number } | null {
+  const lead = (Math.max(0, speedKmh) / 3.6) * VOICE_LEAD_S
+  const near = nearM(speedKmh)
+  if (distM - lead <= near) return { stage: 'near', sayM: 0 }
+  const stages = voiceStages(g, speedKmh).filter((s): s is Exclude<VoiceStage, 'near'> => s !== 'near')
+  // 가장 가까운 단계부터 보고, 그 기준 거리 안에 들어왔으면 그 단계
+  for (let i = stages.length - 1; i >= 0; i--) {
+    const m = STAGE_M[stages[i]]
+    if (distM - lead <= m) {
+      // 이 단계 기준 거리보다 한참 안쪽(다음 단계 쪽으로 70% 넘게 들어옴)이면 실제 거리로 말해요
+      const inner = i + 1 < stages.length ? STAGE_M[stages[i + 1]] : near
+      const late = distM < inner + (m - inner) * 0.3
+      return { stage: stages[i], sayM: late ? distM : m }
+    }
+  }
   return null
+}
+
+/** 단계 기준 거리 (미리 받아 둘 문장을 만들 때) */
+export function stageSayM(stage: VoiceStage) {
+  return stage === 'near' ? 0 : STAGE_M[stage]
 }
 
 /* ---------- 차로 안내 ----------
