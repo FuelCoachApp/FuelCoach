@@ -1,5 +1,5 @@
 // [화면] 건의하기  |  주소: /my/feedback  (나의 정보 → 건의하기)
-// 종류를 고르고 내용을 적어 보내요. 아래에는 내가 보낸 건의만 보여요.
+// 종류를 고르고 내용을 적어 보내요. 아래 건의 기록에는 내가 보낸 건의만 보여요.
 // 보낸 내용은 관리자만 볼 수 있어요 (관리자 화면은 나중에 따로 만들어요).
 import { useEffect, useState } from 'react'
 import { Button, ChoiceChips, Header, Icon, Screen } from '../../components/ui'
@@ -79,7 +79,7 @@ export function FeedbackScreen() {
             category === 'BUG'
               ? '어느 화면에서, 무엇을 했을 때, 어떻게 됐는지 적어 주면 빨리 고칠 수 있어요.'
               : category === 'DATA'
-                ? '차종 이름 · 연식과 틀린 정보(연비, 통행료 등)를 적어 주세요.'
+                ? '어디에 나온 어떤 정보가 틀렸는지(차종 · 연비 · 통행료 · 장소 등) 적어 주세요.'
                 : '자유롭게 적어 주세요.'
           }
           onChange={(e) => {
@@ -102,8 +102,8 @@ export function FeedbackScreen() {
 
       <Button onClick={handleSend} loading={sending} disabled={!canSend} style={{ marginTop: 14 }}>보내기</Button>
 
-      <section className="fb-mine" aria-label="내가 보낸 건의">
-        <h2 className="fb-mine__title">내가 보낸 건의</h2>
+      <section className="fb-mine" aria-label="건의 기록">
+        <h2 className="fb-mine__title">건의 기록</h2>
         {mine === null ? (
           <p className="fb-empty">불러오는 중…</p>
         ) : mine.length === 0 ? (

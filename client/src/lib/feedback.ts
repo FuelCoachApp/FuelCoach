@@ -18,7 +18,7 @@ export type Feedback = {
 export const FEEDBACK_CATEGORIES: { value: FeedbackCategory; label: string }[] = [
   { value: 'BUG', label: '오류 신고' },
   { value: 'IDEA', label: '기능 제안' },
-  { value: 'DATA', label: '차종 · 정보 수정' },
+  { value: 'DATA', label: '정보 수정' },
   { value: 'ETC', label: '기타' },
 ]
 export const FEEDBACK_CATEGORY_LABEL = Object.fromEntries(FEEDBACK_CATEGORIES.map((c) => [c.value, c.label])) as Record<FeedbackCategory, string>
