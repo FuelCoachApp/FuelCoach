@@ -1,0 +1,126 @@
+.fb-label {
+  margin-top: 20px;
+}
+.fb-box {
+  border-radius: var(--r);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+}
+.fb-box:focus-within {
+  border-color: var(--mint);
+}
+.fb-box--error {
+  border-color: var(--danger);
+}
+.fb-text {
+  display: block;
+  width: 100%;
+  min-height: 140px;
+  resize: vertical;
+  background: transparent;
+  border: none;
+  outline: none;
+  font: inherit;
+  font-size: 16px; /* 16px 보다 작으면 아이폰이 화면을 확대해요 */
+  line-height: 1.55;
+  color: var(--text);
+}
+.fb-text::placeholder {
+  color: var(--text-3);
+}
+.fb-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.fb-count {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* 내가 보낸 건의 */
+.fb-mine {
+  margin-top: 32px;
+  padding-bottom: 24px;
+}
+.fb-mine__title {
+  font-size: 16px;
+  font-weight: 800;
+  margin: 0 0 10px;
+}
+.fb-empty {
+  font-size: 13px;
+  color: var(--text-3);
+  padding: 18px 0;
+  text-align: center;
+}
+.fb-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-top: 8px;
+  padding: 14px 16px;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+}
+.fb-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.fb-item__meta svg {
+  margin-left: auto;
+}
+.fb-item__cat {
+  font-weight: 800;
+  color: var(--text-2);
+}
+.fb-item__status {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--line);
+  color: var(--text-2);
+}
+.fb-item__status--done {
+  background: var(--mint);
+  color: var(--on-mint);
+}
+.fb-item__text {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.fb-item__text--clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fb-item__reply {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--bg);
+  font-size: 13px;
+}
+.fb-item__reply b {
+  color: var(--mint);
+}
+.fb-item__reply p {
+  margin: 4px 0 0;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}

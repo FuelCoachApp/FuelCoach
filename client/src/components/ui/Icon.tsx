@@ -11,7 +11,7 @@ export type IconName =
   | 'gear' | 'clock' | 'close' | 'chevronUp' | 'fuel' | 'bars'
   | 'oil' | 'coolant' | 'battery' | 'brake' | 'engine' | 'tire'
   | 'trafficLight' | 'child' | 'intersection' | 'phoneOff' | 'hipass'
-  | 'eye' | 'eyeOff'
+  | 'eye' | 'eyeOff' | 'message'
 
 const PATHS: Record<IconName, ReactNode> = {
   back: <path d="M15 5 8 12l7 7" />,
@@ -59,6 +59,7 @@ const PATHS: Record<IconName, ReactNode> = {
   close: <path d="M7 7l10 10M17 7 7 17" />,
   // 비밀번호 보기 / 숨기기
   eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></>,
+  message: <><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-8.5L6 20.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z" /><path d="M8.5 9.5h7M8.5 12.5h4.5" /></>,
   eyeOff: <><path d="M10.6 6.1A9.6 9.6 0 0 1 12 6c6 0 9.5 6 9.5 6a16.9 16.9 0 0 1-2.6 3.3M6.6 7.6C3.9 9.3 2.5 12 2.5 12S6 18 12 18c1.9 0 3.6-.6 5-1.5" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3.5 3.5l17 17" /></>,
   chevronUp: <path d="m6 15 6-6 6 6" />,
   fuel: <><path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4h6A1.5 1.5 0 0 1 14 5.5V20M4 20h11M7.5 8h4" /><path d="M14 10h1.5a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V8.5L18 6.5" /></>,

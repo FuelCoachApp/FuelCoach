@@ -19,6 +19,7 @@ const MENU: { icon: IconName; label: string; path: string; state?: unknown }[] =
   // 가이드를 다 보거나 뒤로 가면 다시 나의 정보로 돌아와요
   { icon: 'clock', label: '사용 가이드 다시 보기', path: '/guide/1', state: { from: '/my' } },
   { icon: 'bars', label: '공지사항', path: '/notices' },
+  { icon: 'message', label: '건의하기', path: '/my/feedback' },
 ]
 
 /* ---------------- 프로필(닉네임) 수정 시트 ---------------- */

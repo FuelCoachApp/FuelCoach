@@ -43,6 +43,7 @@ import { DrivingInfoLightsScreen } from './screens/34_DrivingInfoLights/DrivingI
 import { DrivingInfoLawsScreen } from './screens/35_DrivingInfoLaws/DrivingInfoLawsScreen'
 import { PolicyScreen } from './screens/37_Policy/PolicyScreen'
 import { ChangePasswordScreen } from './screens/38_ChangePassword/ChangePasswordScreen'
+import { FeedbackScreen } from './screens/40_Feedback/FeedbackScreen'
 import { ThemePaletteScreen } from './screens/39_ThemePalette/ThemePaletteScreen'
 
 export default function App() {
@@ -100,6 +101,7 @@ export default function App() {
         {/* 기타 */}
         <Route path="/report" element={<ReportScreen />} />
         <Route path="/my" element={<MyPageScreen />} />
+        <Route path="/my/feedback" element={<FeedbackScreen />} />
         <Route path="/settings" element={<SettingsScreen />} />
         <Route path="/notices" element={<NoticesScreen />} />
         <Route path="/driving-info" element={<DrivingInfoLightsScreen />} />

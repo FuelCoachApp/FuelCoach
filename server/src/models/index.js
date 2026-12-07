@@ -9,4 +9,5 @@ module.exports = {
   CarModel: require('./CarModel'),
   FuelPrice: require('./FuelPrice'),
   EmailVerification: require('./EmailVerification'),
+  Feedback: require('./Feedback'),
 };
