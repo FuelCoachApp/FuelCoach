@@ -27,117 +27,131 @@ function useVerticalSwipe(direction: 'up' | 'down', threshold: number, onSwipe?:
 }
 
 /* ---------------- 길안내 그림 (안내 종류마다 다른 그림) ---------------- */
+// 그림만 보고 바로 알 수 있게: 지하차도 · 고가도로는 옆에서 본 모양(내려가는 길 · 올라가는 길),
+// 갈림길은 Y자에서 갈 쪽만 진하게, 회전교차로는 원을 도는 길까지 진하게 그려요. 헷갈릴 만한 것은 아래에 글자도 붙여요.
 const r1 = (n: number) => Math.round(n * 10) / 10
-/** 시계 방향(1~12시) 끝점과 화살촉 — 12시가 위, 시계 방향으로 30도씩 */
-function clockArrow(cx: number, cy: number, from: number, len: number, h: number, deg?: number) {
-  const a = ((deg ?? h * 30) * Math.PI) / 180
-  const sx = cx + from * Math.sin(a)
-  const sy = cy - from * Math.cos(a)
-  const tx = cx + len * Math.sin(a)
-  const ty = cy - len * Math.cos(a)
-  const head = (da: number) => {
-    const b = a + Math.PI + da
-    return `${r1(tx + 4.6 * Math.sin(b))} ${r1(ty - 4.6 * Math.cos(b))}`
-  }
-  return { start: `${r1(sx)} ${r1(sy)}`, tip: `${r1(tx)} ${r1(ty)}`, head: `M${head(-0.7)} L${r1(tx)} ${r1(ty)} L${head(0.7)}` }
+const rad = (deg: number) => (deg * Math.PI) / 180
+/** 12시가 위, 시계 방향 각도(도)에서 반지름 r 인 점 */
+const at = (cx: number, cy: number, r: number, deg: number) => [r1(cx + r * Math.sin(rad(deg))), r1(cy - r * Math.cos(rad(deg)))] as const
+/** 끝점 (tx, ty)에서 deg 방향으로 가는 화살표의 화살촉 */
+function arrowHead(tx: number, ty: number, deg: number, len = 4.8, spread = 40) {
+  const [ax, ay] = at(tx, ty, len, deg + 180 - spread)
+  const [bx, by] = at(tx, ty, len, deg + 180 + spread)
+  return `M${ax} ${ay}L${tx} ${ty}L${bx} ${by}`
 }
 const mirror = (side: 'left' | 'right') => (side === 'left' ? 'scale(-1 1) translate(-24 0)' : undefined)
-const FAINT = { opacity: 0.4 }
+const FAINT = { opacity: 0.35 }
+
+/** n시 방향 화살표: 아래에서 올라와 가운데에서 그 각도로 꺾여요 (6시는 U턴 그림) */
+function clockBody(h: number): ReactNode {
+  const deg = h * 30
+  const [cx, cy] = [12, 12.5]
+  const [tx, ty] = at(cx, cy, 10, deg)
+  return <path d={`M12 22.5V${cy}L${tx} ${ty}${arrowHead(tx, ty, deg, 5)}`} />
+}
+
+/** 회전교차로 · 로터리: 원(흐리게) + 아래로 들어와서 원을 따라 돌다가(진하게) n시 쪽으로 나가는 화살표.
+ *  우리나라는 반시계 방향으로 돌아요 (아래 → 오른쪽 → 위 → 왼쪽). 6시는 거의 한 바퀴 돌아 왼쪽 아래로 나가요 */
+function rotaryBody(h: number): ReactNode {
+  const [cx, cy, r] = [12, 12, 4]
+  const exit = h === 6 ? 210 : h * 30
+  const enter = h === 6 ? 160 : 180
+  const sweep = (((enter - exit) % 360) + 360) % 360 || 360 // 반시계로 도는 각도
+  const [ex, ey] = at(cx, cy, r, enter)
+  const [xx, xy] = at(cx, cy, r, exit)
+  const [tx, ty] = at(cx, cy, 10.5, exit)
+  return (
+    <>
+      <circle cx={cx} cy={cy} r={r} style={FAINT} />
+      <path d={`M${ex} 22.5V${ey}A${r} ${r} 0 ${sweep > 180 ? 1 : 0} 0 ${xx} ${xy}L${tx} ${ty}${arrowHead(tx, ty, exit, 4.8)}`} />
+    </>
+  )
+}
 
 /** 길안내 카드 네모 안 그림 */
-export function GuideGlyph({ glyph, size = 30 }: { glyph: Glyph; size?: number }) {
-  if (glyph.k === 'turn') return <Icon name={TURN_ICON[glyph.turn as Exclude<Turn, 'ic'>] ?? 'arrowUp'} size={size} strokeWidth={2.6} />
+export function GuideGlyph({ glyph, size = 36 }: { glyph: Glyph; size?: number }) {
+  if (glyph.k === 'turn') return <Icon name={TURN_ICON[glyph.turn as Exclude<Turn, 'ic'>] ?? 'arrowUp'} size={Math.round(size * 0.85)} strokeWidth={2.6} />
   let body: ReactNode
   let label: string | null = null
   switch (glyph.k) {
-    case 'clock': {
-      if (!glyph.rotary) {
-        if (glyph.h === 6) return <Icon name="uturn" size={size} strokeWidth={2.6} />
-        const c = clockArrow(12, 12, 0, 8.5, glyph.h)
-        body = <path d={`M12 21.5V12L${c.tip}${c.head}`} />
-      } else {
-        // 회전 원(반지름 4) + 들어가는 길(아래) + 나가는 길(시계 방향).
-        // 6시(되돌아가기)는 들어오는 길을 조금 오른쪽, 나가는 길을 조금 왼쪽으로 벌려서 겹치지 않게
-        const back = glyph.h === 6
-        const inn = clockArrow(12, 10.5, 4, 11, 6, back ? 158 : 180)
-        const c = clockArrow(12, 10.5, 4, 10.5, glyph.h, back ? 205 : undefined)
-        body = (
-          <>
-            <circle cx="12" cy="10.5" r="4" style={FAINT} />
-            <path d={`M${inn.tip}L${inn.start}M${c.start}L${c.tip}${c.head}`} />
-          </>
-        )
-      }
+    case 'clock':
+      if (!glyph.rotary && glyph.h === 6) return <Icon name="uturn" size={Math.round(size * 0.85)} strokeWidth={2.6} />
+      body = glyph.rotary ? rotaryBody(glyph.h) : clockBody(glyph.h)
       break
-    }
     case 'branch':
-      // 본선(흐리게) + 갈라지는 화살표. 왼쪽은 좌우를 뒤집어요
+      // 본선(흐리게)에서 한쪽으로 빠지는 화살표 + IC · JC · 출구 · 입구
       label = glyph.label
       body = (
         <g transform={mirror(glyph.side)}>
-          <path d="M8 20V3" style={FAINT} />
-          <path d="M8 20v-5.5c0-1.4.6-2.7 1.6-3.7L15.5 5M10.5 4.5h5.5V10" />
+          <path d="M8 21.5V2.5" style={FAINT} />
+          <path d="M8 21.5v-6c0-1.6.7-3 1.8-4L17 4M11.5 3.5H17.5V9.5" />
         </g>
       )
       break
     case 'overpass':
-      // 가로지르는 도로(끊김) 위로 지나가는 화살표
+      // 옆에서 본 고가도로: 다리 위로 올라가는 길 (기둥 + 땅)
+      label = '고가'
       body = (
         <>
-          <path d="M3 10h5.5M15.5 10H21M3 15h5.5M15.5 15H21" style={FAINT} />
-          <path d="M12 21V4M8 8l4-4 4 4" />
+          <path d="M1.5 21.5h21M10.5 13v8.5M15.5 8.5v13" style={FAINT} />
+          <path d="M1.5 18.5h3c4.5 0 5.5-12 11-12h6" />
+          <path d={arrowHead(21.5, 6.5, 90, 5)} />
         </>
       )
       break
     case 'underpass':
-      // 가로지르는 도로(이어짐) 밑으로 지나가는 화살표
+      // 옆에서 본 지하차도: 땅(위 선) 밑으로 내려가는 길
+      label = '지하'
       body = (
         <>
-          <path d="M3 10h18M3 15h18" style={FAINT} />
-          <path d="M12 21v-4M12 8V3.5M8 7.5l4-4 4 4" />
+          <path d="M1.5 5.5h21M9 5.5l2.5 3.5M13.5 5.5 16 9M18 5.5l2.5 3.5" style={FAINT} />
+          <path d="M1.5 5.5h3c4.5 0 5.5 13 11 13h6" />
+          <path d={arrowHead(21.5, 18.5, 90, 5)} />
         </>
       )
       break
     case 'side':
-      // 고가도로 · 지하차도 본선(점선) 옆으로 빠지는 길
+      // 고가도로 · 지하차도로 들어가지 않고 옆길(아래 일반 도로)로
+      label = '옆길'
       body = (
         <g transform={mirror(glyph.side)}>
-          <path d="M8 20V3" strokeDasharray="2.5 2.5" style={FAINT} />
-          <path d="M8 20v-5.5c0-1.4.6-2.7 1.6-3.7L15.5 5M10.5 4.5h5.5V10" />
+          <path d="M8 21.5V2.5" strokeDasharray="2.5 3" style={FAINT} />
+          <path d="M8 21.5v-6c0-1.6.7-3 1.8-4L17 4M11.5 3.5H17.5V9.5" />
         </g>
       )
       break
     case 'keep':
-      // 두 갈래 중 한쪽으로 직진
+      // Y자 갈림길에서 갈 쪽(진하게)으로
       body = (
         <g transform={mirror(glyph.side)}>
-          <path d="M8 20v-9c0-2 1-3 3-4.5M8 11c0-2-1-3-3-4.5" style={FAINT} />
-          <path d="M15.5 20V4.5M12 8l3.5-3.5L19 8" />
+          <path d="M12 13.5 6 7.5V2.5" style={FAINT} />
+          <path d="M12 22V13.5l6-6V2.5M14.6 5.6 18 2.2l3.4 3.4" />
         </g>
       )
       break
     case 'merge':
-      // 옆길이 본선으로 합쳐져요
+      // 두 길이 하나로: 내가 가는 길(진하게)이 옆 길(흐리게)과 합쳐져서 위로
+      label = '합류'
       body = (
         <>
-          <path d="M6 21c0-4 2.6-6.6 7.6-9.4" style={FAINT} />
-          <path d="M14 21V4M10.5 7.5 14 4l3.5 3.5" />
+          <path d="M19 21.5c0-4.5-2.5-6.5-7-9" style={FAINT} />
+          <path d="M5 21.5c0-4.5 2.5-6.5 7-9V3M8.5 6.5 12 3l3.5 3.5" />
         </>
       )
       break
     case 'ferry':
+      label = '페리'
       body = (
         <>
           <path d="M3.5 13.5h17l-2.6 5.5H6.1z" />
           <path d="M7 13.5V9h10v4.5M12 9V5" />
-          <path d="M3 21.5c1.5 0 1.5-.8 3-.8s1.5.8 3 .8 1.5-.8 3-.8 1.5.8 3 .8 1.5-.8 3-.8 1.5.8 3 .8" style={FAINT} />
         </>
       )
       break
   }
   return (
     <span className={`guide-glyph ${label ? 'guide-glyph--label' : ''}`}>
-      <svg width={label ? size - 4 : size} height={label ? size - 4 : size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width={label ? size - 10 : size} height={label ? size - 10 : size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {body}
       </svg>
       {label && <b className="guide-glyph__label">{label}</b>}
@@ -213,7 +227,7 @@ export function NavCard({ maneuver, title, toll, distance, next, lanes = [], act
             <b>
               {nextGlyph && (
                 <span className="nav-card__next-glyph">
-                  <GuideGlyph glyph={nextGlyph} size={18} />
+                  <GuideGlyph glyph={nextGlyph} size={20} />
                 </span>
               )}
               {next}

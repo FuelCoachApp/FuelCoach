@@ -51,8 +51,8 @@
   line-height: 1;
 }
 .guide-glyph__label {
-  margin-top: -1px;
-  font-size: 9.5px;
+  margin-top: 2px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: -0.2px;
 }
