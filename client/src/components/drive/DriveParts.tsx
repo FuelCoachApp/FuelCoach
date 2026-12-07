@@ -249,6 +249,22 @@ export function NavCard({ maneuver, title, toll, distance, next, lanes = [], act
   )
 }
 
+/* ---------------- 차로 안내 (화면 가운데 아래, 티맵처럼) ---------------- */
+/** 위 길안내 카드의 차로 그림을 하단 바 바로 위 가운데에도 크게 보여 줘요 (운전 중 시선이 닿는 곳) */
+export function LaneBar({ lanes, active, distance }: { lanes: readonly Lane[]; active: number[]; distance?: string }) {
+  if (!lanes.length) return null
+  return (
+    <div className="lane-bar" role="img" aria-label={`차로 안내${distance ? ` · ${distance} 앞` : ''}`}>
+      {distance && <span className="lane-bar__dist">{distance}</span>}
+      {lanes.map((l, i) => (
+        <span key={i} className={`lane-bar__lane ${active.includes(i) ? 'lane-bar__lane--on' : ''}`}>
+          <Icon name={LANE_ICON[l]} size={22} strokeWidth={2.6} />
+        </span>
+      ))}
+    </div>
+  )
+}
+
 /* ---------------- 고속도로 모드: 앞으로 나올 IC · JC · 휴게소 · 톨게이트 ---------------- */
 const STOP_BADGE: Record<HighwayStop['kind'], string> = { ic: 'IC', jc: 'JC', toll: '요금', rest: '휴' }
 export function HighwayStops({ stops }: { stops: HighwayStop[] }) {

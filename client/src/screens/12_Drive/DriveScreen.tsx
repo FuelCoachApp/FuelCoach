@@ -10,7 +10,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LaneBar, LocateButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
@@ -596,6 +596,10 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
           {status.text}
           {status.simLink && <Link to="/drive?sim=1" replace>모의 주행으로 보기</Link>}
         </div>
+      )}
+
+      {lane && guide && camera !== 'overview' && (
+        <LaneBar lanes={lane.lanes} active={lane.active} distance={formatDistance(guideDist)} />
       )}
 
       <DriveBottomBar

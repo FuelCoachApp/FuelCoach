@@ -701,3 +701,39 @@
   font-size: 12px;
   font-weight: 900;
 }
+
+/* ---------------- 차로 안내 (화면 가운데 아래) ---------------- */
+.lane-bar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(21, 33, 44, 0.9);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+.lane-bar__dist {
+  padding: 0 6px 0 4px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #fff;
+}
+.lane-bar__lane {
+  width: 36px;
+  height: 38px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.08);
+}
+.lane-bar__lane--on {
+  color: #15212c;
+  background: #fff;
+}
