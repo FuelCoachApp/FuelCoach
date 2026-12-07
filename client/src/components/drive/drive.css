@@ -44,6 +44,18 @@
   font-size: 18px;
   font-weight: 800;
 }
+.guide-glyph {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+.guide-glyph__label {
+  margin-top: -1px;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: -0.2px;
+}
 .nav-card__text {
   flex: 1;
   min-width: 0;
@@ -92,8 +104,19 @@
   color: rgba(255, 255, 255, 0.8);
 }
 .nav-card__next b {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   font-size: 14px;
   color: #fff;
+}
+.nav-card__next-glyph {
+  display: inline-grid;
+  place-items: center;
+}
+/* '다음' 칸은 작아서 IC · JC 글자는 빼고 그림만 */
+.nav-card__next-glyph .guide-glyph__label {
+  display: none;
 }
 .nav-card__lanes {
   display: flex;
@@ -616,4 +639,65 @@
   display: flex;
   gap: 8px;
   margin-top: 18px;
+}
+
+/* ---------------- 고속도로 모드 (앞으로 나올 IC · JC · 휴게소 · 톨게이트) ---------------- */
+.hw-stops {
+  width: 158px;
+  padding: 6px;
+  border-radius: var(--r-lg);
+  background: rgba(21, 33, 44, 0.88);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hw-stop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 12.5px;
+}
+/* 제일 가까운 것(맨 아래)은 밝게 */
+.hw-stop:last-child {
+  background: rgba(255, 255, 255, 0.18);
+}
+.hw-stop__badge {
+  flex: none;
+  min-width: 26px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 5px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 900;
+  background: #3d4fc4;
+}
+.hw-stop--jc .hw-stop__badge {
+  background: #6b4fc4;
+}
+.hw-stop--toll .hw-stop__badge {
+  background: #c47a1d;
+}
+.hw-stop--rest .hw-stop__badge {
+  background: #1d7a4f;
+}
+.hw-stop__name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+.hw-stop__dist {
+  flex: none;
+  font-size: 12px;
+  font-weight: 900;
 }

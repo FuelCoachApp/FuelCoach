@@ -16,6 +16,28 @@ export type Turn =
   | 'ic' | 'right' | 'left' | 'straight' | 'uturn' | 'arrive'
   | 'bear-left' | 'bear-right' | 'rotary' | 'toll' | 'rest' | 'waypoint'
 
+/**
+ * 길안내 카드 그림 (티맵처럼 안내 종류마다 다른 그림)
+ *   turn      기본 화살표 (좌 · 우회전, U턴, 목적지, 톨게이트, 휴게소 …)
+ *   clock     n시 방향 — 정확한 각도로 꺾인 화살표 (rotary: 로터리 · 회전교차로 원 그림)
+ *   branch    고속도로 · 도시고속도로 출구 · 입구 · 분기점 (본선에서 갈라지는 화살표 + IC · JC · 출구 · 입구 글자)
+ *   underpass / overpass  지하차도 · 고가도로 진입 (가로지르는 도로 밑 · 위로 지나가는 화살표)
+ *   side      지하차도 · 고가도로 옆길 (본선 옆으로 빠지는 화살표)
+ *   keep      왼쪽 · 오른쪽 직진 (두 갈래 중 한쪽)
+ *   merge     분기 후 합류
+ *   ferry     페리 항로 진입 · 진출
+ */
+export type Glyph =
+  | { k: 'turn'; turn: Turn }
+  | { k: 'clock'; h: number; rotary: boolean }
+  | { k: 'branch'; side: 'left' | 'right'; label: string }
+  | { k: 'underpass' }
+  | { k: 'overpass' }
+  | { k: 'side'; side: 'left' | 'right' }
+  | { k: 'keep'; side: 'left' | 'right' }
+  | { k: 'merge' }
+  | { k: 'ferry' }
+
 /** 안내를 어떤 무리로 읽을지 (고속도로 쪽은 1km 앞부터 알려줘요) */
 type Group = 'turn' | 'highway' | 'facility' | 'road' | 'end'
 
@@ -85,9 +107,41 @@ export function kindOf(g: Pick<RouteGuide, 'type' | 'guidance' | 'name'>): Kind 
   return { turn: 'straight', word: g.guidance?.trim() || '직진', group: 'road' }
 }
 
+/** 고속도로 출입구 글자: 이름에 JC · 분기점이면 JC, IC · 나들목이면 IC, 아니면 출구 · 입구 */
+function branchLabel(g: Pick<RouteGuide, 'name' | 'guidance'>, entrance: boolean) {
+  const text = `${g.name ?? ''} ${g.guidance ?? ''}`
+  if (/JC|분기점/.test(text)) return 'JC'
+  if (/IC|나들목/.test(text)) return 'IC'
+  return entrance ? '입구' : '출구'
+}
+
+/** 안내 종류 → 카드 그림 */
+export function glyphOf(g: Pick<RouteGuide, 'type' | 'guidance' | 'name'>): Glyph {
+  const t = g.type
+  const kind = kindOf(g)
+  // 고속도로 출구(7~9) · 입구(10~12) · 도시고속도로 출구(42~44) · 입구(45~49): 방향이 없으면 오른쪽 (대부분 오른쪽으로 빠져요)
+  if (t >= 7 && t <= 12) return { k: 'branch', side: t === 8 || t === 11 ? 'left' : 'right', label: branchLabel(g, t >= 10) }
+  if (t >= 42 && t <= 49) return { k: 'branch', side: t === 43 || t === 46 || t === 48 ? 'left' : 'right', label: branchLabel(g, t >= 45) }
+  if (t === 14) return { k: 'overpass' }
+  if (t === 15) return { k: 'underpass' }
+  if (t === 16 || t === 17) return { k: 'side', side: 'right' }
+  if (t >= 18 && t <= 29) return { k: 'clock', h: t - 17, rotary: false }
+  if (t >= 30 && t <= 41) return { k: 'clock', h: t - 29, rotary: true }
+  if (t >= 70 && t <= 81) return { k: 'clock', h: t - 69, rotary: true }
+  if (t === 61 || t === 62) return { k: 'ferry' }
+  if (t === 82) return { k: 'keep', side: 'right' }
+  if (t === 83) return { k: 'keep', side: 'left' }
+  if (t === 86) return { k: 'merge' }
+  // 종류 번호를 모를 때 문구로 짐작한 고속도로 출입구
+  if (kind.turn === 'ic') return { k: 'branch', side: /왼쪽/.test(g.guidance ?? '') ? 'left' : 'right', label: branchLabel(g, /입구|진입/.test(g.guidance ?? '')) }
+  return { k: 'turn', turn: kind.turn }
+}
+
 export type GuideOnPath = RouteGuide & {
   alongM: number
   turn: Turn
+  /** 카드 그림 */
+  glyph: Glyph
   /** 카드·음성에 쓰는 말: 좌회전, 오른쪽 고속도로 출구, 톨게이트 … */
   word: string
   group: Group
@@ -123,7 +177,7 @@ export function guidesOnPath(guides: RouteGuide[], path: LngLat[], cum: number[]
     .map((g) => {
       const alongM = projectOnPath(path, cum, [g.x, g.y])?.alongM ?? 0
       const kind = kindOf(g)
-      return { ...g, alongM, turn: kind.turn, word: kind.word, group: kind.group, direction: directionFromText(`${g.guidance ?? ''}`) }
+      return { ...g, alongM, turn: kind.turn, glyph: glyphOf(g), word: kind.word, group: kind.group, direction: directionFromText(`${g.guidance ?? ''}`) }
     })
     .sort((a, b) => a.alongM - b.alongM)
   // 안내 문구에 방면이 없으면: 돌고 나서 다음 안내 전까지 처음 나오는 이름 있는 도로
@@ -382,4 +436,30 @@ export function destinationSide(path: LngLat[], dest: LngLat): 'left' | 'right' 
   if (offM < 10 || Math.hypot(vx, vy) === 0) return null
   const cross = vx * wy - vy * wx
   return cross > 0 ? 'left' : 'right'
+}
+
+/* ---------- 고속도로 모드 (티맵처럼 앞으로 나올 IC · JC · 휴게소 · 톨게이트 목록) ---------- */
+
+/** 고속도로 · 도시고속도로를 달리는 중인지 (도로 이름으로) */
+export function isExpressway(roadName: string) {
+  return /고속도로|고속국도|도시고속|순환도로|외곽순환/.test(roadName)
+}
+
+export type HighwayStop = { key: string; kind: 'ic' | 'jc' | 'toll' | 'rest'; name: string; distM: number }
+
+/** 지금 위치 앞의 고속도로 시설 (가까운 순, 최대 n개). 같은 자리에 겹친 안내(요금소 + 톨게이트)는 하나만 */
+export function highwayStops(guides: GuideOnPath[], myAlongM: number, n = 3): HighwayStop[] {
+  const out: HighwayStop[] = []
+  for (const g of guides) {
+    if (g.alongM <= myAlongM + 3) continue
+    if (g.group !== 'highway' && g.group !== 'facility') continue
+    const kind: HighwayStop['kind'] =
+      g.turn === 'toll' ? 'toll' : g.turn === 'rest' ? 'rest' : g.glyph.k === 'branch' && g.glyph.label === 'JC' ? 'jc' : 'ic'
+    const name = g.name?.trim() || (kind === 'toll' ? '톨게이트' : kind === 'rest' ? '휴게소' : g.word)
+    const dup = out.find((s) => s.kind === kind && Math.abs(s.distM - (g.alongM - myAlongM)) < 150)
+    if (dup) continue
+    out.push({ key: `${g.x},${g.y},${g.type}`, kind, name, distM: g.alongM - myAlongM })
+    if (out.length >= n) break
+  }
+  return out
 }

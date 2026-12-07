@@ -10,7 +10,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
@@ -20,7 +20,7 @@ import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks
 import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import {
-  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, laneHint, laneShowM, nextGuides, roadNameAt, straightVoice, tripVoice,
+  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneHint, laneShowM, nextGuides, roadNameAt, straightVoice, tripVoice,
   voiceStage, withDirection,
 } from '../../lib/guidance'
 import { useGuideRegions, useHereName } from '../../lib/guideDirection'
@@ -458,6 +458,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const aheadCamera = upcomingCamera(upcoming)
   // 하단 바에 목적지와 번갈아 보여 줄 현재 위치 이름
   const hereName = useHereName(live.pos)
+  // 고속도로 모드: 고속도로를 달리는 중이면 앞으로 나올 IC · JC · 휴게소 · 톨게이트를 오른쪽에 (티맵처럼)
+  const onExpressway = !!(geo && route && prog && isExpressway(roadNameAt(route.roads ?? [], geo.cum, myAlong)))
+  const hwStops = onExpressway && geo ? highwayStops(geo.guides, myAlong) : []
   const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : overspeed ? 'camera' : pulse
 
   return (
@@ -489,11 +492,14 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
             toll={guide.turn === 'toll' && route && route.toll > 0 ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
             distance={formatDistance(guideDist)}
             next={afterGuide ? guideShort(afterGuide, guide.alongM) : null}
+            glyph={guide.glyph}
+            nextGlyph={afterGuide?.glyph ?? null}
             lanes={lane?.lanes}
             activeLanes={lane?.active}
             laneText={lane?.text}
           />
         )}
+        <div className="drive-stack__row">
         <div className="drive-stack__side">
           {cardShown && (
             <div data-flip="coach">
@@ -529,6 +535,12 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
               <HipassChip label={guide.name} fee={`${route.toll.toLocaleString('ko-KR')}원`} />
             </div>
           )}
+        </div>
+        {hwStops.length > 0 && !cardShown && (
+          <div className="drive-stack__hw">
+            <HighwayStops stops={hwStops} />
+          </div>
+        )}
         </div>
       </div>
 

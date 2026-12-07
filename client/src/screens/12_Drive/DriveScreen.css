@@ -17,6 +17,15 @@
   align-items: flex-start;
   gap: 10px;
 }
+.drive-stack__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.drive-stack__hw {
+  pointer-events: auto;
+}
 .drive-stack > .nav-card,
 .drive-stack__side > * {
   pointer-events: auto;
