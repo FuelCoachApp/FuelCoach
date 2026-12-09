@@ -238,7 +238,8 @@ function spokenAhead(distM: number) {
     const km = Math.round(distM / 100) / 10
     return `${Number.isInteger(km) ? km : km.toFixed(1)}킬로미터 앞`
   }
-  const m = distM >= 200 ? Math.round(distM / 50) * 50 : Math.round(distM / 10) * 10
+  // 내림: 실제보다 먼 숫자를 말하지 않게 (225m → 200미터)
+  const m = distM >= 200 ? Math.floor(distM / 50) * 50 : Math.floor(distM / 10) * 10
   return `${m}미터 앞`
 }
 
@@ -301,7 +302,8 @@ function guideVoiceMain(g: GuideOnPath, distM: number, opts: VoiceOptions) {
       return `${ahead} ${n ? `${n}에서 ` : ''}${dir}${g.word}입니다.`
     }
     case 'road':
-      return `${ahead} ${g.word}입니다.`
+      // 카드 윗줄과 같게 '○○ 방면 고가도로 옆길' (예전엔 방면을 빼고 읽어서 카드와 달랐어요)
+      return `${ahead} ${dir}${g.word}입니다.`
     default:
       if (!dir && placeName(g)) return `${ahead} ${placeName(g)}에서 ${g.word}입니다.`
       return `${ahead} ${dir}${g.word}입니다.`
@@ -349,10 +351,14 @@ export function voiceTrigger(g: GuideOnPath, distM: number, speedKmh = 0): { sta
   for (let i = stages.length - 1; i >= 0; i--) {
     const m = STAGE_M[stages[i]]
     if (distM - lead <= m) {
-      // 이 단계 기준 거리보다 한참 안쪽(다음 단계 쪽으로 70% 넘게 들어옴)이면 실제 거리로 말해요
-      const inner = i + 1 < stages.length ? STAGE_M[stages[i + 1]] : near
-      const late = distM < inner + (m - inner) * 0.3
-      return { stage: stages[i], sayM: late ? distM : m }
+      // 기준 거리에 막 들어왔으면 '500미터 앞'처럼 정해진 숫자로
+      if (distM - lead >= m * 0.9) return { stage: stages[i], sayM: m }
+      // 늦게 들어온 안내(앞 안내를 막 지나서 다음 안내가 이미 가까울 때)는 소리가 나올 때의 실제 거리로 말해요.
+      // 미리 받아 둔 문장이 없어서 받는 데 1초쯤 더 걸리는 것까지 빼요 (예전엔 260m에서 '500미터 앞'이라고 해서 카드와 달랐어요)
+      const sayAt = distM - lead - (Math.max(0, speedKmh) / 3.6) * 1
+      // 곧 '잠시 후'를 읽을 거리면 미리 안내는 건너뛰어요 (110미터 앞 → 바로 잠시 후, 두 번 연달아 듣지 않게)
+      if (sayAt < near + 60) return null
+      return { stage: stages[i], sayM: sayAt }
     }
   }
   return null

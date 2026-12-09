@@ -79,6 +79,7 @@ if (typeof window !== 'undefined' && window.speechSynthesis) {
 
 /* ---------- 서버 음성 (Azure, 모든 기기에서 같은 목소리) ----------
    서버 /api/tts 에서 mp3 를 받아 재생해요. 서버 음성이 꺼져 있거나, 늦거나, 실패하면 위의 기기 목소리로 읽어요. */
+const GUIDE_WAIT_MS = 1500
 const CLOUD_WAIT_MS = 4000 // 이 안에 소리를 못 받으면 기기 목소리로 (폰 데이터망 · 서버 → Azure 왕복까지 넉넉히)
 const MAX_CLIPS = 80 // 기억해 둘 문장 수 (같은 안내는 다시 받지 않아요)
 const clips = new Map<string, Promise<string>>() // 문장 → mp3 주소(object URL)
@@ -277,7 +278,8 @@ async function playNext() {
   }
   // 차례를 기다리는 동안 이미 지나간 안내(예: 300m 앞이라고 하기엔 너무 가까워짐)는 읽지 않아요
   if (item.valid && !item.valid()) return next()
-  const url = item.clip ? await Promise.race([item.clip.catch(() => null), wait(CLOUD_WAIT_MS)]) : null
+  // 길안내(front)는 서버 음성을 오래 기다리지 않아요: 1.5초 안에 안 오면 기기 목소리로 바로 읽어서 화면과 어긋나지 않게
+  const url = item.clip ? await Promise.race([item.clip.catch(() => null), wait(item.front ? GUIDE_WAIT_MS : CLOUD_WAIT_MS)]) : null
   if (my !== session) return
   if (item.valid && !item.valid()) return next()
   if (url) {
