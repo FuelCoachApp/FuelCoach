@@ -576,7 +576,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         onUserDrag={lookAround}
         onUserMove={overview || camera === 'free' ? lookAround : undefined}
         driveView={overview ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (mapBearing ?? 0) : null }}
-        coachSections={coachSections}
+        coachSections={voice.coachOn ? coachSections : null} // 메인 화면 · 세부설정에서 코칭을 끄면 물결도 꺼요
       >
         {/* 그림 지도(카카오 키 없을 때)용 내 차 화살표 */}
         <span className="map-arrow" style={{ left: '50%', bottom: 132 }}>
