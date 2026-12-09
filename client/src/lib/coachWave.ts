@@ -35,9 +35,19 @@ export function waveSection(path: LngLat[]): WaveSection {
   return { path, cum, length: cum[cum.length - 1] ?? 0 }
 }
 
+/** 띠 하나를 이만큼 잘게 나눠 색을 조금씩 바꿔서 그라데이션처럼 보여요 (선은 그라데이션을 못 칠해서요) */
+export const WAVE_SLICES = 10
+
+/** 띠 안 i번째 조각(0 = 꼬리, 끝 = 머리)의 밝기 0~1: 꼬리는 구간 색에 스며들고, 머리 쪽으로 밝아지다 맨 앞은 살짝 부드럽게 */
+export function sliceGlow(i: number, n = WAVE_SLICES) {
+  const t = (i + 0.5) / n
+  const ease = (x: number) => x * x * (3 - 2 * x) // 부드럽게 (smoothstep)
+  return t < 0.8 ? ease(t / 0.8) : 1 - ease((t - 0.8) / 0.2) * 0.45
+}
+
 /** 지금 시각에 그릴 밝은 띠들 (구간 안의 [시작m, 끝m]) — 반 박자씩 어긋난 두 개 */
 export function waveBands(length: number, nowMs: number): ([number, number] | null)[] {
-  const band = Math.max(15, Math.min(50, length * 0.18))
+  const band = Math.max(25, Math.min(90, length * 0.35))
   return [0, 0.5].map((shift) => {
     const head = (((nowMs / WAVE_PERIOD_MS + shift) % 1) * (length + band))
     const from = Math.max(0, head - band)
@@ -73,26 +83,37 @@ export function runCoachWave<L>(
   const secs = sections.filter((p) => p.length >= 2).map(waveSection).filter((s) => s.length > 5)
   if (!secs.length) return () => {}
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  const base = secs.map((s) => make(s.path, lighten(baseColor, 0.5), 1, 3))
-  const bands: (L | null)[][] = secs.map(() => [null, null])
+  const sectionColor = lighten(baseColor, 0.45)
+  const base = secs.map((s) => make(s.path, sectionColor, 1, 3))
+  // 띠 2개 × 조각 WAVE_SLICES 개. 조각마다 밝기가 달라서 흐르는 그라데이션처럼 보여요
+  const sliceColors = Array.from({ length: WAVE_SLICES }, (_, k) => lighten(baseColor, 0.45 + 0.52 * sliceGlow(k)))
+  const bands: (L | null)[][][] = secs.map(() => [0, 1].map(() => Array<L | null>(WAVE_SLICES).fill(null)))
   let raf = 0
   let last = 0
+  let slow = false // 선 모양만 바꾸는 기능이 없는 지도면 지우고 새로 그려야 해서 덜 자주 그려요
   const tick = (now: number) => {
     raf = requestAnimationFrame(tick)
-    if (now - last < WAVE_FRAME_MS) return
+    if (now - last < (slow ? WAVE_FRAME_MS * 2 : WAVE_FRAME_MS)) return
     last = now
     secs.forEach((s, i) => {
       waveBands(s.length, now).forEach((w, j) => {
-        const pts = w ? slicePath(s.path, s.cum, w[0], w[1]) : []
-        const line = bands[i][j]
-        if (pts.length < 2) {
-          if (line) remove(line)
-          bands[i][j] = null
-          return
+        for (let k = 0; k < WAVE_SLICES; k++) {
+          const from = w ? w[0] + ((w[1] - w[0]) * k) / WAVE_SLICES : 0
+          const to = w ? w[0] + ((w[1] - w[0]) * (k + 1)) / WAVE_SLICES + 0.8 : 0 // 조각 사이 틈이 안 보이게 살짝 겹쳐요
+          const pts = w ? slicePath(s.path, s.cum, from, Math.min(to, w[1])) : []
+          const line = bands[i][j][k]
+          if (pts.length < 2) {
+            if (line) remove(line)
+            bands[i][j][k] = null
+            continue
+          }
+          if (line && move(line, pts)) continue
+          if (line) {
+            slow = true
+            remove(line)
+          }
+          bands[i][j][k] = make(pts, sliceColors[k], 1, 4)
         }
-        if (line && move(line, pts)) return
-        if (line) remove(line)
-        bands[i][j] = make(pts, lighten(baseColor, 0.85), 0.95, 4)
       })
     })
   }
@@ -101,6 +122,6 @@ export function runCoachWave<L>(
   return () => {
     cancelAnimationFrame(raf)
     base.forEach(remove)
-    bands.flat().forEach((l) => l && remove(l))
+    bands.flat(2).forEach((l) => l && remove(l))
   }
 }
