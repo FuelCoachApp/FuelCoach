@@ -8,6 +8,7 @@
 // Tmapv3 는 공식 타입이 없어서 any 로 다뤄요. 쓰는 기능만 골라 썼어요:
 //   Map(setCenter · getCenter · setZoom · getZoom · setBearing · getBearing · setMapType · screenToReal · on · off · destroy)
 //   LatLng · Point · Marker(iconHTML) · Polyline
+import { runCoachWave } from '../../lib/coachWave'
 import { useEffect, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
 import { distanceM } from '../../lib/geo'
@@ -169,7 +170,7 @@ const isDark = () => document.documentElement.dataset.theme !== 'light'
 
 export default function TmapDriveMap({
   emphasis = 'none', emphasisKey = 0, dimmed, path, routePoints, markers, fitRoute = true, fitPadding = ROUTE_PADDING,
-  follow, vehicle, onUserDrag, onUserMove, driveView, children, onFail,
+  follow, vehicle, onUserDrag, onUserMove, driveView, children, onFail, coachSections,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -354,6 +355,28 @@ export default function TmapDriveMap({
     ]
     return () => lines.forEach(detach)
   }, [ready, styleRev, path, themeKey])
+
+  /* 3-0) 코칭 구간 물결: 경로색보다 밝게 + 밝은 띠가 앞으로 흘러가요 (lib/coachWave)
+   *      선 모양을 바꾸는 함수(setPath)가 있으면 쓰고, 없으면 지우고 새로 그려요 */
+  const coachKey = (coachSections ?? []).map((p) => `${p[0]?.join(',')}>${p[p.length - 1]?.join(',')}`).join('|')
+  useEffect(() => {
+    const map = mapRef.current
+    const T = window.Tmapv3
+    if (!ready || !map || !T || !coachSections?.length) return
+    const toLL = (pts: LngLat[]) => pts.map(([x, y]) => new T.LatLng(y, x))
+    return runCoachWave<any>(
+      coachSections,
+      routeColor(),
+      (pts, color, opacity, zIndex) => new T.Polyline({ path: toLL(pts), strokeColor: color, strokeWeight: 7, strokeOpacity: opacity, zIndex, map }),
+      (line, pts) => {
+        if (typeof line.setPath !== 'function') return false
+        line.setPath(toLL(pts))
+        return true
+      },
+      detach,
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, styleRev, coachKey, themeKey])
 
   /* 3-1) 출발 · 경유 · 도착 (아이콘 + 글자, 카카오 지도와 같은 모양) */
   const rpKey = (routePoints ?? []).map((p) => `${p.kind}:${p.x},${p.y}:${p.label ?? ''}`).join('|')

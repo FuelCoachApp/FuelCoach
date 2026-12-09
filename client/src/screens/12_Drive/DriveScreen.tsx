@@ -18,7 +18,8 @@ import { DriveMap } from '../../components/map/DriveMap'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
-import { alertText, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
+import { alertDistance, alertText, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
+import { slicePath } from '../../lib/coachWave'
 import {
   CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneHint, laneShowM, nextGuides, roadNameAt, straightVoice, tripVoice,
   nearM, stageSayM, voiceStages, voiceTrigger, withDirection,
@@ -172,6 +173,28 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const { active, next } = pickAlerts(upcoming, live.speedKmh)
   const [dismissedId, setDismissedId] = useState<string | null>(null)
   const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null
+
+  /* ---------- 코칭 구간 물결 (지도 경로선) ----------
+   * 발을 떼면 좋은 곳(코칭 알림 거리) ~ 코칭 지점 사이 경로를 밝게 칠하고 밝은 띠가 앞으로 흘러가요
+   * 앞 1.5km 안의 단속카메라 · 어린이보호구역 · 급커브 · 신호등, 가까운 3곳 (졸음쉼터 · 방지턱은 빼요)
+   * 내 위치가 아니라 고정된 구간이라 매번 다시 그리지 않아요 (속도는 20km 단위로만 반영) */
+  const speedBucket = Math.round(live.speedKmh / 20) * 20
+  const waveIds = geo && prog
+    ? geo.points
+        .filter((p) => ['CAMERA', 'SCHOOL_ZONE', 'CURVE', 'SIGNAL'].includes(p.type) && p.alongM - myAlong > -10 && p.alongM - myAlong < 1500)
+        .slice(0, 3)
+        .map((p) => p.id)
+        .join(',')
+    : ''
+  const coachSections = useMemo(() => {
+    if (!geo || !route || !waveIds) return null
+    const ids = new Set(waveIds.split(','))
+    return geo.points
+      .filter((p) => ids.has(p.id))
+      .map((p) => slicePath(route.path, geo.cum, p.alongM - alertDistance(p.type, Math.max(speedBucket, 30)), p.alongM))
+      .filter((pts) => pts.length >= 2)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waveIds, speedBucket, route])
 
   /* ---------- 회전 안내 ---------- */
   const { next: rawGuide, after: rawAfter } = geo && prog ? nextGuides(geo.guides, myAlong) : { next: null, after: null }
@@ -553,6 +576,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         onUserDrag={lookAround}
         onUserMove={overview || camera === 'free' ? lookAround : undefined}
         driveView={overview ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (mapBearing ?? 0) : null }}
+        coachSections={coachSections}
       >
         {/* 그림 지도(카카오 키 없을 때)용 내 차 화살표 */}
         <span className="map-arrow" style={{ left: '50%', bottom: 132 }}>

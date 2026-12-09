@@ -2,6 +2,7 @@
 // 이 컴포넌트 안만 바꾸면 모든 화면에 적용돼요.
 //
 // 좌표는 서버와 똑같이 [경도, 위도] 순서로 받아요. (카카오 LatLng은 위도가 먼저라 안에서 바꿔 줘요)
+import { runCoachWave } from '../../lib/coachWave'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { themeStore } from '../../lib/theme'
@@ -187,6 +188,8 @@ export type MapViewProps = {
    * null 이면 지금 돌아간 각도를 그대로 둬요(손으로 움직이는 중).
    */
   driveView?: { anchorY: number; bearing: number | null } | null
+  /** 코칭 구간 (경로를 잘라 낸 선들) — 경로색보다 밝게 칠하고 밝은 띠가 앞으로 흘러가요 (lib/coachWave) */
+  coachSections?: LngLat[][] | null
   /** 지도 위에 얹을 것. 버튼 같은 건 그대로 보이고,
    *  그림 지도 전용 표시물(.map-route .map-arrow .map-dot .map-pin .route__stage)은 실제 지도에서 숨겨요 (map.css) */
   children?: ReactNode
@@ -221,7 +224,7 @@ export function MapView({
   emphasis = 'none', emphasisKey = 0, dimmed, parks, plain, center, level = 4, path, altPaths, routePoints, markers, gasStations,
   selectedGasStationId, onGasStationClick, roads, traffic, fitPadding = ROUTE_PADDING,
   myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, pin, onCenterChange,
-  fitRoute = true, follow, vehicle, onUserDrag, onUserMove, driveView, children,
+  fitRoute = true, follow, vehicle, onUserDrag, onUserMove, driveView, children, coachSections,
 }: MapViewProps) {
   const boxRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -516,6 +519,30 @@ export function MapView({
 
     return () => drawn.forEach((o) => o.setMap(null))
   }, [state, path, altPaths, routePoints, markers, roads, traffic, themeKey])
+
+  // 3-1) 코칭 구간 물결 (경로선 위)
+  const coachKey = (coachSections ?? []).map((p) => `${p[0]?.join(',')}>${p[p.length - 1]?.join(',')}`).join('|')
+  useEffect(() => {
+    const map = mapRef.current
+    if (state !== 'ready' || !map || !coachSections?.length) return
+    const { kakao } = window
+    const toLL = (pts: LngLat[]) => pts.map(([x, y]) => new kakao.maps.LatLng(y, x))
+    return runCoachWave<any>(
+      coachSections,
+      routeColor(),
+      (pts, color, opacity, zIndex) => {
+        const line = new kakao.maps.Polyline({ path: toLL(pts), strokeWeight: 7, strokeColor: color, strokeOpacity: opacity, zIndex })
+        line.setMap(map)
+        return line
+      },
+      (line, pts) => {
+        line.setPath(toLL(pts))
+        return true
+      },
+      (line) => line.setMap(null),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, coachKey, themeKey])
 
   // 3-0) 고정 핀: 그 좌표에 꽂아 둬요 (화면 가운데 핀(centerPin)과 달리 지도를 움직여도 위치가 안 바뀌어요)
   const pinKey = pin ? `${pin[0]},${pin[1]}` : ''
