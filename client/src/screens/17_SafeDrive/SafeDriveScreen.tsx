@@ -28,6 +28,7 @@ import { appSettings } from '../../lib/appSettings'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
+import { useCameraFlash } from '../../hooks/useCameraFlash'
 import { useCameraVoice } from '../../hooks/useCameraVoice'
 import '../12_Drive/DriveScreen.css'
 import './SafeDriveScreen.css'
@@ -76,10 +77,6 @@ export function SafeDriveScreen() {
   const coachingLog = useCoachingLog(upcoming, live.speedKmh)
   const [dismissedId, setDismissedId] = useState<string | null>(null)
   const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null
-  // 단속카메라 알림 중 제한속도를 넘으면, 속도를 줄일 때까지 빨갛게 계속 깜빡여요
-  const cameraLimit = active?.point.type === 'CAMERA' && coachAlert ? Number(active.point.attrs?.limitKmh) || null : null
-  // 같으면 괜찮고 1이라도 넘으면 깜빡
-  const overspeed = !!cameraLimit && live.displayKmh > cameraLimit
   const aheadCamera = upcomingCamera(upcoming)
 
   /* ---------- 강조 · 음성 (주행 화면과 같아요) ---------- */
@@ -87,6 +84,17 @@ export function SafeDriveScreen() {
   const cameraSaid = useCameraVoice(upcoming, live.speedKmh, voice.guideOn, voice.guideVol)
   const [pulse, setPulse] = useState<Emphasis>('none')
   const [pulseKey, setPulseKey] = useState(0)
+  // 단속카메라 빨간 깜빡임 (주행 화면과 같아요: 600m · 300m 앞 한 번씩, 600m 안 과속이면 계속)
+  const camFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (camFlashTimer.current) clearTimeout(camFlashTimer.current)
+  }, [])
+  const overspeed = useCameraFlash(upcoming, live.speedKmh, live.displayKmh, () => {
+    setPulse('camera')
+    setPulseKey((k) => k + 1)
+    if (camFlashTimer.current) clearTimeout(camFlashTimer.current)
+    camFlashTimer.current = setTimeout(() => setPulse('none'), 2600)
+  })
   const alertId = coachAlert?.id ?? null
   // 같은 지점은 1분 안에 다시 울리지 않아요 (알림이 잠깐 꺼졌다 켜져도 반복하지 않게)
   const announced = useRef(new Map<string, number>())

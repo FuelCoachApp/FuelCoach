@@ -31,6 +31,7 @@ import { appSettings } from '../../lib/appSettings'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
+import { useCameraFlash } from '../../hooks/useCameraFlash'
 import { useCameraVoice } from '../../hooks/useCameraVoice'
 import { ding, prefetchSpeech, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
 import { PlaceSearch } from '../../components/search/PlaceSearch'
@@ -523,10 +524,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   else if (toast) status = { text: toast }
   else if (sim) status = { text: '모의 주행 중 · 기록에 남지 않아요' }
 
-  // 단속카메라 알림 중 제한속도를 넘으면, 속도를 줄일 때까지 빨갛게 계속 깜빡여요
-  const cameraLimit = active?.point.type === 'CAMERA' && coachAlert ? Number(active.point.attrs?.limitKmh) || null : null
-  // 같으면 괜찮고 1이라도 넘으면 깜빡
-  const overspeed = !!cameraLimit && live.displayKmh > cameraLimit
+  // 단속카메라 빨간 깜빡임 (hooks/useCameraFlash): 600m · 300m 앞(시속 80km↑ 1km도)에서 한 번씩, 600m 안에서 과속이면 줄일 때까지 계속
+  const overspeed = useCameraFlash(upcoming, live.speedKmh, live.displayKmh, () => firePulse('camera'))
   const aheadCamera = upcomingCamera(upcoming)
   // 하단 바에 목적지와 번갈아 보여 줄 현재 위치 이름
   const hereName = useHereName(live.pos)
