@@ -18,11 +18,11 @@ import { DriveMap } from '../../components/map/DriveMap'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
-import { alertDistance, alertText, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
+import { alertDistance, alertText, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
 import {
   CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneHint, laneShowM, nextGuides, roadNameAt, straightVoice, tripVoice,
-  nearM, stageSayM, voiceStages, voiceTrigger, withDirection,
+  nearM, stageSayM, voiceStages, voiceTrigger, withDirection, type GuideOnPath,
 } from '../../lib/guidance'
 import { useGuideRegions, useHereName } from '../../lib/guideDirection'
 import { driveSession, toDriveVehicle, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
@@ -65,6 +65,50 @@ const REROUTE_GAP_MS = 6000 // 재탐색끼리 최소 간격 (새 경로를 받�
 const TURN_WINDOW_M = 10 // 지도를 돌릴 방향을 내 차 앞뒤 몇 m 사이로 볼지 (작을수록 모퉁이에 딱 맞춰 돌아요)
 const STRAIGHT_VOICE_M = 1500 // 다음 안내가 이만큼 넘게 멀면 '○○로를 따라 몇 킬로미터 직진입니다'
 const END_COUNTDOWN_S = 5 // 주행 종료를 누르고 실제로 끝나기까지
+
+
+/* ---------- 경로에서 감속 지점 만들기 (코칭용) ----------
+ * 길안내 · 교통 정보에서 '차가 느려져야 하는 곳'을 코칭 지점으로 바꿔요. 지도 표시(markers)에는 안 넣어요 (길안내가 이미 보여 줘서)
+ *   좌 · 우회전, n시 방향(거의 직진인 11 · 12 · 1시 빼고) → TURN / 유턴 → UTURN / 회전교차로 → ROTARY
+ *   고속도로 · 도시고속도로 출구 → RAMP / 톨게이트 → TOLL / 목적지 → ARRIVE  (모두 시속 30km 맞추기)
+ *   교통 정보 서행(3) → 시속 30km, 지체 · 정체 · 사고(2 · 1 · 6) → 시속 20km 로 맞추는 CONGESTION (구간이 시작되는 곳) */
+function slowdownPoints(guides: GuideOnPath[], route: { path: LngLat[]; roads?: { from: number; to: number; trafficState?: number }[] }, cum: number[]) {
+  const out: (CoachPoint & { alongM: number })[] = []
+  for (const g of guides) {
+    let type: string | null = null
+    let label = `앞 ${g.word}`
+    const t = g.type
+    if (g.turn === 'left' || g.turn === 'right') type = 'TURN'
+    else if (g.turn === 'uturn') type = 'UTURN'
+    else if (g.glyph.k === 'clock' && g.glyph.rotary) {
+      type = 'ROTARY'
+      label = '앞 회전교차로'
+    } else if (g.glyph.k === 'clock' && ![11, 12, 1].includes(g.glyph.h)) type = 'TURN'
+    else if ((t >= 7 && t <= 9) || (t >= 42 && t <= 44)) {
+      type = 'RAMP'
+      label = g.name ? `앞 ${g.name} 출구` : '앞 출구'
+    } else if (g.turn === 'toll') {
+      type = 'TOLL'
+      label = '앞 톨게이트'
+    } else if (g.turn === 'arrive') {
+      type = 'ARRIVE'
+      label = '앞 목적지'
+    }
+    if (!type) continue
+    // 같은 곳(요금소 + 톨게이트처럼 겹친 안내)은 하나만
+    if (out.some((p) => p.type === type && Math.abs(p.alongM - g.alongM) < 80)) continue
+    out.push({ id: `guide:${type}:${Math.round(g.alongM)}`, type, x: g.x, y: g.y, alongM: g.alongM, attrs: { label, targetKmh: COACH_TARGET_KMH } })
+  }
+  const roads = route.roads ?? []
+  const slowOf = (s?: number) => (s === 3 ? 30 : s === 1 || s === 2 || s === 6 ? 20 : null)
+  roads.forEach((r, i) => {
+    const target = slowOf(r.trafficState)
+    if (!target || slowOf(roads[i - 1]?.trafficState)) return // 느린 구간이 시작되는 곳만
+    const [x, y] = route.path[r.from] ?? route.path[0]
+    out.push({ id: `traffic:${r.from}`, type: 'CONGESTION', x, y, alongM: cum[r.from] ?? 0, attrs: { label: target === 30 ? '앞 서행 구간' : '앞 정체 구간', targetKmh: target } })
+  })
+  return out
+}
 
 export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = null }: DriveScreenProps) {
   const navigate = useNavigate()
@@ -122,7 +166,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       attrs: (sim && p.type === 'CAMERA' ? { ...p.attrs, limitKmh: simLimitKmh } : p.attrs) as CoachPoint['attrs'],
       alongM: projectOnPath(route.path, cum, [p.x, p.y])?.alongM ?? p.alongM,
     }))
-    return { cum, total: cum[cum.length - 1], guides: guidesOnPath(route.guides ?? [], route.path, cum, route.roads ?? []), points }
+    const guides = guidesOnPath(route.guides ?? [], route.path, cum, route.roads ?? [])
+    return { cum, total: cum[cum.length - 1], guides, points, coachPoints: [...points, ...slowdownPoints(guides, route, cum)].sort((a, b) => a.alongM - b.alongM) }
   }, [route, sim, simLimitKmh])
 
   // 출발 · 도착 표시 (아이콘 + 글자) — 처음 출발한 곳과 목적지
@@ -168,20 +213,22 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const remainingS = route ? route.duration * leftRatio : 0
 
   /* ---------- 코칭 알림 (그 지점에 가까워졌을 때만) ---------- */
-  const upcoming = geo && prog ? geo.points.map((p) => ({ point: p, distM: p.alongM - myAlong })) : []
+  // 감속해야 하는 모든 곳: 서버 지점(카메라 · 어린이보호구역 · 급커브 · 신호등 …) + 경로에서 만든 지점(회전 · 회전교차로 · 출구 · 톨게이트 · 목적지 · 정체 시작)
+  const upcoming = geo && prog ? geo.coachPoints.map((p) => ({ point: p, distM: p.alongM - myAlong })) : []
   const coachingLog = useCoachingLog(upcoming, live.speedKmh)
-  const { active, next } = pickAlerts(upcoming, live.speedKmh)
+  const latchedCoach = useRef(new Set<string>()).current
+  const { active, next } = pickAlerts(upcoming, live.speedKmh, latchedCoach)
   const [dismissedId, setDismissedId] = useState<string | null>(null)
   const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null
 
   /* ---------- 코칭 구간 물결 (지도 경로선) ----------
    * 발을 떼면 좋은 곳(코칭 알림 거리) ~ 코칭 지점 사이 경로를 밝게 칠하고 밝은 띠가 앞으로 흘러가요
-   * 앞 1.5km 안의 단속카메라 · 어린이보호구역 · 급커브 · 신호등, 가까운 3곳 (졸음쉼터 · 방지턱은 빼요)
+   * 앞 1.5km 안의 감속 지점(단속카메라 · 회전 · 회전교차로 · 정체 …) 가까운 3곳 (졸음쉼터 · 방지턱은 빼요)
    * 내 위치가 아니라 고정된 구간이라 매번 다시 그리지 않아요 (속도는 20km 단위로만 반영) */
   const speedBucket = Math.round(live.speedKmh / 20) * 20
   const waveIds = geo && prog
-    ? geo.points
-        .filter((p) => ['CAMERA', 'SCHOOL_ZONE', 'CURVE', 'SIGNAL'].includes(p.type) && p.alongM - myAlong > -10 && p.alongM - myAlong < 1500)
+    ? geo.coachPoints
+        .filter((p) => p.type !== 'DROWSY_REST' && p.type !== 'BUMP' && p.alongM - myAlong > -10 && p.alongM - myAlong < 1500)
         .slice(0, 3)
         .map((p) => p.id)
         .join(',')
@@ -189,9 +236,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const coachSections = useMemo(() => {
     if (!geo || !route || !waveIds) return null
     const ids = new Set(waveIds.split(','))
-    return geo.points
+    return geo.coachPoints
       .filter((p) => ids.has(p.id))
-      .map((p) => slicePath(route.path, geo.cum, p.alongM - alertDistance(p.type, Math.max(speedBucket, 30)), p.alongM))
+      .map((p) => slicePath(route.path, geo.cum, p.alongM - alertDistance(p, speedBucket), p.alongM))
       .filter((pts) => pts.length >= 2)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waveIds, speedBucket, route])

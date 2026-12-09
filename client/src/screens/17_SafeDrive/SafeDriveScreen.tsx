@@ -73,7 +73,8 @@ export function SafeDriveScreen() {
       .filter((u) => angleDiff(u.dir, heading) <= AHEAD_DEG || u.distM < 25)
       .map(({ point, distM }) => ({ point, distM }))
   }, [live.pos, live.heading, nearby.points, sim, simLimitKmh])
-  const { active, next } = pickAlerts(upcoming, live.speedKmh)
+  const latchedCoach = useRef(new Set<string>()).current // 한 번 시작한 코칭은 지나칠 때까지
+  const { active, next } = pickAlerts(upcoming, live.speedKmh, latchedCoach)
   const coachingLog = useCoachingLog(upcoming, live.speedKmh)
   const [dismissedId, setDismissedId] = useState<string | null>(null)
   const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null

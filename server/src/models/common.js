@@ -2,7 +2,8 @@
 const { Schema } = require('mongoose');
 
 // 코칭 지점 종류
-const COACH_TYPES = ['CAMERA', 'BUMP', 'DROWSY_REST', 'CURVE', 'SIGNAL', 'SCHOOL_ZONE'];
+// 앞 6개: 공공데이터 지점 · 뒤 7개: 앱이 경로(길안내 · 교통 정보)에서 만든 감속 지점 (주행 기록의 코칭 결과에 남아요)
+const COACH_TYPES = ['CAMERA', 'BUMP', 'DROWSY_REST', 'CURVE', 'SIGNAL', 'SCHOOL_ZONE', 'TURN', 'UTURN', 'ROTARY', 'RAMP', 'TOLL', 'ARRIVE', 'CONGESTION'];
 
 // 차량 연료 (HYBRID는 카카오 길찾기에 GASOLINE으로 보내요)
 const FUELS = ['GASOLINE', 'DIESEL', 'LPG', 'HYBRID'];
