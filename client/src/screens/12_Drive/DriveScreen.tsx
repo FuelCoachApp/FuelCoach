@@ -48,6 +48,7 @@ export type DriveScreenProps = {
   initialSheet?: DriveSheet
 }
 
+const RETURN_MS = 3000 // 지도를 손으로 움직인 뒤 이만큼 더 안 만지면 내 위치로 돌아와요
 const OVERVIEW_MS = 2500 // 경로 전체 보기 → 주행 화면 전환까지
 const FOLLOW_LEVEL = 2 // 주행 화면 확대 수준 (작을수록 가까이)
 const SNAP_M = 20 // 경로선에서 이 거리 안이면 내 차를 경로선 위에 보여 줘요
@@ -191,8 +192,44 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   /* ---------- 지도 화면: 경로 전체 → 주행 화면(따라가기) ---------- */
   const [camera, setCamera] = useState<'overview' | 'follow' | 'free' | 'free-overview'>('overview')
   // 손으로 지도를 움직이면 자동 이동을 멈춰요. 경로 전체 보기였으면 그 화면 그대로 둘러봐요
-  const lookAround = () => setCamera((c) => (c === 'overview' || c === 'free-overview' ? 'free-overview' : 'free'))
+  //   손을 뗀 뒤 RETURN_MS 동안 더 만지지 않으면 내 위치(따라가기)로 돌아와요. 손가락을 대고 있는 동안은 기다려요
+  const returnTimer = useRef<number | undefined>(undefined)
+  const pointers = useRef(new Set<number>())
+  const armReturn = () => {
+    window.clearTimeout(returnTimer.current)
+    if (pointers.current.size > 0) return
+    returnTimer.current = window.setTimeout(() => {
+      setCamera((c) => (c === 'free' || c === 'free-overview' ? 'follow' : c))
+    }, RETURN_MS)
+  }
+  useEffect(() => () => window.clearTimeout(returnTimer.current), [])
+  const lookAround = () => {
+    setCamera((c) => (c === 'overview' || c === 'free-overview' ? 'free-overview' : 'free'))
+    armReturn()
+  }
+  const touchDown = (e: React.PointerEvent) => {
+    pointers.current.add(e.pointerId)
+    window.clearTimeout(returnTimer.current)
+  }
+  const touchUp = useRef((e: PointerEvent) => {
+    if (!pointers.current.delete(e.pointerId)) return
+    if (pointers.current.size === 0 && (cameraRef.current === 'free' || cameraRef.current === 'free-overview')) armReturnRef.current()
+  })
+  const armReturnRef = useRef(armReturn)
+  armReturnRef.current = armReturn
+  // 손을 지도 밖에서 떼도 알 수 있게 창 전체에서 들어요
+  useEffect(() => {
+    const up = (e: PointerEvent) => touchUp.current(e)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    return () => {
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+  }, [])
   const overview = camera === 'overview' || camera === 'free-overview'
+  const cameraRef = useRef(camera)
+  cameraRef.current = camera
   const hasRoute = !!route
   useEffect(() => {
     if (camera !== 'overview' || !hasRoute) return
@@ -500,6 +537,11 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   return (
     <main className="screen screen--map">
+      {/* 지도 만지는 손가락을 세어서, 다 뗐을 때부터 3초를 재요 (display: contents 라 배치는 그대로) */}
+      <div
+        style={{ display: 'contents' }}
+        onPointerDownCapture={touchDown}
+      >
       <DriveMap
         emphasis={emphasis}
         emphasisKey={pulseKey}
@@ -510,7 +552,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         follow={camera === 'follow' && shownPos ? { center: shownPos, level: FOLLOW_LEVEL } : null}
         vehicle={shownPos ? { pos: shownPos, heading: shownHeading } : null}
         onUserDrag={lookAround}
-        onUserMove={overview ? lookAround : undefined}
+        onUserMove={overview || camera === 'free' ? lookAround : undefined}
         driveView={overview ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (mapBearing ?? 0) : null }}
       >
         {/* 그림 지도(카카오 키 없을 때)용 내 차 화살표 */}
@@ -518,6 +560,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
           <NavArrow />
         </span>
       </DriveMap>
+      </div>
 
       <div className="drive-stack" ref={stackRef}>
         {guide && (
