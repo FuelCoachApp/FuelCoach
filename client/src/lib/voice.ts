@@ -15,10 +15,20 @@ export type VoiceSettings = {
 
 export const voiceSettings = createStore<VoiceSettings>('soz.voice', {
   coachOn: true,
-  coachVol: 85,
+  coachVol: 70, // 길안내와 같은 크기 (예전 기본 85는 코칭만 크게 들렸어요)
   guideOn: true,
   guideVol: 70,
 })
+
+// 예전 기본값(코칭 85)이 저장된 사람은 한 번만 70으로 맞춰요. 직접 다른 값으로 바꾼 사람은 그대로 둬요
+try {
+  if (typeof localStorage !== 'undefined' && !localStorage.getItem('soz.voice.coach70')) {
+    if (voiceSettings.get().coachVol === 85) voiceSettings.set((v) => ({ ...v, coachVol: 70 }))
+    localStorage.setItem('soz.voice.coach70', '1')
+  }
+} catch {
+  /* 저장소를 못 쓰는 환경이면 그냥 넘어가요 */
+}
 
 export function updateVoice(patch: Partial<VoiceSettings>) {
   voiceSettings.set((v) => ({ ...v, ...patch }))

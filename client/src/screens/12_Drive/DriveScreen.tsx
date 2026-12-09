@@ -255,8 +255,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   }, [alertId])
 
   // 길안내 음성 (티맵 · 카카오내비 기준 — 단계는 lib/guidance voiceStages · voiceTrigger)
-  //   고속도로 출입구 · JC · 톨게이트 · 휴게소: 2km · 1km · 500m · 잠시 후
-  //   회전: 300m · 잠시 후 (시속 40km↑ 500m, 시속 60km↑ 1km 도) / 지하차도 · 고가도로 · 목적지: 300m · 잠시 후
+  //   고속도로 출입구 · JC · 톨게이트 · 휴게소: 2km · 1km · 잠시 후
+  //   그 밖의 안내: 미리 한 번(시속 50km 미만 300m · 50~80km 500m · 80km 이상 1km) + 잠시 후
+  //   앞 안내에서 '이어서 …'로 이미 말한 안내는 미리 안내를 건너뛰고 '잠시 후'만
   //   - '300미터 앞'은 정말 300m 앞에서 들리게, 소리가 나오기까지 달릴 거리만큼 미리 읽어요
   //   - '잠시 후'는 거리 대신 시간으로 (지금 속도로 약 7초 전)
   //   - 길안내는 코칭 음성 뒤에서 기다리지 않고 먼저 읽어요. 기다리는 사이 이미 지나갔으면 건너뛰어요
@@ -270,7 +271,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const voiceOpts = guide ? { hipass: vehicle?.hipass, lane: laneHint(guide), then: chained, destSide } : null
   useEffect(() => {
     if (!guide || !voiceOpts || guide.type === 0 || !voice.guideOn) return
-    for (const st of voiceStages(guide, Math.max(live.speedKmh, 60))) prefetchSpeech(guideVoice(guide, stageSayM(st), voiceOpts))
+    for (const st of new Set([...voiceStages(guide, live.speedKmh), 'near' as const])) prefetchSpeech(guideVoice(guide, stageSayM(st), voiceOpts))
     // 다음 안내가 바뀌거나 '이어서' 안내가 붙을 때만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guideKey, chained?.guide.x, guide?.direction, voice.guideOn])
@@ -282,6 +283,15 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     const key = `${guideKey}:${hit.stage}`
     if (spoken.current.has(key)) return
     spoken.current.add(key)
+    // 바로 앞 안내에서 '이어서 100미터 앞 좌회전입니다'로 이미 말했으면 미리 안내는 건너뛰어요
+    if (hit.stage !== 'near' && spoken.current.has(`${guideKey}:mentioned`)) return
+    // 시내 안내는 미리 안내를 한 번만: 속도가 바뀌어 500m · 300m 단계가 둘 다 걸려도 두 번 읽지 않아요 (고속도로는 2km · 1km 두 번)
+    const isHighway = guide.group === 'highway' || guide.group === 'facility'
+    if (hit.stage !== 'near' && !isHighway) {
+      if (spoken.current.has(`${guideKey}:advance`)) return
+      spoken.current.add(`${guideKey}:advance`)
+    }
+    if (chained) spoken.current.add(`${chained.guide.x},${chained.guide.y}:mentioned`)
     if (hit.stage === 'near' && guide.turn !== 'arrive') firePulse('guide')
     if (!voice.guideOn) return
     const myKey = guideKey

@@ -323,17 +323,15 @@ export function nearM(speedKmh: number) {
 /** 단계별로 읽는 기준 거리 (티맵 · 카카오내비처럼 정해진 숫자로 말해요) */
 const STAGE_M: Record<Exclude<VoiceStage, 'near'>, number> = { far2: 2000, far: 1000, half: 500, mid: 300 }
 
-/** 이 안내를 어떤 단계들에서 읽는지 (먼 것부터)
- *   고속도로 출입구 · JC · 톨게이트 · 휴게소: 2km · 1km · 500m · 잠시 후
- *   회전(좌 · 우회전, U턴, 갈림길, 회전교차로): 300m · 잠시 후 — 시속 40km 넘으면 500m, 시속 60km 넘으면 1km 도
- *   지하차도 · 고가도로 · 합류 · 목적지 · 경유지: 300m · 잠시 후 (시속 60km 넘으면 1km 도) */
+/** 이 안내를 어떤 단계들에서 읽는지 (먼 것부터) — 너무 자주 읽지 않게 미리 안내는 한 번(고속도로만 두 번)
+ *   고속도로 출입구 · JC · 톨게이트 · 휴게소: 2km · 1km · 잠시 후
+ *   그 밖의 안내(회전, 지하차도, 목적지 …): 미리 한 번 + 잠시 후
+ *     미리 안내 거리는 속도에 따라: 시속 50km 미만 300m · 시속 50~80km 500m · 시속 80km 이상 1km */
 export function voiceStages(g: GuideOnPath, speedKmh = 0): VoiceStage[] {
-  if (g.group === 'highway' || g.group === 'facility') return ['far2', 'far', 'half', 'near']
-  const out: VoiceStage[] = []
-  if (speedKmh >= 60) out.push('far')
-  if (g.group === 'turn' && speedKmh >= 40) out.push('half')
-  out.push('mid', 'near')
-  return out
+  if (g.group === 'highway' || g.group === 'facility') return ['far2', 'far', 'near']
+  if (speedKmh >= 80) return ['far', 'near']
+  if (speedKmh >= 50) return ['half', 'near']
+  return ['mid', 'near']
 }
 
 /**
