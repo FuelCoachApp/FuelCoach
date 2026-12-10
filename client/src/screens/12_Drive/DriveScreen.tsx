@@ -8,6 +8,7 @@
 //
 // 이 화면을 바탕으로 쓰는 프레임: 코칭 강조(13) · 길안내 강조(14) · 다른 경로(15) · 세부설정(16)
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { fetchOsmLanes } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LaneBar, LocateButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
@@ -21,7 +22,7 @@ import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, point
 import { alertDistance, alertText, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
 import {
-  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneHint, laneShowM, nextGuides, roadNameAt, straightVoice, tripVoice,
+  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneHint, laneShowM, nextGuides, type LaneHint, roadNameAt, straightVoice, tripVoice,
   nearM, stageSayM, voiceStages, voiceTrigger, withDirection, type GuideOnPath,
 } from '../../lib/guidance'
 import { useGuideRegions, useHereName } from '../../lib/guideDirection'
@@ -266,7 +267,21 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const guide = withDirection(rawGuide, regionOf(rawGuide))
   const afterGuide = withDirection(rawAfter, regionOf(rawAfter))
   // 차로 안내: 도는 방향으로 왼쪽 · 오른쪽 차로 (회전 600m · 고속도로 1.2km 앞부터 카드에 그림)
-  const lane = guide && guideDist <= laneShowM(guide) ? laneHint(guide) : null
+  // 실제 차로(OSM turn:lanes)가 있으면 그걸로, 없으면 도는 방향만 (lib/osmLanes)
+  const laneKey = guide && geo && route ? `${guide.alongM.toFixed(0)}:${guide.turn}:${route.path.length}` : ''
+  const laneNear = !!guide && guideDist <= 1500
+  const [osmLane, setOsmLane] = useState<{ key: string; hint: LaneHint | null } | null>(null)
+  useEffect(() => {
+    if (!laneKey || !laneNear || !guide || !geo || !route) return
+    let live = true
+    fetchOsmLanes(guide, route.path, geo.cum).then((hint) => live && setOsmLane({ key: laneKey, hint }))
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laneKey, laneNear])
+  const laneFor = guide ? (osmLane?.key === laneKey && osmLane.hint) || laneHint(guide) : null
+  const lane = guide && guideDist <= laneShowM(guide) ? laneFor : null
   // 바로 뒤에 이어지는 안내 (200m 안) — '이어서 100미터 앞 좌회전입니다.'
   const chained =
     guide && afterGuide && afterGuide.type !== 0 && afterGuide.alongM - guide.alongM <= CHAIN_M
@@ -403,7 +418,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const guideKey = guide ? `${guide.x},${guide.y}` : ''
   const guideNow = useRef({ key: '', distM: Infinity, speedKmh: 0 })
   guideNow.current = { key: guideKey, distM: guideDist, speedKmh: live.speedKmh }
-  const voiceOpts = guide ? { hipass: vehicle?.hipass, lane: laneHint(guide), then: chained, destSide } : null
+  const voiceOpts = guide ? { hipass: vehicle?.hipass, lane: laneFor, then: chained, destSide } : null
   useEffect(() => {
     if (!guide || !voiceOpts || guide.type === 0 || !voice.guideOn) return
     for (const st of new Set([...voiceStages(guide, live.speedKmh), 'near' as const])) prefetchSpeech(guideVoice(guide, stageSayM(st), voiceOpts))
