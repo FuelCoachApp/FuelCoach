@@ -342,7 +342,7 @@ export function MainScreen() {
             <Icon name="navigate" size={24} strokeWidth={2.4} />
           </button>
           <button
-            className={`square-btn square-btn--voice ${coachVoiceOn ? 'square-btn--mint' : 'square-btn--off'}`}
+            className={`square-btn square-btn--voice ${coachVoiceOn ? 'square-btn--outline' : 'square-btn--off'}`}
             onClick={handleToggleCoachVoice}
             aria-pressed={coachVoiceOn}
             aria-label={coachVoiceOn ? '코칭 음성 켜짐 (누르면 꺼요)' : '코칭 음성 꺼짐 (누르면 켜요)'}
