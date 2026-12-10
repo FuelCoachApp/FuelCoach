@@ -477,7 +477,7 @@ export default function TmapDriveMap({
         new T.Marker({
           position: new T.LatLng(rp.y, rp.x),
           iconHTML: `<div class="map-rpoint map-rpoint--${rp.kind} map-rpoint--tmap">${routePointHtml(rp)}</div>`,
-          anchor: 'bottom',
+          anchor: rp.kind === 'end' ? 'center' : 'bottom',
           zIndex: rp.kind === 'end' ? 56 : 55,
           map,
         }),

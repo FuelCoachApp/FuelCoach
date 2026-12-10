@@ -221,19 +221,28 @@
 .map-rpoint--tmap {
   margin-bottom: 6px; /* 카카오 지도(yAnchor 1.15)처럼 그 자리 살짝 위에 */
 }
-.map-rpoint--start {
-  background: var(--mint);
-  color: var(--on-mint);
+.map-rpoint--start,
+.map-rpoint--end {
+  /* 출발 핀 · 도착 동그라미: 글자 없이 그림만 */
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+}
+.map-rpoint--start.map-rpoint--tmap,
+.map-rpoint--end.map-rpoint--tmap {
+  margin-bottom: 0;
+}
+.map-rpoint__pin,
+.map-rpoint__ring {
+  display: block;
 }
 .map-rpoint--via {
   background: var(--bg);
   color: var(--text);
   border: 2px solid var(--amber);
-}
-.map-rpoint--end {
-  background: #15212c;
-  color: #fff;
-  border: 2px solid var(--text);
 }
 /* 실시간 주변 주유소 마커 */
 .map-gas {
