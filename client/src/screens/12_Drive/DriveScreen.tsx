@@ -244,6 +244,13 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         .map((p) => p.id)
         .join(',')
     : ''
+  // 지도가 물결을 실제로 그렸는지 (CoachWaveCanvas 가 알려 줘요) — 모의 주행 상태 줄에 보여요
+  const [waveDrawn, setWaveDrawn] = useState(0)
+  useEffect(() => {
+    const on = (e: Event) => setWaveDrawn((e as CustomEvent<{ drawn: number }>).detail.drawn)
+    window.addEventListener('coachwave', on)
+    return () => window.removeEventListener('coachwave', on)
+  }, [])
   const coachSections = useMemo(() => {
     if (!geo || !route || !waveIds) return null
     const ids = new Set(waveIds.split(','))
@@ -604,7 +611,11 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   else if (routeError) status = { text: `경로를 못 불러왔어요 · ${routeError}`, warn: true }
   else if (routeLoading) status = { text: route ? '경로를 다시 찾는 중이에요…' : '경로를 찾는 중이에요…' }
   else if (toast) status = { text: toast }
-  else if (sim) status = { text: '모의 주행 중 · 기록에 남지 않아요' }
+  else if (sim)
+    status = {
+      // 물결 점검용: 앞에 코칭 구간이 있으면 '물결 그린 수/구간 수' (지도에 못 그리면 0/2 처럼 보여요)
+      text: `모의 주행 중 · 기록에 남지 않아요${coachSections?.length && voice.coachOn ? ` · 물결 ${waveDrawn}/${coachSections.length}` : !voice.coachOn ? ' · 코칭 꺼짐' : ''}`,
+    }
 
   // 단속카메라 빨간 깜빡임 (hooks/useCameraFlash): 600m · 300m 앞(시속 80km↑ 1km도)에서 한 번씩, 600m 안에서 과속이면 줄일 때까지 계속
   const overspeed = useCameraFlash(upcoming, live.speedKmh, live.displayKmh, () => firePulse('camera'))

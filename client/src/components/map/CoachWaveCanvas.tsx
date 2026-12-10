@@ -34,12 +34,14 @@ export function CoachWaveCanvas({
     const clear = () => ctx.clearRect(0, 0, canvas.width, canvas.height)
     if (!secs.length) {
       clear()
+      window.dispatchEvent(new CustomEvent('coachwave', { detail: { drawn: 0, total: 0 } }))
       return
     }
     // 안 보일 때 원인 찾기용: 개발자 도구 콘솔에 한 줄씩
     console.info(`[코칭 물결] 구간 ${secs.length}개 (${secs.map((x) => Math.round(x.length) + 'm').join(', ')})`)
     let warned = false
     let firstMiss = 0
+    let lastReport = 0
     const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
     const sectionColor = lighten(color, 0.45)
     const glow = lighten(color, 0.97)
@@ -97,6 +99,11 @@ export function CoachWaveCanvas({
           line(bp)
         }
       }
+      // 모의 주행 화면에 '물결 그린 구간 / 전체'를 보여 주려고 알려요 (0.5초마다)
+      if (now - lastReport > 500) {
+        lastReport = now
+        window.dispatchEvent(new CustomEvent('coachwave', { detail: { drawn, total: secs.length } }))
+      }
       if (drawn) firstMiss = 0
       else if (!firstMiss) firstMiss = now
       else if (!warned && now - firstMiss > 1500) {
@@ -108,6 +115,7 @@ export function CoachWaveCanvas({
     return () => {
       cancelAnimationFrame(raf)
       clear()
+      window.dispatchEvent(new CustomEvent('coachwave', { detail: { drawn: 0, total: 0 } }))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, color])
