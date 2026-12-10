@@ -96,6 +96,12 @@ export function formatDistance(m: number) {
   return `${(m / 1000).toFixed(m < 10000 ? 1 : 0)}km`
 }
 
+/** 남은 시간 '시:분' — 2시간 25분 → '02:25', 7분 → '00:07' (티맵처럼) */
+export function formatDuration(seconds: number) {
+  const min = Math.max(0, Math.round(seconds / 60))
+  return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+}
+
 /** 몇 초 뒤 도착 시각: 오후 2:14 */
 export function formatArrival(secondsFromNow: number, now = new Date()) {
   const t = new Date(now.getTime() + secondsFromNow * 1000)
