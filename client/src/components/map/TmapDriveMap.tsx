@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
 import { distanceM } from '../../lib/geo'
 import { latOf, lngOf, loadTmapVector } from '../../lib/tmapVector'
-import { DEFAULT_CENTER, MARKER_LABEL, ROUTE_PADDING, getLastKnownLocation, routeColor, routePointHtml, type LngLat } from './MapView'
+import { DEFAULT_CENTER, MARKER_LABEL, ROUTE_PADDING, getLastKnownLocation, routeColor, routeEndOf, routePointHtml, type LngLat } from './MapView'
 import { MapEmphasis } from './MapEmphasis'
 import type { DriveMapProps } from './DriveMap'
 
@@ -475,16 +475,16 @@ export default function TmapDriveMap({
     const list = routePoints.map(
       (rp) =>
         new T.Marker({
-          position: new T.LatLng(rp.y, rp.x),
+          position: new T.LatLng(routeEndOf(rp, path)[1], routeEndOf(rp, path)[0]),
           iconHTML: `<div class="map-rpoint map-rpoint--${rp.kind} map-rpoint--tmap">${routePointHtml(rp)}</div>`,
-          anchor: rp.kind === 'end' ? 'center' : 'bottom',
+          anchor: rp.kind === 'start' ? 'center' : 'bottom',
           zIndex: rp.kind === 'end' ? 56 : 55,
           map,
         }),
     )
     return () => list.forEach(detach)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, styleRev, rpKey])
+  }, [ready, styleRev, rpKey, path])
 
   /* 4) 코칭 지점 (단속 · 방지턱 등) */
   useEffect(() => {

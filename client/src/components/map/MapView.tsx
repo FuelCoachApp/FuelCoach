@@ -85,7 +85,7 @@ function escapeText(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 }
 
-/** 출발 = 파란 위치 핀, 도착 = 민트 동그라미 (글자 없이 그림만) */
+/** 출발 = 민트 동그라미, 도착 = 파란 위치 핀 (글자 없이 그림만, 경로선 맨 앞 · 맨 끝에) */
 const START_PIN_SVG =
   '<svg class="map-rpoint__pin" width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">' +
   '<path d="M16 29.5C9.5 21.6 7 17.6 7 13.4a9 9 0 0 1 18 0c0 4.2-2.5 8.2-9 16.1z" fill="#fff" stroke="#3779D9" stroke-width="3.4" stroke-linejoin="round" />' +
@@ -95,9 +95,18 @@ const END_RING_SVG =
   '<circle cx="11" cy="11" r="10.5" fill="#62C4B4" /><circle cx="11" cy="11" r="7" fill="#fff" /><circle cx="11" cy="11" r="4.6" fill="#62C4B4" /></svg>'
 
 /** 출발·경유·도착 마커 안쪽 HTML — 카카오 지도 · 티맵 지도가 같이 써요 */
+/** 출발 · 도착 표시는 경로선 맨 앞 · 맨 끝 점에 딱 붙여요 (경로가 없으면 원래 좌표) */
+export function routeEndOf(rp: MapRoutePoint, path: LngLat[] | null | undefined): LngLat {
+  if (path && path.length > 1) {
+    if (rp.kind === 'start') return path[0]
+    if (rp.kind === 'end') return path[path.length - 1]
+  }
+  return [rp.x, rp.y]
+}
+
 export function routePointHtml(rp: MapRoutePoint) {
-  if (rp.kind === 'start') return START_PIN_SVG
-  if (rp.kind === 'end') return END_RING_SVG
+  if (rp.kind === 'start') return END_RING_SVG
+  if (rp.kind === 'end') return START_PIN_SVG
   const svg = `<svg class="map-rpoint__icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${RPOINT_ICON[rp.kind]}</svg>`
   return `${svg}<span>${escapeText(rp.label ?? RPOINT_TEXT[rp.kind])}</span>`
 }
@@ -504,12 +513,13 @@ export function MapView({
       const el = document.createElement('div')
       el.className = `map-rpoint map-rpoint--${rp.kind}`
       el.innerHTML = routePointHtml(rp)
+      const [px, py] = routeEndOf(rp, path)
       const overlay = new kakao.maps.CustomOverlay({
-        position: new kakao.maps.LatLng(rp.y, rp.x),
+        position: new kakao.maps.LatLng(py, px),
         content: el,
         xAnchor: 0.5,
-        // 출발 핀은 뾰족한 끝이 그 자리에, 도착 동그라미는 가운데가 그 자리에
-        yAnchor: rp.kind === 'start' ? 0.97 : rp.kind === 'end' ? 0.5 : 1.15,
+        // 도착 핀은 뾰족한 끝이 경로선 끝에, 출발 동그라미는 가운데가 경로선 시작에
+        yAnchor: rp.kind === 'end' ? 0.97 : rp.kind === 'start' ? 0.5 : 1.15,
         zIndex: 5,
       })
       overlay.setMap(map)
