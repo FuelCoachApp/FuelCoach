@@ -4,13 +4,13 @@
 //        → { month, prevMonth, nextMonth, hasNext, today, totals, prevMonthSavedWon, days, trips }
 //          days: { "3": { savedWon, trips } } — 달력 칸 아래 숫자 (키는 날짜)
 //   GET /api/reports/summary                 지금까지 누적 (나의 정보 화면, 레포트 위쪽 카드)
-//        → { totals: { trips, distanceM, savedWon, savedL, avgKmL, officialKmL, realWorldFactor }, byVehicle: { 차id: { distanceM, savedWon } }, latestTrip, prevEcoScore }
+//        → { totals: { trips, distanceM, savedWon, savedL, avgKmL, officialKmL, realWorldFactor }, byVehicle: { 차id: { distanceM, savedWon } }, latestTrip, ecoScore, ecoStart }
 //          avgKmL 은 계기판처럼 잰 값이 아니라 '공인연비 × 실제 도로 보정 + 코칭 절감'으로 계산한 추정 연비예요
 const router = require('express').Router();
 const mongoose = require('mongoose');
 const Trip = require('../models/Trip');
 const { httpError } = require('../utils/httpError');
-const { MIN_TRIP_M, REAL_WORLD_FACTOR } = require('../services/fuelSaving');
+const { MIN_TRIP_M, REAL_WORLD_FACTOR, ECO_START, ecoScoreOf } = require('../services/fuelSaving');
 const { tripView } = require('./trips');
 
 // 거의 안 움직인 기록(예전에 잘못 저장된 것)은 점수·합계·목록에서 빼요
@@ -111,8 +111,10 @@ router.get('/summary', async (req, res) => {
       officialKmL: sum.baselineL > 0 ? round(km / sum.baselineL / REAL_WORLD_FACTOR, 1) : null,
       realWorldFactor: REAL_WORLD_FACTOR,
     },
-    latestTrip: trips[0] ? tripView(trips[0]) : null, // 레포트 위쪽 에코 점수 카드
-    prevEcoScore: trips[1]?.ecoScore ?? null, // "지난 주행보다 ▲ ○점"
+    latestTrip: trips[0] ? tripView(trips[0]) : null, // 레포트 위쪽 에코 점수 카드 (latestTrip.ecoDelta = 이번 주행으로 바뀐 점수)
+    // 에코 점수 = 내 점수(누적): 처음 50점 → 주행마다 코칭을 잘 지키면 오르고 안 지키면 내려가요 (0 ~ 100)
+    ecoScore: ecoScoreOf(trips).score,
+    ecoStart: ECO_START,
   });
 });
 

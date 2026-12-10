@@ -21,7 +21,7 @@ const User = require('../models/User');
 const Vehicle = require('../models/Vehicle');
 const { COACH_TYPES, PRIORITIES, AVOIDS } = require('../models/common');
 const { httpError } = require('../utils/httpError');
-const { MIN_TRIP_M, calcTrip, pickPricePerL } = require('../services/fuelSaving');
+const { MIN_TRIP_M, calcTrip, ecoDelta, pickPricePerL } = require('../services/fuelSaving');
 
 const MAX_DISTANCE_M = 2_000_000; // 2,000km
 const MAX_DURATION_S = 2 * 24 * 60 * 60; // 이틀
@@ -79,7 +79,7 @@ function tripView(t) {
     savedWon: t.fuel?.savedWon ?? 0,
     estimatedL: t.fuel?.estimatedL ?? 0,
     pricePerL: t.fuel?.pricePerL ?? null,
-    ecoScore: t.ecoScore ?? null,
+    ecoDelta: ecoDelta(t.measured, t.coachingEvents), // 이 주행으로 에코 점수(내 점수, 누적)가 바뀐 만큼 (−10 ~ +10)
     coachingFollowed: events.filter((e) => e.followed === true).length,
     coachingTotal: events.length,
   };
@@ -153,8 +153,7 @@ router.post('/', async (req, res) => {
   const user = await User.findById(userId).lean();
   const pricePerL = await pickPricePerL(user, vehicle?.fuel);
   const calc = calcTrip(measured, coachingEvents, vehicle, pricePerL);
-
-  const trip = await Trip.create({
+  const doc = {
     userId,
     vehicleId: vehicle?._id,
     startedAt,
@@ -165,9 +164,23 @@ router.post('/', async (req, res) => {
     measured,
     fuel: calc.fuel,
     coachingEvents,
-    ecoScore: calc.ecoScore,
-  });
+  };
 
+  // 같은 주행을 여러 번 보내도(앱을 닫을 때 · 다시 켰을 때 · 주행 종료) 기록은 하나 — 주행마다 앱이 만든 clientKey 로 묶어요
+  //   이미 더 많이 달린 기록이 있으면(늦게 도착한 옛 값) 덮어쓰지 않아요
+  const clientKey = typeof b.clientKey === 'string' && /^[\w-]{8,64}$/.test(b.clientKey) ? b.clientKey : null;
+  if (clientKey) {
+    const old = await Trip.findOne({ userId, clientKey }).lean();
+    if (old && (old.measured?.distanceM || 0) > measured.distanceM) return res.json({ trip: tripView(old) });
+    const trip = await Trip.findOneAndUpdate(
+      { userId, clientKey },
+      { $set: doc, $setOnInsert: { clientKey } },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    );
+    return res.status(old ? 200 : 201).json({ trip: tripView(trip) });
+  }
+
+  const trip = await Trip.create(doc);
   res.status(201).json({ trip: tripView(trip) });
 });
 

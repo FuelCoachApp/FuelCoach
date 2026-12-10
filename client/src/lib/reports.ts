@@ -18,7 +18,8 @@ export type TripItem = {
   savedWon: number
   estimatedL: number
   pricePerL: number | null
-  ecoScore: number | null
+  /** 이 주행으로 에코 점수(내 점수)가 바뀐 만큼 (−10 ~ +10) */
+  ecoDelta?: number | null
   /** 급가속 횟수 (재기 전의 옛 기록은 null) */
   hardAccel?: number | null
   /** 급회전 횟수 — 커브 · 교차로를 너무 빠르게 돈 횟수 (재기 전의 옛 기록은 null) */
@@ -55,7 +56,10 @@ export type ReportSummary = {
     realWorldFactor?: number
   }
   latestTrip: TripItem | null
-  prevEcoScore: number | null
+  /** 에코 점수 = 내 점수(누적, 0 ~ 100): 처음 50점 → 주행마다 코칭을 잘 지키면 오르고 안 지키면 내려가요 */
+  ecoScore?: number
+  /** 처음 점수 (50) */
+  ecoStart?: number
 }
 
 async function getJson<T>(path: string): Promise<T> {

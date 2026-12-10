@@ -27,7 +27,8 @@ import {
 import { useGuideRegions, useHereName } from '../../lib/guideDirection'
 import { driveSession, toDriveVehicle, updateDriveSession, type RouteOptions } from '../../lib/driveSession'
 import { useVehicles } from '../../lib/vehicles'
-import { MIN_TRIP_M, saveTrip } from '../../lib/trips'
+import { MIN_TRIP_M, type NewTrip } from '../../lib/trips'
+import { useTripRecorder } from '../../lib/activeTrip'
 import { appSettings } from '../../lib/appSettings'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
@@ -496,6 +497,20 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   /* ---------- 주행 기록 · 도착 ---------- */
   const startedAt = useRef(Date.now())
   const { traveled, maxKmh, hardAccel } = useTripMeter(live)
+  // '주행 종료'를 안 누르고 끝내도(앱 닫기 · 뒤로 가기 · 화면 꺼짐) 여기까지의 기록이 남아요 (lib/activeTrip.ts)
+  const snapshotTrip = (endedAt = Date.now()): NewTrip => ({
+    startedAt: startedAt.current,
+    endedAt,
+    vehicleId: vehicle?.id,
+    destLabel: dest.name,
+    distanceM: Math.round(traveled.current),
+    durationS: Math.round((endedAt - startedAt.current) / 1000),
+    maxKmh: maxKmh.current,
+    hardAccel: hardAccel.current,
+    sharpTurn: motion.tracker.sharpTurns,
+    coachingEvents: coachingLog.current,
+  })
+  const recorder = useTripRecorder(!sim, () => snapshotTrip())
 
   const finished = useRef(false)
   const finish = (arrived: boolean) => {
@@ -516,18 +531,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     updateDriveSession({ summary: tooShort ? { ...summary, savedWon: 0, savedL: 0 } : sim ? { ...summary, saveState: 'sim' } : summary })
     // 주행 기록 저장 → 서버가 절감 연료·금액을 계산 → 도착 화면 · 나의 정보에 바로 반영
     // 모의 주행(?sim=1)은 확인용이라 기록·점수에 넣지 않아요
-    if (!sim && !tooShort) saveTrip({
-      startedAt: startedAt.current,
-      endedAt,
-      vehicleId: vehicle?.id,
-      destLabel: dest.name,
-      distanceM: summary.distanceM,
-      durationS: summary.durationS,
-      maxKmh: maxKmh.current,
-      hardAccel: hardAccel.current,
-      sharpTurn: motion.tracker.sharpTurns,
-      coachingEvents: coachingLog.current,
-    }).then((trip) => {
+    if (!sim && !tooShort) recorder.finalSave(snapshotTrip(endedAt)).then((trip) => {
       // 저장에 실패하면 '계산 중'에 머물지 않게 알려요 (리포트 · 누적에도 안 들어가요)
       updateDriveSession({ summary: trip ? { ...summary, savedWon: trip.savedWon, savedL: trip.savedL } : { ...summary, saveState: 'failed' } })
     })

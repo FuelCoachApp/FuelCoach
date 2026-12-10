@@ -29,6 +29,8 @@ export type NewTrip = {
   /** 급회전 횟수 (폰 자이로 · GPS 진행 방향으로 잰 것) */
   sharpTurn?: number
   coachingEvents: CoachingEvent[]
+  /** 주행마다 앱이 만든 고유값 — 같은 주행을 여러 번 보내도 서버에 기록이 하나만 생겨요 (lib/activeTrip.ts) */
+  clientKey?: string
 }
 
 const EMPTY: TripSummary = { trips: 0, distanceM: 0, savedL: 0, savedWon: 0, byVehicle: {} }
@@ -66,11 +68,13 @@ export async function refreshTripSummary() {
 
 /** 주행 1건 저장(POST /api/trips) → 합계 새로고침. 서버가 기준 유가(내 설정)로 절감 금액을 계산해요.
  *  실패해도 주행 화면은 계속 넘어가요 */
-export async function saveTrip(trip: NewTrip) {
+export async function saveTrip(trip: NewTrip, opts: { keepalive?: boolean } = {}) {
   const iso = (t: number) => new Date(t).toISOString()
   try {
     const res = await apiFetch('/api/trips', {
       method: 'POST',
+      // 앱이 닫히는 중에도 끝까지 보내요 (pagehide · 화면 꺼짐)
+      ...(opts.keepalive ? { keepalive: true } : {}),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         startedAt: iso(trip.startedAt),
@@ -80,6 +84,7 @@ export async function saveTrip(trip: NewTrip) {
         destLabel: trip.destLabel ?? '',
         measured: { distanceM: Math.round(trip.distanceM), durationS: Math.round(trip.durationS), maxKmh: trip.maxKmh, hardAccel: trip.hardAccel, sharpTurn: trip.sharpTurn },
         coachingEvents: trip.coachingEvents.map((e) => ({ ...e, at: iso(e.at), limitKmh: e.limitKmh ?? undefined })),
+        ...(trip.clientKey ? { clientKey: trip.clientKey } : {}),
       }),
     })
     if (!res.ok) return null

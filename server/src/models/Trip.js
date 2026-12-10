@@ -48,7 +48,10 @@ const tripSchema = new Schema(
       savedWon: Number,
     },
     coachingEvents: [coachingEventSchema],
+    // 옛 기록의 주행별 점수 (지금은 안 써요 — 에코 점수는 '내 점수'로 기록들에서 계산해요: services/fuelSaving.js ecoScoreOf)
     ecoScore: { type: Number, min: 0, max: 100 },
+    // 앱이 주행마다 만든 고유값 — 같은 주행을 여러 번 보내도(앱 닫을 때 · 다시 켤 때 · 주행 종료) 기록이 하나만 생겨요
+    clientKey: String,
   },
   { timestamps: true, collection: 'trips' },
 );
@@ -63,5 +66,6 @@ tripSchema.pre('validate', function setMonth() {
 
 tripSchema.index({ userId: 1, startedAt: -1 });
 tripSchema.index({ userId: 1, month: 1 });
+tripSchema.index({ userId: 1, clientKey: 1 }, { unique: true, partialFilterExpression: { clientKey: { $type: 'string' } } });
 
 module.exports = model('Trip', tripSchema);
