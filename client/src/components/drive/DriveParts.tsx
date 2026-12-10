@@ -400,6 +400,18 @@ export function HipassChip({ label, fee }: { label: string; fee: string }) {
   )
 }
 
+/** 도착 시각: '오후 3:42' — '오전 · 오후'는 숫자의 반 크기로 */
+function ArriveText({ text }: { text: string }) {
+  const m = text.match(/^(오전|오후)\s*(.+)$/)
+  if (!m) return <>{text}</>
+  return (
+    <>
+      <span className="drive-bar__ampm">{m[1]}</span>
+      {m[2]}
+    </>
+  )
+}
+
 /** 남은 시간: '1시간 37분' (1시간 안 되면 '37분') — 숫자는 크게, 시간 · 분은 작게 */
 function DurationText({ seconds }: { seconds?: number | null }) {
   if (seconds == null) return <>--분</>
@@ -488,7 +500,7 @@ export function DriveBottomBar({ destName, destArea, hereName, hereArea, arrive,
         >
           <b key={etaMode} className="drive-bar__time">
             {etaMode === 'arrive' ? (
-              arrive
+              <ArriveText text={arrive} />
             ) : (
               <DurationText seconds={remainS} />
             )}
