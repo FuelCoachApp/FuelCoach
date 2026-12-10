@@ -19,6 +19,8 @@ __pycache__/
 
 # 데이터 원본 (용량이 커서 GitHub에 올리지 않음)
 data/raw/
+# 국토지리정보원 DEM 으로 만든 고도 파일 — 측량성과 국외 반출 제한 때문에 절대 올리지 않음 (data/README.md)
+server/src/data/dem/
 
 # OS / 에디터
 .DS_Store

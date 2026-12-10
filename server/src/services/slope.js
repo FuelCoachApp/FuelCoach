@@ -1,6 +1,6 @@
 // 경로 고도 → 내리막 · 오르막 구간 → 코칭 지점 (DOWNHILL · UPHILL)
 //   1) 경로를 40m 간격 점으로 나눠 높이를 받고 (elevation.js)
-//   2) 120m 범위로 고르게 만든 뒤 (격자 · 측정 흔들림 줄이기)
+//   2) 120m 범위로 고르게 만든 뒤 (고도 자료 흔들림 줄이기)
 //   3) 경사 2.5% 넘게 이어지는 곳을 찾아, 평균 3% 이상 · 300m 이상 · 높이 차 10m 이상인 구간만 남겨요
 //   4) 구간이 시작되는 곳(내리막이면 고개 마루)에 지점을 놓아요 → 앱이 그 몇 초 전에 '발을 떼세요'
 // 다리 · 터널은 땅 높이와 도로 높이가 달라서 경사가 엉뚱하게(16% 넘게) 나와요 → 그런 곳은 구간을 끊어요
@@ -103,7 +103,7 @@ function toPoint(run, profile, source, extra = {}) {
       gradePct: round1(run.grade * 100), // 내리막은 음수 (예: -5.2)
       lengthM: Math.round(run.lengthM),
       [down ? 'dropM' : 'riseM']: Math.round(Math.abs(run.diffM)),
-      source, // 'dem' | 'open-meteo' | 'dem+open-meteo' | 'sign'
+      source, // 'open-meteo' | 'sign'
       ...extra,
     },
   };
