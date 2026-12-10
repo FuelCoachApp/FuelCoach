@@ -167,6 +167,17 @@
   gap: 2px;
   align-content: center;
 }
+.square-btn__logo {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  /* 테마색 버튼 위에서도 잎이 또렷하게 */
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.25));
+}
+.square-btn--off .square-btn__logo {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
 .square-btn--voice small {
   font-size: 10px;
   font-weight: 800;

@@ -347,7 +347,8 @@ export function MainScreen() {
             aria-pressed={coachVoiceOn}
             aria-label={coachVoiceOn ? '코칭 음성 켜짐 (누르면 꺼요)' : '코칭 음성 꺼짐 (누르면 켜요)'}
           >
-            <Icon name={coachVoiceOn ? 'sound' : 'mute'} size={22} strokeWidth={2.2} />
+            {/* 앱 로고(잎). 꺼지면 회색으로 흐리게 */}
+            <img className="square-btn__logo" src="/logo-leaf.png" alt="" width={22} height={22} />
             <small>{coachVoiceOn ? '코칭' : '꺼짐'}</small>
           </button>
         </div>
