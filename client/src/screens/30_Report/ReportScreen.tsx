@@ -41,8 +41,9 @@ export function ReportScreen() {
   const handlePrevMonth = () => m && setMonth(m.prevMonth)
   const handleNextMonth = () => m?.hasNext && setMonth(m.nextMonth)
 
-  // 지난 주행보다 몇 점 올랐는지
-  const scoreDiff = latest?.ecoScore != null && s?.prevEcoScore != null ? latest.ecoScore - s.prevEcoScore : null
+  // 에코 점수 = 내 점수(누적): 처음 50점 → 주행마다 오르내려요. 이번 주행으로 몇 점 바뀌었는지
+  const ecoScore = s ? s.ecoScore ?? s.ecoStart ?? 50 : null
+  const scoreDiff = latest?.ecoDelta ?? null
   // 지난달보다 얼마나 더 아꼈는지
   const monthDiff = m ? m.totals.savedWon - m.prevMonthSavedWon : 0
 
@@ -60,19 +61,19 @@ export function ReportScreen() {
             <span>에코 점수</span>
             {scoreDiff !== null && (
               <span className="rp-pill">
-                {scoreDiff > 0 ? `▲ 지난 주행보다 ${scoreDiff}점` : scoreDiff < 0 ? `▼ 지난 주행보다 ${-scoreDiff}점` : '지난 주행과 같아요'}
+                {scoreDiff > 0 ? `▲ 이번 주행 +${scoreDiff}점` : scoreDiff < 0 ? `▼ 이번 주행 ${scoreDiff}점` : '이번 주행은 그대로'}
               </span>
             )}
           </div>
           <div className="rp-eco__score">
-            {latest?.ecoScore ?? '-'}<small>/ 100점</small>
+            {ecoScore ?? '-'}<small>/ 100점</small>
           </div>
           <p className="rp-eco__events">
             {latest
               ? latest.coachingTotal > 0
                 ? `코칭 ${latest.coachingTotal}번 중 ${latest.coachingFollowed}번 따름`
                 : '이번 주행에는 코칭 지점이 없었어요'
-              : '주행을 마치면 점수가 나와요'}
+              : '50점에서 시작해요 · 코칭을 잘 지키면 점점 올라가요'}
           </p>
           {latest?.hardAccel != null && (
             <p className="rp-eco__events">{habitText(latest.hardAccel, latest.sharpTurn)}</p>
@@ -171,7 +172,7 @@ export function ReportScreen() {
                     {timeLabel(tr.startedAt)} · {minutes(tr.durationS)} · {km(tr.distanceM)}
                   </span>
                   <span>
-                    {[tr.ecoScore != null && `에코 ${tr.ecoScore}점`, tr.hardAccel != null && `급가속 ${tr.hardAccel}번`, tr.sharpTurn != null && `급회전 ${tr.sharpTurn}번`].filter(Boolean).join(' · ')}
+                    {[tr.ecoDelta != null && `에코 ${tr.ecoDelta > 0 ? '+' : ''}${tr.ecoDelta}점`, tr.hardAccel != null && `급가속 ${tr.hardAccel}번`, tr.sharpTurn != null && `급회전 ${tr.sharpTurn}번`].filter(Boolean).join(' · ')}
                   </span>
                 </div>
                 <em>약 {won(tr.savedWon)}원</em>

@@ -22,9 +22,16 @@ const RATE_PER_HARD = 0.02; // 급가속·급제동 1번 −2%
 const RATE_PER_IDLE_MIN = 0.01; // 공회전 1분 −1%
 const MAX_SAVE_RATE = 0.15; // 절감률은 최대 15%
 
-const SCORE_PER_HARD = 5; // 급가속·급제동 1번 −5점
-const SCORE_PER_MISSED = 2; // 따르지 않은 코칭 1번 −2점
-const SCORE_PER_IDLE_MIN = 1; // 공회전 1분 −1점
+// 에코 점수 = '내 점수'(누적): 처음 50점에서 시작해서 주행할 때마다 그 주행만큼 오르내려요 (0 ~ 100점)
+//   코칭을 따르면 +2 · 안 따르면 −1 · 급가속 · 급제동 −2 · 급회전 −1 · 공회전 1분 −1
+//   한 번 주행으로 바뀌는 건 최대 ±10점 (한 번에 확 오르거나 떨어지지 않게 — 꾸준히 지키면 점점 올라가요)
+const ECO_START = 50;
+const ECO_PER_FOLLOWED = 2;
+const ECO_PER_MISSED = 1;
+const ECO_PER_HARD = 2;
+const ECO_PER_SHARP = 1;
+const ECO_PER_IDLE_MIN = 1;
+const ECO_TRIP_MAX = 10;
 
 const round = (n, digits) => Math.round(n * 10 ** digits) / 10 ** digits;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -75,9 +82,6 @@ function calcTrip(measured, events, vehicle, pricePerL) {
   );
   const savedL = baselineL * saveRate;
   const estimatedL = baselineL - savedL;
-  const ecoScore = Math.round(
-    clamp(100 - hard * SCORE_PER_HARD - missed * SCORE_PER_MISSED - idleMin * SCORE_PER_IDLE_MIN, 0, 100),
-  );
 
   return {
     fuel: {
@@ -87,11 +91,38 @@ function calcTrip(measured, events, vehicle, pricePerL) {
       pricePerL,
       savedWon: Math.round(savedL * pricePerL),
     },
-    ecoScore,
+    ecoDelta: ecoDelta(measured, events),
     saveRate: round(saveRate, 3),
     coachingFollowed: followed,
     coachingTotal: events.length,
   };
 }
 
-module.exports = { MIN_TRIP_M, REAL_WORLD_FACTOR, calcTrip, pickPricePerL, DEFAULT_KML, DEFAULT_PRICE };
+/** 이 주행으로 에코 점수가 몇 점 바뀌는지 (−10 ~ +10). 저장된 코칭 기록 · 잰 값으로 언제든 다시 계산해요 */
+function ecoDelta(measured = {}, events = []) {
+  const followed = events.filter((e) => e.followed === true).length;
+  const missed = events.filter((e) => e.followed === false).length;
+  const hard = (measured.hardAccel || 0) + (measured.hardBrake || 0);
+  const sharp = measured.sharpTurn || 0;
+  const idleMin = (measured.idleS || 0) / 60;
+  const raw = followed * ECO_PER_FOLLOWED - missed * ECO_PER_MISSED - hard * ECO_PER_HARD - sharp * ECO_PER_SHARP - idleMin * ECO_PER_IDLE_MIN;
+  return Math.round(clamp(raw, -ECO_TRIP_MAX, ECO_TRIP_MAX));
+}
+
+/**
+ * 내 에코 점수: 50점에서 시작해 주행을 오래된 것부터 차례로 더해요 (중간에도 0 ~ 100 을 넘지 않게)
+ * @param trips 주행 기록들 (순서 상관없음)
+ * @returns {{ score: number, after: Map<string, number> }} after: 주행 id → 그 주행 뒤 점수
+ */
+function ecoScoreOf(trips) {
+  const sorted = [...trips].sort((a, b) => new Date(a.startedAt) - new Date(b.startedAt));
+  let score = ECO_START;
+  const after = new Map();
+  for (const t of sorted) {
+    score = clamp(score + ecoDelta(t.measured, t.coachingEvents), 0, 100);
+    after.set(String(t._id), score);
+  }
+  return { score, after };
+}
+
+module.exports = { MIN_TRIP_M, REAL_WORLD_FACTOR, ECO_START, calcTrip, ecoDelta, ecoScoreOf, pickPricePerL, DEFAULT_KML, DEFAULT_PRICE };

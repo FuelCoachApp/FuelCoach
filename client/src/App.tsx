@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ScrollKeeper } from './components/layout/ScrollKeeper'
 import { RequireAuth } from './components/auth/RequireAuth'
 import { ServerWake } from './components/layout/ServerWake'
+import { useTripRecovery } from './lib/activeTrip'
 import { WithdrawScreen } from './screens/36_Withdraw/WithdrawScreen'
 import { ScreenListScreen } from './screens/00_ScreenList/ScreenListScreen'
 import { ComingSoonScreen } from './screens/99_ComingSoon/ComingSoonScreen'
@@ -47,6 +48,8 @@ import { FeedbackScreen } from './screens/40_Feedback/FeedbackScreen'
 import { ThemePaletteScreen } from './screens/39_ThemePalette/ThemePaletteScreen'
 
 export default function App() {
+  // '주행 종료'를 안 누르고 끝난 주행(앱 닫힘 등)이 폰에 남아 있으면 서버로 보내요
+  useTripRecovery()
   return (
     <BrowserRouter>
       <ScrollKeeper />

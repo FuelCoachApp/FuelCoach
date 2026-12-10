@@ -22,7 +22,8 @@ import { angleDiff, bearingDeg, distanceM } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingCamera } from '../../lib/coaching'
 import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
 import { mockTrip } from '../../mocks/data'
-import { MIN_TRIP_M, saveTrip } from '../../lib/trips'
+import { MIN_TRIP_M, type NewTrip } from '../../lib/trips'
+import { useTripRecorder } from '../../lib/activeTrip'
 import { getDefaultVehicle, refreshVehicles } from '../../lib/vehicles'
 import { appSettings } from '../../lib/appSettings'
 import { useWakeLock } from '../../hooks/useWakeLock'
@@ -89,6 +90,21 @@ export function SafeDriveScreen() {
         ? slopeAlert
         : null
   const aheadCamera = upcomingCamera(upcoming)
+
+  // '안심주행 끝'을 안 누르고 끝내도(앱 닫기 · 뒤로 가기 · 화면 꺼짐) 여기까지의 기록이 남아요 (lib/activeTrip.ts)
+  const snapshotTrip = (endedAt = Date.now()): NewTrip => ({
+    startedAt: startedAt.current,
+    endedAt,
+    vehicleId: getDefaultVehicle()?.id,
+    destLabel: '안심주행',
+    distanceM: Math.round(traveled.current),
+    durationS: Math.round((endedAt - startedAt.current) / 1000),
+    maxKmh: maxKmh.current,
+    hardAccel: hardAccel.current,
+    sharpTurn: motion.tracker.sharpTurns,
+    coachingEvents: coachingLog.current,
+  })
+  const recorder = useTripRecorder(!sim, () => snapshotTrip())
 
   /* ---------- 강조 · 음성 (주행 화면과 같아요) ---------- */
   // 단속카메라 위치는 길안내 음성으로 먼저 알려요
@@ -177,24 +193,9 @@ export function SafeDriveScreen() {
     navigate('/report')
   }
   function saveSoFar() {
-    const endedAt = Date.now()
     // 모의 주행(?sim=1)은 확인용이라 기록·점수에 넣지 않아요
     // 거의 안 움직였으면 기록·에코 점수를 남기지 않아요
-    if (!sim && traveled.current >= MIN_TRIP_M) {
-      const car = getDefaultVehicle()
-      saveTrip({
-        startedAt: startedAt.current,
-        endedAt,
-        vehicleId: car?.id,
-        destLabel: '안심주행',
-        distanceM: Math.round(traveled.current),
-        durationS: Math.round((endedAt - startedAt.current) / 1000),
-        maxKmh: maxKmh.current,
-        hardAccel: hardAccel.current,
-        sharpTurn: motion.tracker.sharpTurns,
-        coachingEvents: coachingLog.current,
-      })
-    }
+    if (!sim && traveled.current >= MIN_TRIP_M) void recorder.finalSave(snapshotTrip())
   }
 
   /* ---------- 화면 배치 ---------- */
