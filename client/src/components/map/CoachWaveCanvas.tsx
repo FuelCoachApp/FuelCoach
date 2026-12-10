@@ -42,8 +42,8 @@ export function CoachWaveCanvas({
     let firstMiss = 0
     const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
     const sectionColor = color // 구간은 테마색 그대로 (경로선과 같은 색), 그 위로 조금 더 밝은 테마색이 흘러가요
-    const glow = lighten(color, 0.32)
-    const head = lighten(color, 0.16)
+    const glow = lighten(color, 0.42)
+    const head = lighten(color, 0.22)
     const line = (pts: Pt[]) => {
       ctx.beginPath()
       pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
