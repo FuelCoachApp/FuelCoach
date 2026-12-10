@@ -36,6 +36,10 @@ export function CoachWaveCanvas({
       clear()
       return
     }
+    // 안 보일 때 원인 찾기용: 개발자 도구 콘솔에 한 줄씩
+    console.info(`[코칭 물결] 구간 ${secs.length}개 (${secs.map((x) => Math.round(x.length) + 'm').join(', ')})`)
+    let warned = false
+    let firstMiss = 0
     const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
     const sectionColor = lighten(color, 0.45)
     const glow = lighten(color, 0.97)
@@ -69,9 +73,11 @@ export function CoachWaveCanvas({
       ctx.lineWidth = 7 // 지도 경로선(안쪽 선)과 같은 굵기로 그 위에 덮어요
       ctx.lineCap = 'round'
       ctx.lineJoin = 'round'
+      let drawn = 0
       for (const s of secs) {
         const pts = toScreen(s.path)
         if (!pts) continue
+        drawn++
         // 1) 구간 전체: 경로색보다 밝게
         ctx.strokeStyle = sectionColor
         line(pts)
@@ -90,6 +96,12 @@ export function CoachWaveCanvas({
           ctx.strokeStyle = g
           line(bp)
         }
+      }
+      if (drawn) firstMiss = 0
+      else if (!firstMiss) firstMiss = now
+      else if (!warned && now - firstMiss > 1500) {
+        warned = true
+        console.warn('[코칭 물결] 지도에서 화면 위치를 못 받아서 그리지 못하고 있어요')
       }
     }
     raf = requestAnimationFrame(draw)

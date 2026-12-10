@@ -359,16 +359,58 @@ export default function TmapDriveMap({
 
   /* 3-0) 코칭 구간 물결: 지도 위 캔버스에 그려요 (CoachWaveCanvas — 진짜 그라데이션, 초당 60번)
    *      티맵에 좌표 → 화면 위치 함수(realToScreen)가 없으면 예전처럼 지도 선으로 그려요 */
+  // 좌표 → 화면 위치: 이미 쓰고 있는 화면 → 좌표 함수(screenToReal)로 화면 세 점을 재서 거꾸로 계산해요
+  // (회전 · 확대까지 맞아요, 매 프레임 한 번만 재요). 그게 안 되면 티맵의 realToScreen 으로
+  const calib = useRef<{ at: number; o: LngLat; inv: [number, number, number, number]; cx: number; cy: number } | null>(null)
   const projectWave = (p: LngLat) => {
     const map = mapRef.current
     const T = window.Tmapv3
-    if (!map || !T || typeof map.realToScreen !== 'function') return null
-    const r = map.realToScreen(new T.LatLng(p[1], p[0]))
-    const x = Number(r?.x ?? r?._x ?? r?.getX?.())
-    const y = Number(r?.y ?? r?._y ?? r?.getY?.())
-    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null
+    if (!map || !T) return null
+    const viaReal = () => {
+      if (typeof map.realToScreen === 'function') {
+      try {
+        const r = map.realToScreen(new T.LatLng(p[1], p[0]))
+        const x = Number(r?.x ?? r?._x ?? r?.getX?.())
+        const y = Number(r?.y ?? r?._y ?? r?.getY?.())
+        if (Number.isFinite(x) && Number.isFinite(y)) return { x, y }
+      } catch {
+        /* 아래 방법으로 */
+      }
+    }
+      return null
+    }
+    if (typeof map.screenToReal !== 'function') return viaReal()
+    const now = performance.now()
+    let c = calib.current
+    if (!c || now - c.at > 12) {
+      try {
+        const box = boxRef.current
+        const cx = (box?.clientWidth ?? 0) / 2
+        const cy = (box?.clientHeight ?? 0) / 2
+        const ll = (x: number, y: number): LngLat => {
+          const r = map.screenToReal(new T.Point(x, y))
+          return [lngOf(r), latOf(r)]
+        }
+        const o = ll(cx, cy)
+        const k = Math.cos((o[1] * Math.PI) / 180) * 111320
+        const m = (q: LngLat) => [(q[0] - o[0]) * k, (q[1] - o[1]) * 110540]
+        const [ax, ay] = m(ll(cx + 100, cy)) // 화면 오른쪽 100px 이 땅에서 어디로
+        const [bx, by] = m(ll(cx, cy + 100)) // 화면 아래 100px 이
+        const det = ax * by - bx * ay
+        if (!Number.isFinite(det) || Math.abs(det) < 1e-9) return viaReal()
+        c = { at: now, o, inv: [by / det, -bx / det, -ay / det, ax / det], cx, cy }
+        calib.current = c
+      } catch {
+        return viaReal()
+      }
+    }
+    const k = Math.cos((c.o[1] * Math.PI) / 180) * 111320
+    const mx = (p[0] - c.o[0]) * k
+    const my = (p[1] - c.o[1]) * 110540
+    const [i00, i01, i10, i11] = c.inv
+    return { x: c.cx + 100 * (i00 * mx + i01 * my), y: c.cy + 100 * (i10 * mx + i11 * my) }
   }
-  const canProject = ready && typeof mapRef.current?.realToScreen === 'function'
+  const canProject = ready && (typeof mapRef.current?.realToScreen === 'function' || typeof mapRef.current?.screenToReal === 'function')
   const coachKey = (coachSections ?? []).map((p) => `${p[0]?.join(',')}>${p[p.length - 1]?.join(',')}`).join('|')
   useEffect(() => {
     const map = mapRef.current
