@@ -1,20 +1,27 @@
-// 코칭 구간 물결을 지도 위 투명 캔버스에 직접 그려요 (lib/coachWave 의 계산을 그대로 써요)
-//   지도 선(Polyline)으로 그리면 한 가지 색밖에 못 칠하고, 띠를 움직이려면 선을 계속 지우고 새로 만들어야 해서
-//   지도에 따라 아예 안 보이거나 버벅였어요. 캔버스는 진짜 그라데이션으로, 화면이 바뀔 때마다(초당 60번) 부드럽게 그려요.
-//   project(좌표) → 화면 위치: 지도가 움직이거나 돌아도 매번 새로 계산해서 경로선에 딱 붙어 있어요.
+// 경로선 위 장식을 지도 위 투명 캔버스에 직접 그려요 (지도 선(Polyline)으로는 못 하는 것들)
+//   1) 코칭 구간 물결: 테마색 구간 위로 조금 더 밝은 띠가 흘러가요 (lib/coachWave 계산)
+//   2) 진행 방향 화살표: 경로선 위에 흰 '^' 를 화면에서 일정 간격(약 70px)으로 — 티맵처럼 어느 쪽으로 가는지 보여요
+//   project(좌표) → 화면 위치: 지도가 움직이거나 돌거나 눕혀져도 매 프레임 새로 계산해서 경로선에 딱 붙어 있어요.
 import { useEffect, useRef, type CSSProperties } from 'react'
 import { lighten, slicePath, waveBands, waveSection } from '../../lib/coachWave'
-import type { LngLat } from '../../lib/geo'
+import { cumulative, type LngLat } from '../../lib/geo'
 
 type Pt = { x: number; y: number }
 
+/** 방향 화살표 후보를 경로를 따라 이 간격(m)마다 만들어 두고, 화면에서 서로 이만큼(px) 떨어진 것만 그려요 */
+const ARROW_STEP_M = 20
+const ARROW_GAP_PX = 70
+
 export function CoachWaveCanvas({
   sections,
+  routePath,
   project,
   color,
   style,
 }: {
   sections: LngLat[][] | null | undefined
+  /** 진행 방향 화살표를 그릴 경로 전체 (없으면 화살표 없음) */
+  routePath?: LngLat[] | null
   /** 좌표 → 이 캔버스 안 화면 위치 (못 구하면 null) */
   project: (p: LngLat) => Pt | null
   /** 경로선 색 (#rrggbb) */
@@ -25,21 +32,28 @@ export function CoachWaveCanvas({
   const projectRef = useRef(project)
   projectRef.current = project
   const key = (sections ?? []).map((p) => `${p[0]?.join(',')}>${p[p.length - 1]?.join(',')}`).join('|')
+  const routeKey = routePath && routePath.length > 1 ? `${routePath.length}:${routePath[0].join(',')}:${routePath[routePath.length - 1].join(',')}` : ''
 
   useEffect(() => {
     const canvas = ref.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
     const secs = (sections ?? []).filter((p) => p.length >= 2).map(waveSection).filter((s) => s.length > 5)
+    // 방향 화살표 후보: 경로를 따라 ARROW_STEP_M 마다 (좌표 + 바로 앞 좌표로 방향)
+    const marks: [LngLat, LngLat][] = []
+    if (routePath && routePath.length > 1) {
+      const cum = cumulative(routePath)
+      const total = cum[cum.length - 1]
+      for (let m = ARROW_STEP_M; m < total - 5; m += ARROW_STEP_M) {
+        const seg = slicePath(routePath, cum, m, m + 3)
+        if (seg.length >= 2) marks.push([seg[0], seg[seg.length - 1]])
+      }
+    }
     const clear = () => ctx.clearRect(0, 0, canvas.width, canvas.height)
-    if (!secs.length) {
+    if (!secs.length && !marks.length) {
       clear()
       return
     }
-    // 안 보일 때 원인 찾기용: 개발자 도구 콘솔에 한 줄씩
-    console.info(`[코칭 물결] 구간 ${secs.length}개 (${secs.map((x) => Math.round(x.length) + 'm').join(', ')})`)
-    let warned = false
-    let firstMiss = 0
     const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
     const sectionColor = color // 구간은 테마색 그대로 (경로선과 같은 색), 그 위로 조금 더 밝은 테마색이 흘러가요
     const glow = lighten(color, 0.42)
@@ -70,14 +84,12 @@ export function CoachWaveCanvas({
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, w, h)
-      ctx.lineWidth = 7 // 지도 경로선(안쪽 선)과 같은 굵기로 그 위에 덮어요
+      ctx.lineWidth = 8 // 지도 경로선(안쪽 선)과 같은 굵기로 그 위에 덮어요
       ctx.lineCap = 'round'
       ctx.lineJoin = 'round'
-      let drawn = 0
       for (const s of secs) {
         const pts = toScreen(s.path)
         if (!pts) continue
-        drawn++
         // 1) 구간 전체: 테마색 (움직임 줄이기를 켠 기기는 흐르는 띠 대신 구간만 조금 밝게)
         ctx.strokeStyle = reduce ? lighten(color, 0.2) : sectionColor
         line(pts)
@@ -97,11 +109,34 @@ export function CoachWaveCanvas({
           line(bp)
         }
       }
-      if (drawn) firstMiss = 0
-      else if (!firstMiss) firstMiss = now
-      else if (!warned && now - firstMiss > 1500) {
-        warned = true
-        console.warn('[코칭 물결] 지도에서 화면 위치를 못 받아서 그리지 못하고 있어요')
+      // 3) 진행 방향 화살표 (흰 '^'): 화면 안에 있는 것만, 앞 화살표와 ARROW_GAP_PX 넘게 떨어진 것만
+      if (marks.length) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)'
+        let lastX = -1e9
+        let lastY = -1e9
+        for (const [p, q] of marks) {
+          const a = projectRef.current(p)
+          if (!a || a.x < -20 || a.y < -20 || a.x > w + 20 || a.y > h + 20) continue
+          if (Math.hypot(a.x - lastX, a.y - lastY) < ARROW_GAP_PX) continue
+          const b = projectRef.current(q)
+          if (!b) continue
+          const ang = Math.atan2(b.y - a.y, b.x - a.x)
+          if (!Number.isFinite(ang) || Math.hypot(b.x - a.x, b.y - a.y) < 0.01) continue
+          lastX = a.x
+          lastY = a.y
+          ctx.save()
+          ctx.translate(a.x, a.y)
+          ctx.rotate(ang)
+          // 진행 방향(+x)을 가리키는 납작한 화살촉 — 가운데가 살짝 파인 모양
+          ctx.beginPath()
+          ctx.moveTo(4, 0)
+          ctx.lineTo(-3, -4.5)
+          ctx.lineTo(-1.5, 0)
+          ctx.lineTo(-3, 4.5)
+          ctx.closePath()
+          ctx.fill()
+          ctx.restore()
+        }
       }
     }
     raf = requestAnimationFrame(draw)
@@ -110,7 +145,7 @@ export function CoachWaveCanvas({
       clear()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, color])
+  }, [key, routeKey, color])
 
   return <canvas ref={ref} className="map__wave" style={style} aria-hidden="true" />
 }

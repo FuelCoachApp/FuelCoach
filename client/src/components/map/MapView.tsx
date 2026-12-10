@@ -3,6 +3,7 @@
 //
 // 좌표는 서버와 똑같이 [경도, 위도] 순서로 받아요. (카카오 LatLng은 위도가 먼저라 안에서 바꿔 줘요)
 import { CoachWaveCanvas } from './CoachWaveCanvas'
+import { darken } from '../../lib/coachWave'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { themeStore } from '../../lib/theme'
@@ -470,13 +471,10 @@ export function MapView({
 
     if (path && path.length > 1) {
       const points = path.map(([x, y]) => new kakao.maps.LatLng(y, x))
-      // 바깥 테두리: 라이트에서만 흰색 (지도 위에서 선이 또렷하게). 다크는 검은 테두리 없이 경로선만
-      const light = document.documentElement.dataset.theme === 'light'
-      if (light) {
-        const casing = new kakao.maps.Polyline({ path: points, strokeWeight: 11, strokeColor: '#FFFFFF', strokeOpacity: 0.9, zIndex: 2 })
-        casing.setMap(map)
-        drawn.push(casing)
-      }
+      // 바깥 테두리: 경로선 색보다 어두운 같은 계열 색 (티맵처럼)
+      const casing = new kakao.maps.Polyline({ path: points, strokeWeight: 12, strokeColor: darken(routeColor(), 0.38), strokeOpacity: 1, zIndex: 2 })
+      casing.setMap(map)
+      drawn.push(casing)
 
       const pieces =
         traffic && roads?.length
@@ -484,7 +482,7 @@ export function MapView({
           : [{ pts: points, color: routeColor() }]
       for (const piece of pieces) {
         if (piece.pts.length < 2) continue
-        const line = new kakao.maps.Polyline({ path: piece.pts, strokeWeight: 7, strokeColor: piece.color, strokeOpacity: 1, zIndex: 3 })
+        const line = new kakao.maps.Polyline({ path: piece.pts, strokeWeight: 8, strokeColor: piece.color, strokeOpacity: 1, zIndex: 3 })
         line.setMap(map)
         drawn.push(line)
       }
@@ -899,8 +897,9 @@ export function MapView({
         <>
           <div ref={boxRef} className="map__kakao" style={driveBoxStyle} />
           {/* 지도 판과 같은 크기 · 같은 회전으로 겹쳐서, 지도 판 기준 좌표가 그대로 맞아요 */}
-          {state === 'ready' && coachSections?.length ? (
-            <CoachWaveCanvas sections={coachSections} project={projectWave} color={routeColor()} style={driveBoxStyle} />
+          {/* 주행 화면: 코칭 물결 + 진행 방향 화살표 */}
+          {state === 'ready' && driveView && (coachSections?.length || path) ? (
+            <CoachWaveCanvas sections={coachSections} routePath={path} project={projectWave} color={routeColor()} style={driveBoxStyle} />
           ) : null}
         </>
       ) : (

@@ -68,6 +68,15 @@ export function lighten(hex: string, amount: number) {
   return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`
 }
 
+/** 색을 검은색 쪽으로 섞어서 어둡게 (#rrggbb) — 경로선 테두리 */
+export function darken(hex: string, amount: number) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex)
+  if (!m) return '#1C6E66'
+  const n = parseInt(m[1], 16)
+  const mix = (c: number) => Math.round(c * (1 - amount))
+  return `#${((mix((n >> 16) & 255) << 16) | (mix((n >> 8) & 255) << 8) | mix(n & 255)).toString(16).padStart(6, '0')}`
+}
+
 /**
  * 지도 종류와 상관없이 물결을 돌려요.
  *   make(path, color, opacity, zIndex) → 선 객체,  move(line, path) → 선 모양 바꾸기 (못 하면 false: 지우고 새로 만들어요),  remove(line)

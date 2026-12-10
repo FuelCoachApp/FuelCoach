@@ -8,7 +8,7 @@
 // Tmapv3 는 공식 타입이 없어서 any 로 다뤄요. 쓰는 기능만 골라 썼어요:
 //   Map(setCenter · getCenter · setZoom · getZoom · setBearing · getBearing · setMapType · screenToReal · on · off · destroy)
 //   LatLng · Point · Marker(iconHTML) · Polyline
-import { runCoachWave } from '../../lib/coachWave'
+import { darken, runCoachWave } from '../../lib/coachWave'
 import { CoachWaveCanvas } from './CoachWaveCanvas'
 import { useEffect, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
@@ -377,11 +377,11 @@ export default function TmapDriveMap({
     const T = window.Tmapv3
     if (!ready || !map || !T || !path || path.length < 2) return
     const pts = path.map(([x, y]) => new T.LatLng(y, x))
-    const light = !isDark()
-    // 바깥 테두리는 라이트에서만 흰색으로 (다크는 검은 테두리 없이 경로선만)
+    // 바깥 테두리: 경로선 색보다 어두운 같은 계열 색 (티맵처럼), 안쪽 선은 굵게 — 위에 진행 방향 화살표를 그려요
+    const c = routeColor()
     const lines = [
-      ...(light ? [new T.Polyline({ path: pts, strokeColor: '#FFFFFF', strokeWeight: 11, strokeOpacity: 0.9, zIndex: 1, map })] : []),
-      new T.Polyline({ path: pts, strokeColor: routeColor(), strokeWeight: 7, strokeOpacity: 1, zIndex: 2, map }),
+      new T.Polyline({ path: pts, strokeColor: darken(c, 0.38), strokeWeight: 12, strokeOpacity: 1, zIndex: 1, map }),
+      new T.Polyline({ path: pts, strokeColor: c, strokeWeight: 8, strokeOpacity: 1, zIndex: 2, map }),
     ]
     return () => lines.forEach(detach)
   }, [ready, styleRev, path, themeKey])
@@ -767,7 +767,9 @@ export default function TmapDriveMap({
   return (
     <div ref={rootRef} className="map map--real map--tmap" aria-label="지도">
       <div ref={boxRef} className="map__tmap" />
-      {canProject && coachSections?.length ? <CoachWaveCanvas sections={coachSections} project={projectWave} color={routeColor()} /> : null}
+      {canProject && (coachSections?.length || path) ? (
+        <CoachWaveCanvas sections={coachSections} routePath={path} project={projectWave} color={routeColor()} />
+      ) : null}
       {following && vehicle && <span className={`map-car map-car--fixed map-car--${vTone}`} style={{ top: `${anchorY * 100}%` }} aria-label="내 차 위치" />}
       {children}
       <MapEmphasis emphasis={emphasis} emphasisKey={emphasisKey} />
