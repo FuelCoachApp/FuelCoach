@@ -33,6 +33,7 @@ export function CoachWaveCanvas({
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const projectRef = useRef(project)
+  const levelRef = useRef(0) // 화살표 간격 단계 (2^level 개마다 하나)
   projectRef.current = project
   const key = (sections ?? []).map((p) => `${p[0]?.join(',')}>${p[p.length - 1]?.join(',')}`).join('|')
   const routeKey = routePath && routePath.length > 1 ? `${routePath.length}:${routePath[0].join(',')}:${routePath[routePath.length - 1].join(',')}` : ''
@@ -169,14 +170,30 @@ export function CoachWaveCanvas({
       if (marks.length) {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.95)'
         const scr = marks.map(([p]) => projectRef.current(p))
+        // 화면 전체에 한 가지 간격(2^level 개마다)만 써요. 화살표마다 따로 정하면 지도를 움직일 때
+        // 화면 위아래(눕힌 지도)로 오가면서 나타났다 사라졌다 움찔거려요.
+        // 화면 안 후보끼리 간격의 중간값으로 정하고, 경계에서 왔다 갔다 하지 않게 여유(히스테리시스)를 둬요
+        const gaps: number[] = []
+        for (let i = 0; i + 1 < scr.length; i++) {
+          const a = scr[i]
+          const b = scr[i + 1]
+          if (!a || !b || a.x < 0 || a.y < 0 || a.x > w || a.y > h) continue
+          const d = Math.hypot(b.x - a.x, b.y - a.y)
+          if (Number.isFinite(d) && d > 0) gaps.push(d)
+        }
+        if (gaps.length) {
+          gaps.sort((x, y) => x - y)
+          const mid = gaps[gaps.length >> 1]
+          let L = levelRef.current
+          while (L < 12 && mid * 2 ** L < ARROW_GAP_PX * 0.7) L++
+          while (L > 0 && mid * 2 ** (L - 1) > ARROW_GAP_PX * 1.3) L--
+          levelRef.current = L
+        }
+        const every = 2 ** levelRef.current
         for (let i = 0; i < marks.length; i++) {
+          if ((i + 1) % every !== 0) continue
           const a = scr[i]
           if (!a || !Number.isFinite(a.x) || a.x < -20 || a.y < -20 || a.x > w + 20 || a.y > h + 20) continue
-          // 이 근처에서 후보끼리 화면상 간격 → 몇 개마다 하나씩 그릴지 (1, 2, 4, 8 … 개마다)
-          const n = scr[i + 1] ?? scr[i - 1]
-          const local = n ? Math.hypot(n.x - a.x, n.y - a.y) : ARROW_GAP_PX
-          const every = local > 0 ? 2 ** Math.max(0, Math.ceil(Math.log2(ARROW_GAP_PX / local))) : 1
-          if (!Number.isFinite(every) || every > 4096 || (i + 1) % every !== 0) continue
           const b = projectRef.current(marks[i][1])
           if (!b) continue
           const ang = Math.atan2(b.y - a.y, b.x - a.x)

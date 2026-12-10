@@ -389,7 +389,7 @@ export default function TmapDriveMap({
   /* 3-0) 코칭 구간 물결: 지도 위 캔버스에 그려요 (CoachWaveCanvas — 진짜 그라데이션, 초당 60번)
    *      티맵에 좌표 → 화면 위치 함수(realToScreen)가 없으면 예전처럼 지도 선으로 그려요 */
   // 좌표 → 화면 위치: 이미 쓰고 있는 화면 → 좌표 함수(screenToReal)로 화면 네 점을 재서 거꾸로 계산해요
-  // (회전 · 확대 · 눕힌 지도까지 맞아요, 매 프레임 한 번만 재요). 그게 안 되면 티맵의 realToScreen 으로
+  // (회전 · 확대 · 눕힌 지도까지 맞아요, 매 프레임 새로 재요 — 120Hz 화면에서도 한 프레임 늦지 않게). 그게 안 되면 티맵의 realToScreen 으로
   const calib = useRef<{ at: number; o: LngLat; H: number[] } | null>(null)
   const projectWave = (p: LngLat) => {
     const map = mapRef.current
@@ -411,7 +411,7 @@ export default function TmapDriveMap({
     if (typeof map.screenToReal !== 'function') return viaReal()
     const now = performance.now()
     let c = calib.current
-    if (!c || now - c.at > 12) {
+    if (!c || now - c.at > 3) {
       try {
         const box = boxRef.current
         const w = box?.clientWidth ?? 0
