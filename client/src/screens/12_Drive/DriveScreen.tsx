@@ -22,7 +22,7 @@ import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, point
 import { alertDistance, alertText, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
 import {
-  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneHint, laneShowM, nextGuides, type LaneHint, roadNameAt, straightVoice, tripVoice,
+  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, type LaneHint, roadNameAt, straightVoice, tripVoice,
   nearM, stageSayM, voiceStages, voiceTrigger, withDirection, type GuideOnPath,
 } from '../../lib/guidance'
 import { useGuideRegions, useHereName } from '../../lib/guideDirection'
@@ -267,7 +267,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const guide = withDirection(rawGuide, regionOf(rawGuide))
   const afterGuide = withDirection(rawAfter, regionOf(rawAfter))
   // 차로 안내: 도는 방향으로 왼쪽 · 오른쪽 차로 (회전 600m · 고속도로 1.2km 앞부터 카드에 그림)
-  // 실제 차로(OSM turn:lanes)가 있으면 그걸로, 없으면 도는 방향만 (lib/osmLanes)
+  // 실제 차로(OSM turn:lanes)가 있을 때만 차로 안내 (lib/osmLanes)
   const laneKey = guide && geo && route ? `${guide.alongM.toFixed(0)}:${guide.turn}:${route.path.length}` : ''
   const laneNear = !!guide && guideDist <= 1500
   const [osmLane, setOsmLane] = useState<{ key: string; hint: LaneHint | null } | null>(null)
@@ -280,7 +280,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [laneKey, laneNear])
-  const laneFor = guide ? (osmLane?.key === laneKey && osmLane.hint) || laneHint(guide) : null
+  // 차로 정보가 없는 곳은 차로 안내(카드 차로 줄 · 아래 차로 바 · 차로 음성)를 하지 않고 위 회전 안내만 해요
+  const laneFor = guide && osmLane?.key === laneKey ? osmLane.hint : null
   const lane = guide && guideDist <= laneShowM(guide) ? laneFor : null
   // 바로 뒤에 이어지는 안내 (200m 안) — '이어서 100미터 앞 좌회전입니다.'
   const chained =
