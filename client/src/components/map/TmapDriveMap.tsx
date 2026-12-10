@@ -27,6 +27,9 @@ type Props = DriveMapProps & {
 
 /** 이 시간 안에 지도가 안 뜨면 카카오 지도로 바꿔요 */
 const LOAD_TIMEOUT_MS = 12000
+/** 주행 중 지도를 뒤로 눕히는 각도(도). 티맵 · 카카오내비처럼 차 뒤에서 비스듬히 내려다보는 모습.
+ *  티맵은 각도를 공개하지 않아서, 내비 앱들이 흔히 쓰는 45도로 잡았어요 (0 = 위에서 똑바로 내려다보기) */
+export const DRIVE_PITCH_DEG = 45
 /** 따라가기를 처음 시작할 때 지도 가운데가 내 차에서 이보다 멀면 미끄러지지 않고 바로 옮겨요 */
 const JUMP_IF_FARTHER_M = 300
 /** 카카오 레벨 → 화면 1px 당 m (레벨 3 ≈ 1m, 한 단계마다 두 배) */
@@ -35,6 +38,30 @@ const M_PER_DEG_LAT = 110540
 const mPerDegLng = (lat: number) => Math.cos((lat * Math.PI) / 180) * 111320
 
 let seq = 0
+
+/** 네 점 짝(from → to)으로 평면 원근 변환(호모그래피) 3×3 을 구해요 (마지막 칸 1). 못 풀면 null */
+function homography(from: [number, number][], to: [number, number][]): number[] | null {
+  const A: number[][] = []
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = from[i]
+    const [u, v] = to[i]
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u])
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y, v])
+  }
+  // 가우스 소거 (8×8)
+  for (let c = 0; c < 8; c++) {
+    let piv = c
+    for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r
+    if (Math.abs(A[piv][c]) < 1e-12) return null
+    ;[A[c], A[piv]] = [A[piv], A[c]]
+    for (let r = 0; r < 8; r++) {
+      if (r === c) continue
+      const f = A[r][c] / A[c][c]
+      for (let k = c; k < 9; k++) A[r][k] -= f * A[c][k]
+    }
+  }
+  return A.map((row, i) => row[8] / A[i][i])
+}
 
 /** [경도, 위도] 에서 bearing(도) 방향으로 m 만큼 간 곳 */
 function moveBy([x, y]: LngLat, bearingDeg: number, m: number): LngLat {
@@ -45,7 +72,7 @@ function moveBy([x, y]: LngLat, bearingDeg: number, m: number): LngLat {
 const shortest = (d: number) => ((((d % 360) + 540) % 360) - 180)
 
 /** 티맵 안쪽 카메라 — 위치 · 방향 · 확대를 한 번에 '바로' 옮겨요. zoom 은 티맵 공개 함수(getZoom)와 같은 기준 숫자 */
-type Engine = { jump: (o: { center?: LngLat; bearing?: number; zoom?: number }) => void; zoom: boolean }
+type Engine = { jump: (o: { center?: LngLat; bearing?: number; zoom?: number; pitch?: number }) => void; zoom: boolean }
 
 /**
  * 티맵 지도 안쪽 카메라를 찾아요. (티맵 공개 함수는 setCenter 만 바로 옮기고 setBearing · setZoom 은 천천히 움직이는
@@ -125,6 +152,7 @@ function findEngine(map: any): Engine | null {
           if (o.center) opt.center = o.center
           if (o.bearing !== undefined) opt.bearing = o.bearing
           if (o.zoom !== undefined && okZ) opt.zoom = o.zoom + offset
+          if (o.pitch !== undefined) opt.pitch = o.pitch
           cam.jumpTo(opt, ev)
         },
       }
@@ -359,9 +387,9 @@ export default function TmapDriveMap({
 
   /* 3-0) 코칭 구간 물결: 지도 위 캔버스에 그려요 (CoachWaveCanvas — 진짜 그라데이션, 초당 60번)
    *      티맵에 좌표 → 화면 위치 함수(realToScreen)가 없으면 예전처럼 지도 선으로 그려요 */
-  // 좌표 → 화면 위치: 이미 쓰고 있는 화면 → 좌표 함수(screenToReal)로 화면 세 점을 재서 거꾸로 계산해요
-  // (회전 · 확대까지 맞아요, 매 프레임 한 번만 재요). 그게 안 되면 티맵의 realToScreen 으로
-  const calib = useRef<{ at: number; o: LngLat; inv: [number, number, number, number]; cx: number; cy: number } | null>(null)
+  // 좌표 → 화면 위치: 이미 쓰고 있는 화면 → 좌표 함수(screenToReal)로 화면 네 점을 재서 거꾸로 계산해요
+  // (회전 · 확대 · 눕힌 지도까지 맞아요, 매 프레임 한 번만 재요). 그게 안 되면 티맵의 realToScreen 으로
+  const calib = useRef<{ at: number; o: LngLat; H: number[] } | null>(null)
   const projectWave = (p: LngLat) => {
     const map = mapRef.current
     const T = window.Tmapv3
@@ -385,30 +413,36 @@ export default function TmapDriveMap({
     if (!c || now - c.at > 12) {
       try {
         const box = boxRef.current
-        const cx = (box?.clientWidth ?? 0) / 2
-        const cy = (box?.clientHeight ?? 0) / 2
+        const w = box?.clientWidth ?? 0
+        const h = box?.clientHeight ?? 0
+        // 화면 네 점(가로 20 · 80%, 세로 40 · 90%)이 땅에서 어디인지 재서, 땅 → 화면 변환(호모그래피)을 구해요.
+        // 지도를 눕혀도(원근) 평평한 땅이면 정확해요
+        const scr: [number, number][] = [[0.2 * w, 0.4 * h], [0.8 * w, 0.4 * h], [0.8 * w, 0.9 * h], [0.2 * w, 0.9 * h]]
         const ll = (x: number, y: number): LngLat => {
           const r = map.screenToReal(new T.Point(x, y))
           return [lngOf(r), latOf(r)]
         }
-        const o = ll(cx, cy)
+        const o = ll(w / 2, 0.65 * h)
         const k = Math.cos((o[1] * Math.PI) / 180) * 111320
-        const m = (q: LngLat) => [(q[0] - o[0]) * k, (q[1] - o[1]) * 110540]
-        const [ax, ay] = m(ll(cx + 100, cy)) // 화면 오른쪽 100px 이 땅에서 어디로
-        const [bx, by] = m(ll(cx, cy + 100)) // 화면 아래 100px 이
-        const det = ax * by - bx * ay
-        if (!Number.isFinite(det) || Math.abs(det) < 1e-9) return viaReal()
-        c = { at: now, o, inv: [by / det, -bx / det, -ay / det, ax / det], cx, cy }
+        const ground = scr.map(([x, y]) => {
+          const q = ll(x, y)
+          return [(q[0] - o[0]) * k, (q[1] - o[1]) * 110540] as [number, number]
+        })
+        const H = homography(ground, scr)
+        if (!H) return viaReal()
+        c = { at: now, o, H }
         calib.current = c
       } catch {
         return viaReal()
       }
     }
     const k = Math.cos((c.o[1] * Math.PI) / 180) * 111320
-    const mx = (p[0] - c.o[0]) * k
-    const my = (p[1] - c.o[1]) * 110540
-    const [i00, i01, i10, i11] = c.inv
-    return { x: c.cx + 100 * (i00 * mx + i01 * my), y: c.cy + 100 * (i10 * mx + i11 * my) }
+    const X = (p[0] - c.o[0]) * k
+    const Y = (p[1] - c.o[1]) * 110540
+    const H = c.H
+    const d = H[6] * X + H[7] * Y + 1
+    if (!(d > 1e-6)) return null // 화면 뒤(지평선 너머)
+    return { x: (H[0] * X + H[1] * Y + H[2]) / d, y: (H[3] * X + H[4] * Y + H[5]) / d }
   }
   const canProject = ready && (typeof mapRef.current?.realToScreen === 'function' || typeof mapRef.current?.screenToReal === 'function')
   const coachKey = (coachSections ?? []).map((p) => `${p[0]?.join(',')}>${p[p.length - 1]?.join(',')}`).join('|')
@@ -564,6 +598,28 @@ export default function TmapDriveMap({
   useEffect(() => {
     userZoomRef.current = null
   }, [fLevel])
+  // 주행 중(따라가기)에만 지도를 눕혀요. 경로 전체 보기 · 둘러보기는 위에서 똑바로
+  const pitchRef = useRef(0)
+  const aheadCache = useRef<{ zoom: number; pitch: number; m: number } | null>(null)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    const want = following && fx !== undefined ? DRIVE_PITCH_DEG : 0
+    if (pitchRef.current === want) return
+    pitchRef.current = want
+    aheadCache.current = null
+    const engine = engineRef.current
+    try {
+      if (engine) engine.jump({ pitch: want })
+      else if (typeof map.setPitch === 'function') map.setPitch(want)
+    } catch {
+      /* 눕히기를 못 하는 지도면 평평하게 */
+      pitchRef.current = 0
+    }
+    const got = Number(map.getPitch?.())
+    console.info(`[주행 지도] 지도 기울기 ${want}도로 설정${Number.isFinite(got) ? ` · 지도가 알려준 값 ${got}도` : ''}`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, following, fx !== undefined])
   const lastFollowAt = useRef(0)
   useEffect(() => {
     const map = mapRef.current
@@ -582,7 +638,25 @@ export default function TmapDriveMap({
     const toZ = userZoomRef.current ?? (fLevel ? zoomForMpp(levelMpp(fLevel)) : Number(map.getZoom()))
     const toB = targetBearing ?? currentBearing()
     const h = box.clientHeight
-    const ahead = (zoom: number) => (anchorY - 0.5) * h * mppAtZoom(zoom)
+    // 지도 가운데를 내 차보다 얼마나 앞(m)에 둘지: 눕힌 지도는 멀수록 작게 보여서 계산 대신 화면에서 직접 재요
+    const ahead = (zoom: number) => {
+      const flat = (anchorY - 0.5) * h * mppAtZoom(zoom)
+      if (!pitchRef.current) return flat
+      const c = aheadCache.current
+      if (c && c.pitch === pitchRef.current && Math.abs(c.zoom - zoom) < 0.01) return c.m
+      if (Math.abs(Number(map.getZoom()) - zoom) > 0.01) return flat
+      try {
+        const g = map.screenToReal(new window.Tmapv3.Point(box.clientWidth / 2, anchorY * h))
+        const m = distanceM(currentCenter(), [lngOf(g), latOf(g)])
+        if (Number.isFinite(m) && m > 0) {
+          aheadCache.current = { zoom, pitch: pitchRef.current, m }
+          return m
+        }
+      } catch {
+        /* 못 재면 평평한 지도 기준으로 */
+      }
+      return flat
+    }
     const fromB = currentBearing()
     const fromZ = Number(map.getZoom())
     // 처음 따라가기 시작할 때는 지금 화면 가운데에서 거꾸로 '내 차 자리'를 짐작해서 거기서 출발해요
