@@ -648,6 +648,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         </span>
       </DriveMap>
       </div>
+      {/* 주행 중(내 차 따라가기)에는 지도를 손으로 못 움직이게 덮개를 씌워요 — 끌기 · 확대 · 휠 모두 지도에 닿지 않아요.
+          버튼 · 카드는 덮개보다 위에 있어서 그대로 눌려요. 경로 전체 보기에서는 덮개가 없어서 둘러볼 수 있어요 */}
+      {camera === 'follow' && <div className="drive-lock" aria-hidden="true" />}
 
       <div className="drive-stack" ref={stackRef}>
         {guide && (

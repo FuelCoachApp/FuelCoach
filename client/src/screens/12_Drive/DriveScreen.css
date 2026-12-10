@@ -52,3 +52,11 @@
 .drive-stack .drive-muted {
   align-self: stretch;
 }
+
+/* 주행 중 지도 잠금 덮개 (지도 바로 위, 버튼 · 카드보다 아래) */
+.drive-lock {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  touch-action: none;
+}
