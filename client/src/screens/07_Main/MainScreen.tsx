@@ -16,6 +16,7 @@ import { shortAddress, useRecentPlaces, type RecentPlace } from '../../lib/recen
 import { formatDistanceLabel, setActiveRoute } from '../../lib/routeSelection'
 import { updateVoice, voiceSettings } from '../../lib/voice'
 import './MainScreen.css'
+import { requestMotionAccess } from '../../lib/motion'
 
 type HomeTab = 'favorites' | 'recent'
 type SheetSnap = 'collapsed' | 'half' | 'expanded'
@@ -235,7 +236,10 @@ export function MainScreen() {
   // 목적지 검색 화면 열기
   const handleSearch = () => navigate('/search')
   // 안심주행 시작
-  const handleSafeDrive = () => navigate('/drive/safe')
+  const handleSafeDrive = () => {
+    requestMotionAccess() // 아이폰: 폰 센서(내리막 · 급회전) 허용은 버튼을 누른 순간에만 물을 수 있어요
+    navigate('/drive/safe')
+  }
   // 코칭 음성 켜기/끄기
   const handleToggleCoachVoice = () => updateVoice({ coachOn: !coachVoiceOn })
   // 지도를 실시간 내 위치로 이동·추적

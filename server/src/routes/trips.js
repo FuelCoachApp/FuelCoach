@@ -11,7 +11,7 @@
 //   "vehicleId": "내 차 id (없으면 기본 차량)",
 //   "options": { "priority": "RECOMMEND", "avoid": [] },
 //   "measured": { "distanceM": 8200, "durationS": 1320, "avgKmh": 37, "maxKmh": 72,   (distanceM·durationS 필수)
-//                 "idleS": 140, "hardAccel": 1, "hardBrake": 0 },
+//                 "idleS": 140, "hardAccel": 1, "hardBrake": 0, "sharpTurn": 0 },
 //   "coachingEvents": [{ "type": "CAMERA", "at": "...", "alertKmh": 62, "passKmh": 48, "limitKmh": 50, "followed": true }]
 // }
 const router = require('express').Router();
@@ -74,6 +74,7 @@ function tripView(t) {
     avgKmh: t.measured?.avgKmh ?? null,
     maxKmh: t.measured?.maxKmh ?? null,
     hardAccel: t.measured?.hardAccel ?? null, // 급가속 횟수 (재기 전의 옛 기록은 null)
+    sharpTurn: t.measured?.sharpTurn ?? null, // 급회전 횟수 (폰 센서 · GPS 방향으로 잰 것, 재기 전의 옛 기록은 null)
     savedL: t.fuel?.savedL ?? 0,
     savedWon: t.fuel?.savedWon ?? 0,
     estimatedL: t.fuel?.estimatedL ?? 0,
@@ -108,6 +109,7 @@ router.post('/', async (req, res) => {
     idleS: num(m.idleS, 'idleS', 0, MAX_DURATION_S),
     hardAccel: num(m.hardAccel, 'hardAccel', 0, 1000),
     hardBrake: num(m.hardBrake, 'hardBrake', 0, 1000),
+    sharpTurn: num(m.sharpTurn, 'sharpTurn', 0, 1000),
   };
   if (measured.avgKmh === undefined && measured.durationS > 0) {
     measured.avgKmh = Math.round((measured.distanceM / measured.durationS) * 3.6 * 10) / 10;

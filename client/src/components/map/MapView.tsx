@@ -60,7 +60,7 @@ export type RouteRoad = {
 export type MapMarker = {
   x: number // 경도
   y: number // 위도
-  /** 코칭 지점 종류: CAMERA, BUMP, DROWSY_REST, CURVE, SIGNAL, SCHOOL_ZONE */
+  /** 코칭 지점 종류: CAMERA, BUMP, DROWSY_REST, CURVE, SIGNAL, SCHOOL_ZONE, DOWNHILL, UPHILL */
   type?: string
   label?: string
 }
@@ -203,6 +203,8 @@ export const MARKER_LABEL: Record<string, string> = {
   CURVE: '급커브',
   SIGNAL: '신호',
   SCHOOL_ZONE: '스쿨존',
+  DOWNHILL: '내리막',
+  UPHILL: '오르막',
 }
 // 화면 위·아래 카드에 경로가 가리지 않도록 여백(px): 위, 오른쪽, 아래, 왼쪽
 export const ROUTE_PADDING: [number, number, number, number] = [190, 48, 230, 48]

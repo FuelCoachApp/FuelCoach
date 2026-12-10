@@ -5,7 +5,7 @@
 //       carType=1~7 (카카오 차종 = 통행료 차종: 1 승용·16인승 이하 승합, 2 17~32인승 승합, 6 경차, 7 이륜차)
 const router = require('express').Router();
 const { getDirections } = require('../services/kakao');
-const { findCoachingPoints } = require('../services/coaching');
+const { routeCoachingPoints } = require('../services/routeCoaching');
 const { PRIORITIES, AVOIDS, FUELS } = require('../models/common');
 
 function badRequest(message) {
@@ -76,9 +76,14 @@ router.get('/', async (req, res) => {
     routes = await getDirections(opts);
   }
 
-  for (const route of routes) {
-    route.coachingPoints = await findCoachingPoints(route.path);
-  }
+  // 코칭 지점: 공공데이터(DB) + 경로 모양으로 찾은 급커브 + 고도로 찾은 내리막 · 오르막 (경로 여러 개는 동시에)
+  await Promise.all(
+    routes.map(async (route) => {
+      const { points, slopeSource } = await routeCoachingPoints(route);
+      route.coachingPoints = points;
+      route.slopeSource = slopeSource;
+    }),
+  );
 
   // 카카오 응답은 여기서 앱으로 보내고 끝. DB에 저장하지 않아요.
   res.json({ routes });

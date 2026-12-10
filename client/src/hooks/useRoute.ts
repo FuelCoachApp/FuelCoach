@@ -29,7 +29,10 @@ export type RouteResult = {
   path: LngLat[]
   roads: (RouteRoad & { name: string; distance: number; duration: number; trafficSpeed: number })[]
   guides: RouteGuide[]
+  /** 공공데이터 지점 + 서버가 경로 모양으로 찾은 급커브 + 경로 고도로 찾은 내리막 · 오르막 */
   coachingPoints: CoachingPoint[]
+  /** 경사를 잰 고도 출처 ('dem' · 'open-meteo' …). null 이면 고도를 못 받아서 경사 코칭이 없어요 → 폰 센서로 내리막을 재요 */
+  slopeSource?: string | null
 }
 
 /** 길찾기 옵션 (서버 /api/directions 쿼리) */

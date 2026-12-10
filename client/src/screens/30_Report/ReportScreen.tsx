@@ -9,6 +9,13 @@ import './ReportScreen.css'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
+/** '급가속 1번 · 급회전 2번' / '급가속 · 급회전이 없었어요' (급회전을 재기 전 옛 기록은 급가속만) */
+function habitText(hardAccel: number, sharpTurn?: number | null) {
+  if (sharpTurn == null) return hardAccel > 0 ? `급가속 ${hardAccel}번` : '급가속이 없었어요'
+  if (hardAccel === 0 && sharpTurn === 0) return '급가속 · 급회전이 없었어요'
+  return `급가속 ${hardAccel}번 · 급회전 ${sharpTurn}번`
+}
+
 export function ReportScreen() {
   // month 가 비어 있으면 서버가 이번 달(한국 시간)로 보내 줘요
   const [month, setMonth] = useState<string | undefined>(undefined)
@@ -68,9 +75,7 @@ export function ReportScreen() {
               : '주행을 마치면 점수가 나와요'}
           </p>
           {latest?.hardAccel != null && (
-            <p className="rp-eco__events">
-              {latest.hardAccel > 0 ? `급가속 ${latest.hardAccel}번` : '급가속이 없었어요'}
-            </p>
+            <p className="rp-eco__events">{habitText(latest.hardAccel, latest.sharpTurn)}</p>
           )}
         </section>
 
@@ -166,7 +171,7 @@ export function ReportScreen() {
                     {timeLabel(tr.startedAt)} · {minutes(tr.durationS)} · {km(tr.distanceM)}
                   </span>
                   <span>
-                    {[tr.ecoScore != null && `에코 ${tr.ecoScore}점`, tr.hardAccel != null && `급가속 ${tr.hardAccel}번`].filter(Boolean).join(' · ')}
+                    {[tr.ecoScore != null && `에코 ${tr.ecoScore}점`, tr.hardAccel != null && `급가속 ${tr.hardAccel}번`, tr.sharpTurn != null && `급회전 ${tr.sharpTurn}번`].filter(Boolean).join(' · ')}
                   </span>
                 </div>
                 <em>약 {won(tr.savedWon)}원</em>

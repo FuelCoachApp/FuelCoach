@@ -24,7 +24,8 @@ export function useCoachingLog(upcoming: { point: CoachPoint; distM: number }[],
           at: Date.now(),
           passKmh: Math.round(speedKmh),
           limitKmh: limit,
-          followed: limit ? speedKmh <= limit : speedKmh <= before,
+          // 오르막은 속도를 줄이는 게 아니라 '더 밟지 않기'라서, 알림 때보다 크게(3km/h 넘게) 빨라지지만 않았으면 따른 것
+          followed: limit ? speedKmh <= limit : point.type === 'UPHILL' ? speedKmh <= before + 3 : speedKmh <= before,
         })
       }
     }

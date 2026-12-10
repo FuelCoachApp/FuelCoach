@@ -3,10 +3,13 @@
 import { formatDistance } from './geo'
 
 // 서버 지점(공공데이터): CAMERA BUMP DROWSY_REST CURVE SIGNAL SCHOOL_ZONE
+//   CURVE 는 서버가 경로 모양으로도 찾아요 (attrs.targetKmh = 그 커브를 편하게 도는 속도, attrs.label = '앞 왼쪽 급커브')
+// 서버가 경로 고도로 찾은 지점: DOWNHILL(내리막이 시작되는 곳) UPHILL(오르막이 시작되는 곳)
 // 경로에서 만든 지점(주행 화면): TURN(좌 · 우회전, n시 방향) UTURN ROTARY(회전교차로) RAMP(고속도로 출구) TOLL ARRIVE CONGESTION(서행 · 정체 시작)
 export type CoachType =
   | 'CAMERA' | 'BUMP' | 'DROWSY_REST' | 'CURVE' | 'SIGNAL' | 'SCHOOL_ZONE'
   | 'TURN' | 'UTURN' | 'ROTARY' | 'RAMP' | 'TOLL' | 'ARRIVE' | 'CONGESTION'
+  | 'DOWNHILL' | 'UPHILL'
   | string
 
 export type CoachPoint = {
@@ -19,14 +22,18 @@ export type CoachPoint = {
     enforcement?: string
     /** 경로에서 만든 지점: 카드 큰 글씨 옆 ('앞 우회전') */
     label?: string
-    /** 이 지점에서 맞출 속도 (서행 · 정체 구간은 그 구간 속도) */
+    /** 이 지점에서 맞출 속도 (서행 · 정체 구간은 그 구간 속도, 급커브는 편하게 도는 속도) */
     targetKmh?: number
+    /** 오르막 · 내리막 평균 경사(%) — 내리막은 음수 */
+    gradePct?: number
   } & Record<string, unknown>
 }
 
 type Rule = {
   /** 고정 알림 거리(m) — 감속 지점이 아닌 것(졸음쉼터)과 작은 알림(방지턱)만. 나머지는 coachStartM 으로 계산해요 */
   alertM?: number
+  /** 몇 초 앞에서 알릴지 — 맞출 속도가 없는 곳(오르막 · 내리막: 시작되기 몇 초 전에 페달 조절) */
+  leadS?: number
   /** 카드 큰 글씨 옆 */
   target: string
   /** 카드 둘째 줄 (민트 굵은 글씨) */
@@ -44,6 +51,10 @@ const RULES: Record<string, Rule> = {
   CAMERA: { target: '앞 단속카메라', message: LIFT, short: '단속카메라', style: 'card' },
   SCHOOL_ZONE: { target: '앞 어린이보호구역', message: LIFT, short: '어린이보호구역', style: 'card' },
   CURVE: { target: '앞 급커브', message: LIFT, short: '급커브', style: 'card' },
+  // 내리막: 고개 마루 전에 발을 떼면 내리막에서 연료를 안 쓰고(연료 차단) 관성으로 내려가요
+  DOWNHILL: { leadS: 8, target: '앞 내리막', message: LIFT, short: '내리막', style: 'card' },
+  // 오르막: 페달을 더 밟아 속도를 지키려 하면 연료를 많이 써요 → 속도가 조금 줄어도 그대로
+  UPHILL: { leadS: 6, target: '앞 오르막', message: '페달을 더 밟지 말고 그대로 가세요', short: '오르막', style: 'card' },
   SIGNAL: { target: '앞 신호등', message: LIFT, short: '신호등', style: 'card' },
   TURN: { target: '앞 회전', message: LIFT, short: '회전', style: 'card', shortVoice: true },
   UTURN: { target: '앞 유턴', message: LIFT, short: '유턴', style: 'card', shortVoice: true },
@@ -72,6 +83,9 @@ const COAST_C0 = 0.45
 const COAST_C2 = 0.0006
 export const COACH_TARGET_KMH = 30
 export const COACH_REACT_S = 2
+/** 오르막 · 내리막(leadS) 알림: 이보다 느리면 안 알려요 · 아무리 느려도 이만큼 앞에서는 알려요 */
+const LEAD_MIN_KMH = 20
+const LEAD_MIN_M = 80
 
 /** 발을 떼고 fromKmh → toKmh 까지 줄어드는 거리(m). 이미 느리면 0 */
 export function coastDistanceM(fromKmh: number, toKmh: number) {
@@ -92,6 +106,7 @@ export function coachTargetKmh(point: CoachPoint) {
 export function alertDistance(point: CoachPoint, speedKmh: number) {
   const r = ruleOf(point.type)
   if (r.alertM !== undefined) return r.alertM
+  if (r.leadS !== undefined) return speedKmh < LEAD_MIN_KMH ? 0 : Math.max(LEAD_MIN_M, Math.round((speedKmh / 3.6) * r.leadS))
   const target = coachTargetKmh(point)
   if (speedKmh <= target + 2) return 0
   return Math.round(coastDistanceM(speedKmh, target) + (speedKmh / 3.6) * COACH_REACT_S)

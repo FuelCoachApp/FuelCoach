@@ -19,6 +19,7 @@ import { getActiveRoute, setActiveRoute, subscribeActiveRoute } from '../../lib/
 import { toDriveVehicle, updateDriveSession } from '../../lib/driveSession'
 import { getDefaultVehicle, refreshVehicles, useVehicles, vehicleCarType } from '../../lib/vehicles'
 import './RouteRecommendScreen.css'
+import { requestMotionAccess } from '../../lib/motion'
 
 const ROUTE_DRAG_THRESHOLD = 6
 const ROUTE_FLICK_VELOCITY = 0.35
@@ -483,6 +484,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
 
   // 고른 목적지 · 경유지 · 경로 옵션 + 본인 차량을 이번 주행 정보에 넣고 → 바로 주행
   const handleStart = () => {
+    requestMotionAccess() // 아이폰: 주행 중 폰 센서(내리막 · 급회전)는 버튼을 누른 이 순간에만 허용을 물을 수 있어요
     setActiveRoute({ dest, waypoints, option: selected })
     const routeParams = optionToRouteParams(selected)
     updateDriveSession({

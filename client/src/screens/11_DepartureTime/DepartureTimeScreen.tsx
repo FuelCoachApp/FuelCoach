@@ -12,6 +12,7 @@ import { getActiveRoute } from '../../lib/routeSelection'
 import { toDriveVehicle, updateDriveSession } from '../../lib/driveSession'
 import { getDefaultVehicle, vehicleCarType } from '../../lib/vehicles'
 import './DepartureTimeScreen.css'
+import { requestMotionAccess } from '../../lib/motion'
 
 const OFFSETS = [0, 15, 30, 60, 90, 120] // 지금부터 몇 분 뒤 출발
 const BAR_MIN_PX = 36
@@ -95,6 +96,7 @@ export function DepartureTimeScreen() {
   // 지금 출발: 고른 목적지 · 경유지 · 경로 옵션으로 바로 주행 (경로 추천의 [안내 시작]과 같아요)
   const handleStart = () => {
     if (!active) return navigate('/search')
+    requestMotionAccess() // 아이폰: 주행 중 폰 센서(내리막 · 급회전)는 버튼을 누른 이 순간에만 허용을 물을 수 있어요
     const { priority, avoid } = optionToRouteParams(option)
     updateDriveSession({
       destination: { name: active.dest.name, area: active.dest.address ?? '', lngLat: [active.dest.x, active.dest.y] },

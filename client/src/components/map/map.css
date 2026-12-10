@@ -194,6 +194,7 @@
 .map-marker--school_zone { border-color: var(--orange); }
 .map-marker--bump,
 .map-marker--curve { border-color: var(--orange); }
+.map-marker--uphill { border-color: var(--lavender); } /* 내리막은 기본 민트 */
 /* 출발·경유·도착 마커 */
 .map-rpoint {
   display: inline-flex;

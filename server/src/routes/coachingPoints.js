@@ -27,6 +27,9 @@ router.get('/near', async (req, res) => {
   if (mongoose.connection.readyState !== 1) return res.json({ points: [], radius });
 
   const docs = await CoachingPoint.find({
+    // 오르막 · 내리막 표지는 한쪽 방향 차만 보고 서 있어서, 경로 없이는 내 방향에 맞는지 몰라요 → 안심주행에서는 빼요
+    //   (안심주행의 내리막은 폰 센서로 재요)
+    type: { $nin: ['UPHILL', 'DOWNHILL'] },
     location: {
       $nearSphere: {
         $geometry: { type: 'Point', coordinates: [x, y] },

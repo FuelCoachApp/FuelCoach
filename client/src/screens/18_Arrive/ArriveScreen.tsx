@@ -8,6 +8,7 @@ import { mockDestination, mockTripSummary } from '../../mocks/data'
 import { driveSession } from '../../lib/driveSession'
 import { formatArrival, formatDistance } from '../../lib/geo'
 import './ArriveScreen.css'
+import { requestMotionAccess } from '../../lib/motion'
 
 const AUTO_SECONDS = 10
 
@@ -57,7 +58,10 @@ export function ArriveScreen() {
   // TODO(기능): 주행 기록 저장 API 호출 후 리포트로 이동
   const handleEnd = () => goReport()
   // TODO(기능): 안심주행 모드로 이어서 주행
-  const handleContinue = () => navigate('/drive/safe')
+  const handleContinue = () => {
+    requestMotionAccess() // 아이폰: 폰 센서 허용은 버튼을 누른 순간에만 물을 수 있어요
+    navigate('/drive/safe')
+  }
 
   return (
     <main className="screen screen--map">

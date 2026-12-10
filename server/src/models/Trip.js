@@ -38,6 +38,7 @@ const tripSchema = new Schema(
       idleS: Number,
       hardAccel: Number,
       hardBrake: Number,
+      sharpTurn: Number, // 급회전 횟수 (커브 · 교차로를 너무 빠르게 돈 횟수 — 기록만, 절감 계산에는 안 넣어요)
     },
     fuel: {
       baselineL: Number, // 코칭 없이 달렸다고 가정한 연료량

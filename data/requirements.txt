@@ -1,4 +1,6 @@
 rasterio
+numpy
+pandas
 geopandas
 pymongo
 python-dotenv

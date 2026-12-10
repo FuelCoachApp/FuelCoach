@@ -28,6 +28,8 @@ import { appSettings } from '../../lib/appSettings'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
+import { useMotionSensors } from '../../hooks/useMotionSensors'
+import { useSlopeCoach } from '../../hooks/useSlopeCoach'
 import { useCameraFlash } from '../../hooks/useCameraFlash'
 import { useCameraVoice } from '../../hooks/useCameraVoice'
 import '../12_Drive/DriveScreen.css'
@@ -77,7 +79,15 @@ export function SafeDriveScreen() {
   const { active, next } = pickAlerts(upcoming, live.speedKmh, latchedCoach)
   const coachingLog = useCoachingLog(upcoming, live.speedKmh)
   const [dismissedId, setDismissedId] = useState<string | null>(null)
-  const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null
+  // 폰 센서: 지금 내리막이면 '발을 떼고 관성으로' (안심주행은 경로가 없어서 지도 고도 대신 센서로 재요) · 급회전 횟수
+  const motion = useMotionSensors(live, !sim)
+  const slopeAlert = useSlopeCoach(motion.gradePct, live.speedKmh, true)
+  const coachAlert =
+    active && active.point.id !== dismissedId
+      ? { ...alertText(active.point, active.distM), id: active.point.id }
+      : slopeAlert && slopeAlert.id !== dismissedId
+        ? slopeAlert
+        : null
   const aheadCamera = upcomingCamera(upcoming)
 
   /* ---------- 강조 · 음성 (주행 화면과 같아요) ---------- */
@@ -190,6 +200,7 @@ export function SafeDriveScreen() {
         durationS: Math.round((endedAt - startedAt.current) / 1000),
         maxKmh: maxKmh.current,
         hardAccel: hardAccel.current,
+        sharpTurn: motion.tracker.sharpTurns,
         coachingEvents: coachingLog.current,
       })
     }

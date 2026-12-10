@@ -26,6 +26,8 @@ export type NewTrip = {
   maxKmh?: number
   /** 급가속 횟수 */
   hardAccel?: number
+  /** 급회전 횟수 (폰 자이로 · GPS 진행 방향으로 잰 것) */
+  sharpTurn?: number
   coachingEvents: CoachingEvent[]
 }
 
@@ -76,7 +78,7 @@ export async function saveTrip(trip: NewTrip) {
         ...(trip.vehicleId ? { vehicleId: trip.vehicleId } : {}),
         originLabel: trip.originLabel ?? '내 위치',
         destLabel: trip.destLabel ?? '',
-        measured: { distanceM: Math.round(trip.distanceM), durationS: Math.round(trip.durationS), maxKmh: trip.maxKmh, hardAccel: trip.hardAccel },
+        measured: { distanceM: Math.round(trip.distanceM), durationS: Math.round(trip.durationS), maxKmh: trip.maxKmh, hardAccel: trip.hardAccel, sharpTurn: trip.sharpTurn },
         coachingEvents: trip.coachingEvents.map((e) => ({ ...e, at: iso(e.at), limitKmh: e.limitKmh ?? undefined })),
       }),
     })

@@ -21,6 +21,8 @@ export type TripItem = {
   ecoScore: number | null
   /** 급가속 횟수 (재기 전의 옛 기록은 null) */
   hardAccel?: number | null
+  /** 급회전 횟수 — 커브 · 교차로를 너무 빠르게 돈 횟수 (재기 전의 옛 기록은 null) */
+  sharpTurn?: number | null
   coachingFollowed: number
   coachingTotal: number
   /** 월별 목록에서만: 며칠인지 (한국 시간) */

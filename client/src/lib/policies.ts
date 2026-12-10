@@ -92,6 +92,9 @@ export const POLICIES: Record<PolicyId, Policy> = {
       { heading: '외부 서비스', body: [
         '지도: 카카오맵 JavaScript API — 카카오 서비스 약관에 따릅니다.',
         '길찾기: 카카오모빌리티 길찾기 API',
+        '경사(고도): Copernicus DEM GLO-90 (© DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA) via Open-Meteo.com — CC BY 4.0',
+        '경사(고도, 천안): 국토교통부 국토지리정보원 수치표고모델(DEM) — 공공데이터포털, 이용허락범위 제한 없음',
+        '도로안전표지(굽은도로 · 오르막 · 내리막 · 과속방지턱): 공공데이터포털 전국도로안전표지표준데이터',
         '글꼴: Noto Sans KR — SIL Open Font License 1.1',
       ] },
       { heading: 'MIT License 전문', body: [

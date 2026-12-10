@@ -32,6 +32,8 @@ import { appSettings } from '../../lib/appSettings'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
+import { useMotionSensors } from '../../hooks/useMotionSensors'
+import { useSlopeCoach } from '../../hooks/useSlopeCoach'
 import { useCameraFlash } from '../../hooks/useCameraFlash'
 import { useCameraVoice } from '../../hooks/useCameraVoice'
 import { ding, prefetchSpeech, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
@@ -219,7 +221,16 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const latchedCoach = useRef(new Set<string>()).current
   const { active, next } = pickAlerts(upcoming, live.speedKmh, latchedCoach)
   const [dismissedId, setDismissedId] = useState<string | null>(null)
-  const coachAlert = active && active.point.id !== dismissedId ? { ...alertText(active.point, active.distM), id: active.point.id } : null
+  // 폰 센서: 지금 내리막이면 '발을 떼고 관성으로' (지도 고도로 찾은 내리막이 근처에 있으면 그 코칭으로 충분해서 안 해요) · 급회전 횟수
+  const motion = useMotionSensors(live, !sim)
+  const mapDownhillNear = !!geo && geo.coachPoints.some((p) => p.type === 'DOWNHILL' && Math.abs(p.alongM - myAlong) < 800)
+  const slopeAlert = useSlopeCoach(motion.gradePct, live.speedKmh, !mapDownhillNear)
+  const coachAlert =
+    active && active.point.id !== dismissedId
+      ? { ...alertText(active.point, active.distM), id: active.point.id }
+      : slopeAlert && slopeAlert.id !== dismissedId
+        ? slopeAlert
+        : null
 
   /* ---------- 코칭 구간 물결 (지도 경로선) ----------
    * 발을 떼면 좋은 곳(코칭 알림 거리) ~ 코칭 지점 사이 경로를 밝게 칠하고 밝은 띠가 앞으로 흘러가요
@@ -499,6 +510,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       durationS: summary.durationS,
       maxKmh: maxKmh.current,
       hardAccel: hardAccel.current,
+      sharpTurn: motion.tracker.sharpTurns,
       coachingEvents: coachingLog.current,
     }).then((trip) => {
       // 저장에 실패하면 '계산 중'에 머물지 않게 알려요 (리포트 · 누적에도 안 들어가요)
