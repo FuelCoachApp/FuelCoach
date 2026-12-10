@@ -41,9 +41,9 @@ export function CoachWaveCanvas({
     let warned = false
     let firstMiss = 0
     const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
-    const sectionColor = lighten(color, 0.22) // 경로색보다 조금만 밝게
-    const glow = lighten(color, 0.6)
-    const head = lighten(color, 0.4)
+    const sectionColor = color // 구간은 테마색 그대로 (경로선과 같은 색), 그 위로 조금 더 밝은 테마색이 흘러가요
+    const glow = lighten(color, 0.32)
+    const head = lighten(color, 0.16)
     const line = (pts: Pt[]) => {
       ctx.beginPath()
       pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
@@ -78,11 +78,11 @@ export function CoachWaveCanvas({
         const pts = toScreen(s.path)
         if (!pts) continue
         drawn++
-        // 1) 구간 전체: 경로색보다 밝게
-        ctx.strokeStyle = sectionColor
+        // 1) 구간 전체: 테마색 (움직임 줄이기를 켠 기기는 흐르는 띠 대신 구간만 조금 밝게)
+        ctx.strokeStyle = reduce ? lighten(color, 0.2) : sectionColor
         line(pts)
         if (reduce) continue
-        // 2) 밝은 띠: 꼬리는 구간 색에 스며들고 머리 쪽으로 가장 밝다가 맨 앞은 살짝 부드럽게
+        // 2) 조금 더 밝은 테마색 띠: 꼬리는 테마색에 스며들고 머리 쪽으로 밝아지다 맨 앞은 살짝 부드럽게
         for (const band of waveBands(s.length, now)) {
           if (!band) continue
           const bp = toScreen(slicePath(s.path, s.cum, band[0], band[1]))
