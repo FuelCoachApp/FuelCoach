@@ -292,11 +292,23 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     setCamera((c) => (c === 'overview' || c === 'free-overview' ? 'free-overview' : 'free'))
     armReturn()
   }
+  // 주행 중 지도를 만지기 시작하면(끌기 · 두 손가락 · 휠) 그 순간 바로 '둘러보기'로 바꿔요.
+  //   따라가는 동안 내 차는 화면 한 자리에 고정된 그림이라, 바꾸기 전에 지도가 먼저 움직이면 내 차가 화면을 따라 길에서 벗어나 보였어요.
+  //   둘러보기에서는 내 차가 지도 위 실제 자리(길안내 선 위)에 붙어 있어요
+  const downAt = useRef(new Map<number, { x: number; y: number }>())
   const touchDown = (e: React.PointerEvent) => {
     pointers.current.add(e.pointerId)
+    downAt.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     window.clearTimeout(returnTimer.current)
+    if (pointers.current.size >= 2 && cameraRef.current === 'follow') lookAround()
+  }
+  const touchMove = (e: React.PointerEvent) => {
+    const d = downAt.current.get(e.pointerId)
+    if (!d || cameraRef.current !== 'follow') return
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) lookAround()
   }
   const touchUp = useRef((e: PointerEvent) => {
+    downAt.current.delete(e.pointerId)
     if (!pointers.current.delete(e.pointerId)) return
     if (pointers.current.size === 0 && (cameraRef.current === 'free' || cameraRef.current === 'free-overview')) armReturnRef.current()
   })
@@ -627,6 +639,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       <div
         style={{ display: 'contents' }}
         onPointerDownCapture={touchDown}
+        onPointerMoveCapture={touchMove}
+        onWheelCapture={() => cameraRef.current === 'follow' && lookAround()}
       >
       <DriveMap
         emphasis={emphasis}
@@ -648,9 +662,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         </span>
       </DriveMap>
       </div>
-      {/* 주행 중(내 차 따라가기)에는 지도를 손으로 못 움직이게 덮개를 씌워요 — 끌기 · 확대 · 휠 모두 지도에 닿지 않아요.
-          버튼 · 카드는 덮개보다 위에 있어서 그대로 눌려요. 경로 전체 보기에서는 덮개가 없어서 둘러볼 수 있어요 */}
-      {camera === 'follow' && <div className="drive-lock" aria-hidden="true" />}
 
       <div className="drive-stack" ref={stackRef}>
         {guide && (
