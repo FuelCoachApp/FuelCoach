@@ -470,11 +470,13 @@ export function MapView({
 
     if (path && path.length > 1) {
       const points = path.map(([x, y]) => new kakao.maps.LatLng(y, x))
-      // 바깥 테두리: 다크는 진한 남색, 라이트는 흰색 (지도 위에서 선이 또렷하게)
+      // 바깥 테두리: 라이트에서만 흰색 (지도 위에서 선이 또렷하게). 다크는 검은 테두리 없이 경로선만
       const light = document.documentElement.dataset.theme === 'light'
-      const casing = new kakao.maps.Polyline({ path: points, strokeWeight: 11, strokeColor: light ? '#FFFFFF' : '#15212C', strokeOpacity: 0.9, zIndex: 2 })
-      casing.setMap(map)
-      drawn.push(casing)
+      if (light) {
+        const casing = new kakao.maps.Polyline({ path: points, strokeWeight: 11, strokeColor: '#FFFFFF', strokeOpacity: 0.9, zIndex: 2 })
+        casing.setMap(map)
+        drawn.push(casing)
+      }
 
       const pieces =
         traffic && roads?.length

@@ -378,8 +378,9 @@ export default function TmapDriveMap({
     if (!ready || !map || !T || !path || path.length < 2) return
     const pts = path.map(([x, y]) => new T.LatLng(y, x))
     const light = !isDark()
+    // 바깥 테두리는 라이트에서만 흰색으로 (다크는 검은 테두리 없이 경로선만)
     const lines = [
-      new T.Polyline({ path: pts, strokeColor: light ? '#FFFFFF' : '#15212C', strokeWeight: 11, strokeOpacity: 0.9, zIndex: 1, map }),
+      ...(light ? [new T.Polyline({ path: pts, strokeColor: '#FFFFFF', strokeWeight: 11, strokeOpacity: 0.9, zIndex: 1, map })] : []),
       new T.Polyline({ path: pts, strokeColor: routeColor(), strokeWeight: 7, strokeOpacity: 1, zIndex: 2, map }),
     ]
     return () => lines.forEach(detach)
