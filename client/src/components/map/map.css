@@ -16,8 +16,8 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-color: rgba(var(--emph-rgb), 0.04);
-  box-shadow: inset 0 0 140px 24px rgba(var(--emph-rgb), 0.24);
+  background-color: rgba(var(--emph-rgb), 0.07);
+  box-shadow: inset 0 0 150px 30px rgba(var(--emph-rgb), 0.36); /* 조금 더 진하게 (예전 0.04 · 0.24) */
   animation:
     emphasis-in 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) both,
     emphasis-breathe 1.6s ease-in-out 0.9s 1;
