@@ -22,11 +22,11 @@
     emphasis-in 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) both,
     emphasis-breathe 1.6s ease-in-out 0.9s 1;
 }
-.map__emphasis--coach {
-  --emph-rgb: 46, 190, 125;
-}
-.map__emphasis--camera,
+.map__emphasis--coach,
 .map__emphasis--guide {
+  --emph-rgb: 46, 190, 125; /* 초록: 코칭 · 회전 직전 — 빨강은 단속카메라만 */
+}
+.map__emphasis--camera {
   --emph-rgb: 230, 72, 84;
 }
 .map__emphasis.map__emphasis--out {

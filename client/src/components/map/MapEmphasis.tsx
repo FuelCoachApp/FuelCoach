@@ -1,5 +1,5 @@
 // 주행 화면 가장자리에서 스며드는 강조 (카카오 지도 · 새 주행 지도가 같이 써요)
-//   coach 초록(코칭) · camera 빨강(단속카메라 과속) · guide 빨강(회전 직전)
+//   coach 초록(코칭) · guide 초록(회전 직전) · camera 빨강(단속카메라 — 이것만 빨강)
 import { useEffect, useState } from 'react'
 
 export type Emphasis = 'none' | 'coach' | 'camera' | 'guide'
