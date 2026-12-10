@@ -221,7 +221,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 감속해야 하는 모든 곳: 서버 지점(카메라 · 어린이보호구역 · 급커브 · 신호등 …) + 경로에서 만든 지점(회전 · 회전교차로 · 출구 · 톨게이트 · 목적지 · 정체 시작)
   const upcoming = geo && prog ? geo.coachPoints.map((p) => ({ point: p, distM: p.alongM - myAlong })) : []
   const coachingLog = useCoachingLog(upcoming, live.speedKmh)
-  const latchedCoach = useRef(new Set<string>()).current
+  const latchedCoach = useRef(new Map<string, number>()).current
   const { active, next } = pickAlerts(upcoming, live.speedKmh, latchedCoach)
   const [dismissedId, setDismissedId] = useState<string | null>(null)
   // 폰 센서: 지금 내리막이면 '발을 떼고 관성으로' (지도 고도로 찾은 내리막이 근처에 있으면 그 코칭으로 충분해서 안 해요) · 급회전 횟수

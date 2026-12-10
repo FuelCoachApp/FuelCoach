@@ -169,17 +169,26 @@ export type Upcoming = { point: CoachPoint; distM: number }
  *   active: 지금 알릴 지점 (알림 거리 안에 들어왔고, 아직 지나치지 않음)
  *   next  : 그다음 지점
  */
-export function pickAlerts(upcoming: Upcoming[], speedKmh: number, latched?: Set<string>) {
+export function pickAlerts(upcoming: Upcoming[], speedKmh: number, latched?: Map<string, number>) {
   const ahead = upcoming.filter((u) => u.distM > -15).sort((a, b) => a.distM - b.distM)
   // 한 번 코칭을 시작한 지점은 지나칠 때까지 계속 (발을 떼서 느려지면 필요한 거리도 줄어서, 안 그러면 카드가 꺼졌다 켜져요)
+  //   latched: 지점 id → 코칭을 시작한 거리(m). 그보다 50m 넘게 멀어지면(모의 주행을 처음부터 다시 · 경로가 바뀌어 뒤로 감)
+  //   붙잡아 둔 걸 풀어요 — 예전엔 풀지 않아서 '2.3km 앞 오르막'처럼 아주 먼 지점 코칭이 떴어요
   //   이미 목표 속도보다 느리면(알림 거리 0) 새로 시작하지 않아요 — 멈춰 있을 때 바로 옆 지점에 '0m 앞 … 발을 떼세요'가 뜨던 것
+  if (latched) {
+    const now = new Map(upcoming.map((u) => [u.point.id, u.distM]))
+    for (const [id, startM] of latched) {
+      const d = now.get(id)
+      if (d === undefined || d < -15 || d > startM + 50) latched.delete(id)
+    }
+  }
   const activeIdx = ahead.findIndex((u) => {
     if (latched?.has(u.point.id)) return true
     const at = alertDistance(u.point, speedKmh)
     return at > 0 && u.distM <= at
   })
   const active = activeIdx >= 0 ? ahead[activeIdx] : null
-  if (active && latched) latched.add(active.point.id)
+  if (active && latched && !latched.has(active.point.id)) latched.set(active.point.id, active.distM)
   const next = active ? ahead.slice(activeIdx + 1).find((u) => u.distM > 0) ?? null : ahead.find((u) => u.distM > 0) ?? null
   return { active, next }
 }
