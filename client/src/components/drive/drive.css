@@ -404,7 +404,7 @@
   animation: drive-bar-swap 0.35s ease-out;
 }
 .drive-bar__time small {
-  margin-left: 4px;
+  margin-left: 2px;
   font-size: 14px;
   font-weight: 700;
 }

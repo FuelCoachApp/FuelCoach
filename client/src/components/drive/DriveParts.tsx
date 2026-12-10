@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, typ
 import { updateVoice, voiceSettings } from '../../lib/voice'
 import { Icon, type IconName } from '../ui'
 import type { Maneuver } from '../../mocks/data'
-import { formatDistance, formatDuration } from '../../lib/geo'
+import { formatDistance, splitDuration } from '../../lib/geo'
 import { createStore } from '../../lib/store'
 import type { Glyph, HighwayStop, LaneArrow, Turn } from '../../lib/guidance'
 import './drive.css'
@@ -400,6 +400,24 @@ export function HipassChip({ label, fee }: { label: string; fee: string }) {
   )
 }
 
+/** 남은 시간: '1시간 37분' (1시간 안 되면 '37분') — 숫자는 크게, 시간 · 분은 작게 */
+function DurationText({ seconds }: { seconds?: number | null }) {
+  if (seconds == null) return <>--분</>
+  const { h, m } = splitDuration(seconds)
+  return (
+    <>
+      {h > 0 && (
+        <>
+          {h}
+          <small>시간</small>{' '}
+        </>
+      )}
+      {m}
+      <small>분</small>
+    </>
+  )
+}
+
 /* ---------------- 주행 하단 바 ---------------- */
 const SWAP_MS = 5000 // 목적지 ↔ 현재 위치 바꾸는 간격
 /** 아래 시간 칸: 도착 예정 시각('오후 3:38') ↔ 남은 시간('02:25 소요'). 누를 때마다 바뀌고, 고른 쪽을 기억해요 */
@@ -472,10 +490,7 @@ export function DriveBottomBar({ destName, destArea, hereName, hereArea, arrive,
             {etaMode === 'arrive' ? (
               arrive
             ) : (
-              <>
-                {remainS == null ? '--:--' : formatDuration(remainS)}
-                <small>소요</small>
-              </>
+              <DurationText seconds={remainS} />
             )}
           </b>
           <span>{remainKm}km</span>
