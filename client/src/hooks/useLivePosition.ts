@@ -69,6 +69,7 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
   const watchStartedAt = useRef(0)
   const pendingFix = useRef<GeolocationPosition | null>(null)
   const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const fallbackTried = useRef(false) // 시간 초과 뒤 빠른 위치를 한 번 물어봤는지
 
   /** GPS 한 번 받은 값을 반영 */
   const apply = useCallback((p: GeolocationPosition) => {
@@ -126,6 +127,26 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
     //   watchPosition 은 위치가 바뀔 때만 새 값을 줘서, 멈춰 있거나 컴퓨터(와이파이 위치)에서는
     //   timeout(15초)마다 '시간 초과' 오류가 와요. 그때마다 안내가 떴다 사라지던 문제였어요. 감시는 계속 돌아가요.
     if ((posRef.current || pendingFix.current) && e.code !== e.PERMISSION_DENIED) return
+    // 처음 위치를 15초 안에 못 받았을 때(시간 초과): 바로 '오래 걸려요'를 띄우지 않고, 빠른 방법으로 한 번 더 물어요.
+    //   정확한 GPS(enableHighAccuracy + 새로 잰 위치만)는 실내 · 컴퓨터(와이파이 위치)에서 한참 걸리거나 안 와요.
+    //   와이파이 · 기지국 위치(정확도 낮음, 2분 안에 잰 값도 OK)는 보통 바로 와요 → 그걸로 먼저 시작하고, 정확한 위치가 오면 바뀌어요
+    if (e.code === e.TIMEOUT && !fallbackTried.current) {
+      fallbackTried.current = true
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          if (!posRef.current) applyRef.current(p)
+        },
+        () => {
+          if (!posRef.current) setStatus('error')
+        },
+        { enableHighAccuracy: false, maximumAge: 120000, timeout: 10000 },
+      )
+      return
+    }
+    if (e.code === e.TIMEOUT && fallbackTried.current && !posRef.current) {
+      // 빠른 방법도 기다리는 중이면 그 결과를 봐요 (위 콜백이 'error' 로 바꿔요)
+      return
+    }
     setStatus(e.code === e.PERMISSION_DENIED ? 'denied' : e.code === e.POSITION_UNAVAILABLE ? 'unavailable' : 'error')
   }, [])
 
@@ -138,6 +159,7 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
     }
     setStatus((s) => (s === 'ok' ? s : 'locating'))
     watchStartedAt.current = Date.now()
+    fallbackTried.current = false
     filter.current.reset()
     const id = navigator.geolocation.watchPosition(apply, onError, {
       enableHighAccuracy: true,
