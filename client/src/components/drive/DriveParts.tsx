@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, typ
 import { updateVoice, voiceSettings } from '../../lib/voice'
 import { Icon, type IconName } from '../ui'
 import type { Maneuver } from '../../mocks/data'
-import { formatDistance } from '../../lib/geo'
+import { formatDistance, formatDuration } from '../../lib/geo'
+import { createStore } from '../../lib/store'
 import type { Glyph, HighwayStop, LaneArrow, Turn } from '../../lib/guidance'
 import './drive.css'
 
@@ -401,6 +402,8 @@ export function HipassChip({ label, fee }: { label: string; fee: string }) {
 
 /* ---------------- 주행 하단 바 ---------------- */
 const SWAP_MS = 5000 // 목적지 ↔ 현재 위치 바꾸는 간격
+/** 아래 시간 칸: 도착 예정 시각('오후 3:38') ↔ 남은 시간('02:25 소요'). 누를 때마다 바뀌고, 고른 쪽을 기억해요 */
+export const etaView = createStore<{ mode: 'arrive' | 'left' }>('soz.etaView', { mode: 'arrive' })
 type BottomBarProps = {
   destName: string
   destArea: string
@@ -408,11 +411,15 @@ type BottomBarProps = {
   hereName?: string | null
   hereArea?: string | null
   arrive: string
+  /** 남은 시간(초) — 시간 칸을 누르면 '02:25 소요'로 보여요. 모르면 '--:--' */
+  remainS?: number | null
   remainKm: number | string
   onRefresh?: () => void
   onMenu?: () => void
 }
-export function DriveBottomBar({ destName, destArea, hereName, hereArea, arrive, remainKm, onRefresh, onMenu }: BottomBarProps) {
+export function DriveBottomBar({ destName, destArea, hereName, hereArea, arrive, remainS, remainKm, onRefresh, onMenu }: BottomBarProps) {
+  const etaMode = etaView.useValue().mode
+  const toggleEta = () => etaView.set((v) => ({ mode: v.mode === 'arrive' ? 'left' : 'arrive' }))
   // 5초마다 목적지 ↔ 현재 위치를 번갈아 보여요
   const [showHere, setShowHere] = useState(false)
   //   (이름이 바뀔 때마다 처음부터 세지 않게 '이름이 있는지'만 봐요 — 고속도로에선 이름이 자주 바뀌어요)
@@ -455,10 +462,24 @@ export function DriveBottomBar({ destName, destArea, hereName, hereArea, arrive,
             </>
           )}
         </div>
-        <div className="drive-bar__eta">
-          {arrive}
+        <button
+          type="button"
+          className="drive-bar__eta"
+          onClick={toggleEta}
+          aria-label={etaMode === 'arrive' ? '도착 예정 시각 (누르면 남은 시간)' : '남은 시간 (누르면 도착 예정 시각)'}
+        >
+          <b key={etaMode} className="drive-bar__time">
+            {etaMode === 'arrive' ? (
+              arrive
+            ) : (
+              <>
+                {remainS == null ? '--:--' : formatDuration(remainS)}
+                <small>소요</small>
+              </>
+            )}
+          </b>
           <span>{remainKm}km</span>
-        </div>
+        </button>
       </div>
       {onMenu ? (
         <button className="drive-bar__btn" onClick={onMenu} aria-label="주행 세부설정">

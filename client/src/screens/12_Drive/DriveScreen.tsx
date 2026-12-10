@@ -745,6 +745,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         hereName={hereName?.name}
         hereArea={hereName?.area}
         arrive={route ? formatArrival(remainingS) : '--:--'}
+        remainS={route ? remainingS : null}
         remainKm={route ? (remainingM / 1000).toFixed(1) : '-'}
         onRefresh={handleRefresh}
         onMenu={() => setSheet('menu')}
