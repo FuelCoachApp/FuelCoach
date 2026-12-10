@@ -8,7 +8,7 @@ import { cumulative, type LngLat } from '../../lib/geo'
 
 type Pt = { x: number; y: number }
 
-/** 방향 화살표 후보를 경로를 따라 이 간격(m)마다 만들어 두고, 화면에서 서로 이만큼(px) 떨어진 것만 그려요 */
+/** 방향 화살표 후보를 경로를 따라 이 간격(m)마다 고정해 두고, 화면에서 대략 이만큼(px) 간격이 되도록 2^k 개마다 하나씩 그려요 */
 const ARROW_STEP_M = 20
 const ARROW_GAP_PX = 70
 
@@ -109,30 +109,33 @@ export function CoachWaveCanvas({
           line(bp)
         }
       }
-      // 3) 진행 방향 화살표 (흰 '^'): 화면 안에 있는 것만, 앞 화살표와 ARROW_GAP_PX 넘게 떨어진 것만
+      // 3) 진행 방향 화살표 (흰 '^'): 경로 위 고정 지점(20m 간격 후보)에만 그려요.
+      //    확대·축소해도 화살표가 경로를 따라 미끄러지지 않고 그 자리에 붙어 있어요 — 간격만 2배씩 촘촘/듬성해지고,
+      //    크기는 경로선 굵기에 맞춘 고정 크기라 바뀌지 않아요.
       if (marks.length) {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.95)'
-        let lastX = -1e9
-        let lastY = -1e9
-        for (const [p, q] of marks) {
-          const a = projectRef.current(p)
-          if (!a || a.x < -20 || a.y < -20 || a.x > w + 20 || a.y > h + 20) continue
-          if (Math.hypot(a.x - lastX, a.y - lastY) < ARROW_GAP_PX) continue
-          const b = projectRef.current(q)
+        const scr = marks.map(([p]) => projectRef.current(p))
+        for (let i = 0; i < marks.length; i++) {
+          const a = scr[i]
+          if (!a || !Number.isFinite(a.x) || a.x < -20 || a.y < -20 || a.x > w + 20 || a.y > h + 20) continue
+          // 이 근처에서 후보끼리 화면상 간격 → 몇 개마다 하나씩 그릴지 (1, 2, 4, 8 … 개마다)
+          const n = scr[i + 1] ?? scr[i - 1]
+          const local = n ? Math.hypot(n.x - a.x, n.y - a.y) : ARROW_GAP_PX
+          const every = local > 0 ? 2 ** Math.max(0, Math.ceil(Math.log2(ARROW_GAP_PX / local))) : 1
+          if (!Number.isFinite(every) || every > 4096 || (i + 1) % every !== 0) continue
+          const b = projectRef.current(marks[i][1])
           if (!b) continue
           const ang = Math.atan2(b.y - a.y, b.x - a.x)
           if (!Number.isFinite(ang) || Math.hypot(b.x - a.x, b.y - a.y) < 0.01) continue
-          lastX = a.x
-          lastY = a.y
           ctx.save()
           ctx.translate(a.x, a.y)
           ctx.rotate(ang)
-          // 진행 방향(+x)을 가리키는 납작한 화살촉 — 가운데가 살짝 파인 모양
+          // 진행 방향(+x)을 가리키는 납작한 화살촉 — 경로선(8px) 안에 쏙 들어가는 고정 크기
           ctx.beginPath()
           ctx.moveTo(4, 0)
-          ctx.lineTo(-3, -4.5)
+          ctx.lineTo(-3, -3.6)
           ctx.lineTo(-1.5, 0)
-          ctx.lineTo(-3, 4.5)
+          ctx.lineTo(-3, 3.6)
           ctx.closePath()
           ctx.fill()
           ctx.restore()
