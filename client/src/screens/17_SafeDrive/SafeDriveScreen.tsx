@@ -95,17 +95,8 @@ export function SafeDriveScreen() {
   const cameraSaid = useCameraVoice(upcoming, live.speedKmh, voice.guideOn, voice.guideVol)
   const [pulse, setPulse] = useState<Emphasis>('none')
   const [pulseKey, setPulseKey] = useState(0)
-  // 단속카메라 빨간 깜빡임 (주행 화면과 같아요: 600m · 300m 앞 한 번씩, 600m 안 과속이면 계속)
-  const camFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => {
-    if (camFlashTimer.current) clearTimeout(camFlashTimer.current)
-  }, [])
-  const overspeed = useCameraFlash(upcoming, live.speedKmh, live.displayKmh, () => {
-    setPulse('camera')
-    setPulseKey((k) => k + 1)
-    if (camFlashTimer.current) clearTimeout(camFlashTimer.current)
-    camFlashTimer.current = setTimeout(() => setPulse('none'), 2600)
-  })
+  // 단속카메라 빨간 깜빡임 (주행 화면과 같아요: 카메라 600m 안에서 제한속도를 넘을 때만)
+  const overspeed = useCameraFlash(upcoming, live.displayKmh)
   const alertId = coachAlert?.id ?? null
   // 같은 지점은 1분 안에 다시 울리지 않아요 (알림이 잠깐 꺼졌다 켜져도 반복하지 않게)
   const announced = useRef(new Map<string, number>())
@@ -228,7 +219,7 @@ export function SafeDriveScreen() {
   return (
     <main className="screen screen--map">
       <DriveMap
-        emphasis={overspeed ? 'camera' : pulse}
+        emphasis={overspeed ? 'camera' : cardShown && active?.point.type !== 'CAMERA' ? 'coach-hold' : pulse}
         emphasisKey={pulseKey}
         markers={nearby.points}
         fitRoute={false}

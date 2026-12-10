@@ -23,6 +23,7 @@
     emphasis-breathe 1.6s ease-in-out 0.9s 1;
 }
 .map__emphasis--coach,
+.map__emphasis--coach-hold,
 .map__emphasis--guide {
   --emph-rgb: 46, 190, 125; /* 초록: 코칭 · 회전 직전 — 빨강은 단속카메라만 */
 }
@@ -37,6 +38,12 @@
   animation:
     emphasis-in 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) both,
     emphasis-blink 1.4s ease-in-out 0.9s infinite;
+}
+/* 코칭 구간: 코칭 카드가 떠 있는 동안(그 지점을 지날 때까지) 초록으로 천천히 계속 깜빡여요 */
+.map__emphasis--coach-hold {
+  animation:
+    emphasis-in 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) both,
+    emphasis-blink 1.6s ease-in-out 0.9s infinite;
 }
 @keyframes emphasis-blink {
   50% { opacity: 0.3; }

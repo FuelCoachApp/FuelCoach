@@ -606,15 +606,17 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   else if (toast) status = { text: toast }
   else if (sim) status = { text: '모의 주행 중 · 기록에 남지 않아요' }
 
-  // 단속카메라 빨간 깜빡임 (hooks/useCameraFlash): 600m · 300m 앞(시속 80km↑ 1km도)에서 한 번씩, 600m 안에서 과속이면 줄일 때까지 계속
-  const overspeed = useCameraFlash(upcoming, live.speedKmh, live.displayKmh, () => firePulse('camera'))
+  // 단속카메라 빨간 깜빡임 (hooks/useCameraFlash): 카메라 600m 안에서 제한속도를 넘을 때만, 줄일 때까지 계속
+  const overspeed = useCameraFlash(upcoming, live.displayKmh)
   const aheadCamera = upcomingCamera(upcoming)
   // 하단 바에 목적지와 번갈아 보여 줄 현재 위치 이름
   const hereName = useHereName(live.pos)
   // 고속도로 모드: 고속도로를 달리는 중이면 앞으로 나올 IC · JC · 휴게소 · 톨게이트를 오른쪽에 (티맵처럼)
   const onExpressway = !!(geo && route && prog && isExpressway(roadNameAt(route.roads ?? [], geo.cum, myAlong)))
   const hwStops = onExpressway && geo ? highwayStops(geo.guides, myAlong) : []
-  const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : overspeed ? 'camera' : pulse
+  // 화면 가장자리 깜빡임: 단속카메라 과속 빨강 > 코칭 카드가 떠 있는 동안 계속 초록 > 한 번 깜빡(회전 직전 등)
+  const coaching = !!cardShown && active?.point.type !== 'CAMERA'
+  const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : overspeed ? 'camera' : coaching ? 'coach-hold' : pulse
 
   return (
     <main className="screen screen--map">
