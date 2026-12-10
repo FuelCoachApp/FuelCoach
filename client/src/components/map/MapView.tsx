@@ -2,7 +2,7 @@
 // 이 컴포넌트 안만 바꾸면 모든 화면에 적용돼요.
 //
 // 좌표는 서버와 똑같이 [경도, 위도] 순서로 받아요. (카카오 LatLng은 위도가 먼저라 안에서 바꿔 줘요)
-import { runCoachWave } from '../../lib/coachWave'
+import { CoachWaveCanvas } from './CoachWaveCanvas'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { themeStore } from '../../lib/theme'
@@ -520,29 +520,14 @@ export function MapView({
     return () => drawn.forEach((o) => o.setMap(null))
   }, [state, path, altPaths, routePoints, markers, roads, traffic, themeKey])
 
-  // 3-1) 코칭 구간 물결 (경로선 위)
-  const coachKey = (coachSections ?? []).map((p) => `${p[0]?.join(',')}>${p[p.length - 1]?.join(',')}`).join('|')
-  useEffect(() => {
+  // 3-1) 코칭 구간 물결: 지도 위 캔버스에 그려요 (CoachWaveCanvas). 좌표 → 지도 판 안 화면 위치
+  const projectWave = (p: LngLat) => {
     const map = mapRef.current
-    if (state !== 'ready' || !map || !coachSections?.length) return
-    const { kakao } = window
-    const toLL = (pts: LngLat[]) => pts.map(([x, y]) => new kakao.maps.LatLng(y, x))
-    return runCoachWave<any>(
-      coachSections,
-      routeColor(),
-      (pts, color, opacity, zIndex) => {
-        const line = new kakao.maps.Polyline({ path: toLL(pts), strokeWeight: 7, strokeColor: color, strokeOpacity: opacity, zIndex })
-        line.setMap(map)
-        return line
-      },
-      (line, pts) => {
-        line.setPath(toLL(pts))
-        return true
-      },
-      (line) => line.setMap(null),
-    )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, coachKey, themeKey])
+    const kakao = window.kakao
+    if (!map || !kakao?.maps || typeof map.getProjection !== 'function') return null
+    const pt = map.getProjection().containerPointFromCoords(new kakao.maps.LatLng(p[1], p[0]))
+    return pt ? { x: pt.x, y: pt.y } : null
+  }
 
   // 3-0) 고정 핀: 그 좌표에 꽂아 둬요 (화면 가운데 핀(centerPin)과 달리 지도를 움직여도 위치가 안 바뀌어요)
   const pinKey = pin ? `${pin[0]},${pin[1]}` : ''
@@ -907,7 +892,13 @@ export function MapView({
       aria-label="지도"
     >
       {real ? (
-        <div ref={boxRef} className="map__kakao" style={driveBoxStyle} />
+        <>
+          <div ref={boxRef} className="map__kakao" style={driveBoxStyle} />
+          {/* 지도 판과 같은 크기 · 같은 회전으로 겹쳐서, 지도 판 기준 좌표가 그대로 맞아요 */}
+          {state === 'ready' && coachSections?.length ? (
+            <CoachWaveCanvas sections={coachSections} project={projectWave} color={routeColor()} style={driveBoxStyle} />
+          ) : null}
+        </>
       ) : (
         <>
           <svg className="map__svg" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden>

@@ -378,3 +378,13 @@
   z-index: 0; /* 지도 안쪽 레이어가 위에 얹은 버튼을 덮지 않게 한 겹으로 묶어요 */
   background: var(--map-bg);
 }
+
+/* 코칭 구간 물결 캔버스: 지도 바로 위, 내 차 · 버튼보다는 아래 (CoachWaveCanvas) */
+.map__wave {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}

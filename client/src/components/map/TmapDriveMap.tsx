@@ -9,6 +9,7 @@
 //   Map(setCenter · getCenter · setZoom · getZoom · setBearing · getBearing · setMapType · screenToReal · on · off · destroy)
 //   LatLng · Point · Marker(iconHTML) · Polyline
 import { runCoachWave } from '../../lib/coachWave'
+import { CoachWaveCanvas } from './CoachWaveCanvas'
 import { useEffect, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
 import { distanceM } from '../../lib/geo'
@@ -356,13 +357,23 @@ export default function TmapDriveMap({
     return () => lines.forEach(detach)
   }, [ready, styleRev, path, themeKey])
 
-  /* 3-0) 코칭 구간 물결: 경로색보다 밝게 + 밝은 띠가 앞으로 흘러가요 (lib/coachWave)
-   *      선 모양을 바꾸는 함수(setPath)가 있으면 쓰고, 없으면 지우고 새로 그려요 */
+  /* 3-0) 코칭 구간 물결: 지도 위 캔버스에 그려요 (CoachWaveCanvas — 진짜 그라데이션, 초당 60번)
+   *      티맵에 좌표 → 화면 위치 함수(realToScreen)가 없으면 예전처럼 지도 선으로 그려요 */
+  const projectWave = (p: LngLat) => {
+    const map = mapRef.current
+    const T = window.Tmapv3
+    if (!map || !T || typeof map.realToScreen !== 'function') return null
+    const r = map.realToScreen(new T.LatLng(p[1], p[0]))
+    const x = Number(r?.x ?? r?._x ?? r?.getX?.())
+    const y = Number(r?.y ?? r?._y ?? r?.getY?.())
+    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null
+  }
+  const canProject = ready && typeof mapRef.current?.realToScreen === 'function'
   const coachKey = (coachSections ?? []).map((p) => `${p[0]?.join(',')}>${p[p.length - 1]?.join(',')}`).join('|')
   useEffect(() => {
     const map = mapRef.current
     const T = window.Tmapv3
-    if (!ready || !map || !T || !coachSections?.length) return
+    if (!ready || !map || !T || !coachSections?.length || canProject) return
     const toLL = (pts: LngLat[]) => pts.map(([x, y]) => new T.LatLng(y, x))
     return runCoachWave<any>(
       coachSections,
@@ -376,7 +387,7 @@ export default function TmapDriveMap({
       detach,
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, styleRev, coachKey, themeKey])
+  }, [ready, styleRev, coachKey, themeKey, canProject])
 
   /* 3-1) 출발 · 경유 · 도착 (아이콘 + 글자, 카카오 지도와 같은 모양) */
   const rpKey = (routePoints ?? []).map((p) => `${p.kind}:${p.x},${p.y}:${p.label ?? ''}`).join('|')
@@ -639,6 +650,7 @@ export default function TmapDriveMap({
   return (
     <div ref={rootRef} className="map map--real map--tmap" aria-label="지도">
       <div ref={boxRef} className="map__tmap" />
+      {canProject && coachSections?.length ? <CoachWaveCanvas sections={coachSections} project={projectWave} color={routeColor()} /> : null}
       {following && vehicle && <span className={`map-car map-car--fixed map-car--${vTone}`} style={{ top: `${anchorY * 100}%` }} aria-label="내 차 위치" />}
       {children}
       <MapEmphasis emphasis={emphasis} emphasisKey={emphasisKey} />
