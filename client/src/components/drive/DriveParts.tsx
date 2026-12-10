@@ -179,7 +179,7 @@ type NavCardProps = {
   distance: string
   /** '다음' 칸 (우회전 1.2km). 없으면 숨겨요 */
   next?: string | null
-  /** 차로 안내 그림 — 길찾기가 실제 차로 정보를 주지 않아서, 도는 방향으로 왼쪽 · 오른쪽 차로만 밝게 해요 (lib/guidance laneHint) */
+  /** 차로 안내 — 길찾기가 실제 차로 정보를 주지 않아서, 지어낸 차로 없이 도는 방향 화살표 하나 + '오른쪽 차로로' (lib/guidance laneHint) */
   lanes?: readonly Lane[]
   activeLanes?: number[]
   /** 그림 옆 글자: '오른쪽 차로로' */

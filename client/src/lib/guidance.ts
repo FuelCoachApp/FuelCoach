@@ -371,13 +371,12 @@ export function stageSayM(stage: VoiceStage) {
 
 /* ---------- 차로 안내 ----------
    카카오 길찾기(웹 API)는 실제 차로 수 · 차로별 화살표를 주지 않아요 (내비 앱 SDK에만 있어요).
-   그래서 '다음에 어느 쪽으로 도는지'로 가야 할 쪽 차로만 알려줘요 (몇 차로인지는 말하지 않아요).
-   그림은 우리나라 교차로에서 가장 흔한 3차로 모양으로 그려요:
-     교차로(좌 · 우회전 · U턴) → [좌회전] [직진] [직진+우회전]
-     방향 · 출구(고속도로 · 옆길) → 갈라지는 쪽 차로만 비스듬한 화살표 */
+   예전엔 흔한 3차로 모양([좌회전][직진][직진+우회전])을 그려서 실제 도로와 안 맞았어요.
+   이제 지어낸 차로는 그리지 않고, 확실히 아는 것만 보여 줘요: 어느 쪽 차로로 붙어야 하는지 + 도는 방향 화살표 하나 */
 export type LaneArrow = 'up' | 'left' | 'right' | 'uturn' | 'bear-left' | 'bear-right' | 'up-left' | 'up-right'
 export type LaneHint = {
   side: 'left' | 'right'
+  /** 도는 방향 화살표 하나 (지어낸 옆 차로 없이) */
   lanes: LaneArrow[]
   active: number[]
   /** 카드에 쓰는 말 */
@@ -390,21 +389,19 @@ export type LaneHint = {
 export function laneHint(g: GuideOnPath | null): LaneHint | null {
   if (!g) return null
   const t = g.type
-  const hint = (side: 'left' | 'right', lanes: LaneArrow[], active: number[], uturn = false): LaneHint => ({
+  const hint = (side: 'left' | 'right', arrow: LaneArrow, uturn = false): LaneHint => ({
     side,
-    lanes,
-    active,
+    lanes: [arrow],
+    active: [0],
     text: uturn ? '가장 왼쪽 차로로' : side === 'left' ? '왼쪽 차로로' : '오른쪽 차로로',
     voice: uturn ? '가장 왼쪽 차로로 이동하세요.' : side === 'left' ? '왼쪽 차로로 이동하세요.' : '오른쪽 차로로 이동하세요.',
   })
   if (g.group === 'turn') {
-    // 교차로에서 도는 경우: 좌회전 차로 · 직진 · 직진+우회전 (우회전은 보통 맨 오른쪽 차로에서 직진과 같이 해요)
-    if (g.turn === 'left') return hint('left', ['left', 'up', 'up-right'], [0])
-    if (g.turn === 'uturn') return hint('left', ['uturn', 'up', 'up-right'], [0], true)
-    if (g.turn === 'right') return hint('right', ['left', 'up', 'up-right'], [2])
-    // 왼쪽 · 오른쪽 방향(갈림길) · 왼쪽 · 오른쪽 직진
-    if (g.turn === 'bear-left') return hint('left', ['bear-left', 'up', 'up'], [0])
-    if (g.turn === 'bear-right') return hint('right', ['up', 'up', 'bear-right'], [2])
+    if (g.turn === 'left') return hint('left', 'left')
+    if (g.turn === 'uturn') return hint('left', 'uturn', true)
+    if (g.turn === 'right') return hint('right', 'right')
+    if (g.turn === 'bear-left') return hint('left', 'bear-left')
+    if (g.turn === 'bear-right') return hint('right', 'bear-right')
     return null
   }
   if (g.group === 'highway') {
@@ -413,9 +410,9 @@ export function laneHint(g: GuideOnPath | null): LaneHint | null {
     else if (/오른쪽/.test(g.word)) side = 'right'
     else if (t === 7 || t === 42) side = 'right' // 방향 없는 고속도로 출구는 대부분 오른쪽이에요
     if (!side) return null
-    return side === 'left' ? hint('left', ['bear-left', 'up', 'up'], [0]) : hint('right', ['up', 'up', 'bear-right'], [2])
+    return side === 'left' ? hint('left', 'bear-left') : hint('right', 'bear-right')
   }
-  if (g.group === 'road' && (t === 16 || t === 17)) return hint('right', ['up', 'up', 'bear-right'], [2]) // 고가도로 · 지하차도 옆길
+  if (g.group === 'road' && (t === 16 || t === 17)) return hint('right', 'bear-right') // 고가도로 · 지하차도 옆길
   return null
 }
 
