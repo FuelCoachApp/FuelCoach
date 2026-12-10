@@ -768,7 +768,13 @@ export default function TmapDriveMap({
     <div ref={rootRef} className="map map--real map--tmap" aria-label="지도">
       <div ref={boxRef} className="map__tmap" />
       {canProject && (coachSections?.length || path) ? (
-        <CoachWaveCanvas sections={coachSections} routePath={path} project={projectWave} color={routeColor()} />
+        <CoachWaveCanvas
+          sections={coachSections}
+          routePath={path}
+          project={projectWave}
+          color={routeColor()}
+          corners={{ casing: darken(routeColor(), 0.38), casingW: 12, line: routeColor(), lineW: 8 }}
+        />
       ) : null}
       {following && vehicle && <span className={`map-car map-car--fixed map-car--${vTone}`} style={{ top: `${anchorY * 100}%` }} aria-label="내 차 위치" />}
       {children}

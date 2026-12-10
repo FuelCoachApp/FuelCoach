@@ -17,6 +17,7 @@ export function CoachWaveCanvas({
   routePath,
   project,
   color,
+  corners,
   style,
 }: {
   sections: LngLat[][] | null | undefined
@@ -26,6 +27,8 @@ export function CoachWaveCanvas({
   project: (p: LngLat) => Pt | null
   /** 경로선 색 (#rrggbb) */
   color: string
+  /** 지도가 경로선 꺾이는 곳을 둥글게만 그릴 때(티맵): 꺾이는 곳 바깥을 각지게 메워 줘요 */
+  corners?: { casing: string; casingW: number; line: string; lineW: number } | null
   style?: CSSProperties
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -49,8 +52,20 @@ export function CoachWaveCanvas({
         if (seg.length >= 2) marks.push([seg[0], seg[seg.length - 1]])
       }
     }
+    // 꺾이는 곳 후보: 경로에서 방향이 8° 넘게 바뀌는 점 (앞뒤 점과 함께)
+    const bends: [LngLat, LngLat, LngLat][] = []
+    if (corners && routePath && routePath.length > 2) {
+      const k = Math.cos((routePath[0][1] * Math.PI) / 180)
+      for (let i = 1; i < routePath.length - 1; i++) {
+        const [a, b, c] = [routePath[i - 1], routePath[i], routePath[i + 1]]
+        const h1 = Math.atan2(b[1] - a[1], (b[0] - a[0]) * k)
+        const h2 = Math.atan2(c[1] - b[1], (c[0] - b[0]) * k)
+        const turn = Math.abs(((h2 - h1 + 3 * Math.PI) % (2 * Math.PI)) - Math.PI)
+        if (turn > (8 * Math.PI) / 180) bends.push([a, b, c])
+      }
+    }
     const clear = () => ctx.clearRect(0, 0, canvas.width, canvas.height)
-    if (!secs.length && !marks.length) {
+    if (!secs.length && !marks.length && !bends.length) {
       clear()
       return
     }
@@ -86,7 +101,46 @@ export function CoachWaveCanvas({
       ctx.clearRect(0, 0, w, h)
       ctx.lineWidth = 8 // 지도 경로선(안쪽 선)과 같은 굵기로 그 위에 덮어요
       ctx.lineCap = 'round'
-      ctx.lineJoin = 'round'
+      ctx.lineJoin = 'miter' // 꺾이는 곳은 둥글지 않고 각지게
+      ctx.miterLimit = 3
+      // 0) 경로선 꺾이는 곳 바깥 모서리를 각지게 메워요 (테두리 색 → 안쪽 선 색 순서)
+      if (corners && bends.length) {
+        for (const [pa, pb, pc] of bends) {
+          const B = projectRef.current(pb)
+          if (!B || B.x < -40 || B.y < -40 || B.x > w + 40 || B.y > h + 40) continue
+          const A = projectRef.current(pa)
+          const C = projectRef.current(pc)
+          if (!A || !C) continue
+          const l1 = Math.hypot(B.x - A.x, B.y - A.y)
+          const l2 = Math.hypot(C.x - B.x, C.y - B.y)
+          if (l1 < 0.5 || l2 < 0.5) continue
+          const d1 = { x: (B.x - A.x) / l1, y: (B.y - A.y) / l1 }
+          const d2 = { x: (C.x - B.x) / l2, y: (C.y - B.y) / l2 }
+          const cross = d1.x * d2.y - d1.y * d2.x
+          const cos = d1.x * d2.x + d1.y * d2.y
+          const theta = Math.acos(Math.max(-1, Math.min(1, cos))) // 꺾인 각도
+          if (theta < 0.1 || theta > 2.1) continue // 거의 직진이거나 유턴처럼 너무 급하면 그대로
+          const side = cross > 0 ? -1 : 1 // 바깥쪽
+          const n1 = { x: -d1.y * side, y: d1.x * side }
+          const n2 = { x: -d2.y * side, y: d2.x * side }
+          const mx = n1.x + n2.x
+          const my = n1.y + n2.y
+          const ml = Math.hypot(mx, my) || 1
+          const miter = 1 / Math.cos(theta / 2)
+          const wedge = (half: number, fill: string) => {
+            ctx.fillStyle = fill
+            ctx.beginPath()
+            ctx.moveTo(B.x, B.y)
+            ctx.lineTo(B.x + n1.x * half, B.y + n1.y * half)
+            ctx.lineTo(B.x + (mx / ml) * half * miter, B.y + (my / ml) * half * miter)
+            ctx.lineTo(B.x + n2.x * half, B.y + n2.y * half)
+            ctx.closePath()
+            ctx.fill()
+          }
+          wedge(corners.casingW / 2, corners.casing)
+          wedge(corners.lineW / 2, corners.line)
+        }
+      }
       for (const s of secs) {
         const pts = toScreen(s.path)
         if (!pts) continue
@@ -148,7 +202,7 @@ export function CoachWaveCanvas({
       clear()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, routeKey, color])
+  }, [key, routeKey, color, corners?.casing, corners?.line])
 
   return <canvas ref={ref} className="map__wave" style={style} aria-hidden="true" />
 }

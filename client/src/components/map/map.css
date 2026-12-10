@@ -396,3 +396,9 @@
   z-index: 0;
   pointer-events: none;
 }
+
+/* 주행 화면 경로선: 꺾이는 곳을 둥글지 않고 각지게 (카카오 지도는 선을 SVG 로 그려요) */
+.map--drive .map__kakao svg path {
+  stroke-linejoin: miter;
+  stroke-miterlimit: 3;
+}
