@@ -20,8 +20,8 @@ export function SplashScreen() {
   return (
     <main className="screen splash">
       <div className="splash__center">
-        {/* TODO(디자인): 로고 · 워드마크가 나오면 이 칸에 넣기 (지금은 빈 자리) */}
-        <div className="splash__logo" role="img" aria-label="FuelCoach" />
+        {/* 앱 로고 (client/public/logo.png — 둥근 흰 판 + 잎 모양, 모서리는 투명) */}
+        <img className="splash__logo" src="/logo.png" alt="연비 코칭" width={112} height={112} />
       </div>
       <section className="splash__tips" aria-label="알고 계셨나요?">
         <p className="splash__tips-title">알고 계셨나요?</p>
