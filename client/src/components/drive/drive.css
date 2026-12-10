@@ -405,7 +405,7 @@
 }
 .drive-bar__time .drive-bar__ampm {
   margin: 0 3px 0 0; /* .drive-bar__eta span 의 왼쪽 여백(km 칸용)을 없애요 */
-  font-size: 50%; /* 시각 숫자의 반 */
+  font-size: 15px; /* 시각 숫자(22px)보다 작게 */
   font-weight: 700;
 }
 .drive-bar__time small {
