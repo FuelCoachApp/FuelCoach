@@ -172,7 +172,12 @@ export type Upcoming = { point: CoachPoint; distM: number }
 export function pickAlerts(upcoming: Upcoming[], speedKmh: number, latched?: Set<string>) {
   const ahead = upcoming.filter((u) => u.distM > -15).sort((a, b) => a.distM - b.distM)
   // 한 번 코칭을 시작한 지점은 지나칠 때까지 계속 (발을 떼서 느려지면 필요한 거리도 줄어서, 안 그러면 카드가 꺼졌다 켜져요)
-  const activeIdx = ahead.findIndex((u) => latched?.has(u.point.id) || u.distM <= alertDistance(u.point, speedKmh))
+  //   이미 목표 속도보다 느리면(알림 거리 0) 새로 시작하지 않아요 — 멈춰 있을 때 바로 옆 지점에 '0m 앞 … 발을 떼세요'가 뜨던 것
+  const activeIdx = ahead.findIndex((u) => {
+    if (latched?.has(u.point.id)) return true
+    const at = alertDistance(u.point, speedKmh)
+    return at > 0 && u.distM <= at
+  })
   const active = activeIdx >= 0 ? ahead[activeIdx] : null
   if (active && latched) latched.add(active.point.id)
   const next = active ? ahead.slice(activeIdx + 1).find((u) => u.distM > 0) ?? null : ahead.find((u) => u.distM > 0) ?? null

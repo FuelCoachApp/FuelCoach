@@ -67,6 +67,7 @@ const REROUTE_GAP_MS = 6000 // 재탐색끼리 최소 간격 (새 경로를 받�
 const TURN_WINDOW_M = 10 // 지도를 돌릴 방향을 내 차 앞뒤 몇 m 사이로 볼지 (작을수록 모퉁이에 딱 맞춰 돌아요)
 const STRAIGHT_VOICE_M = 1500 // 다음 안내가 이만큼 넘게 멀면 '○○로를 따라 몇 킬로미터 직진입니다'
 const END_COUNTDOWN_S = 5 // 주행 종료를 누르고 실제로 끝나기까지
+const START_CONGESTION_SKIP_M = 100 // 경로 처음 이만큼 안에서 시작하는 서행 · 정체 구간은 코칭하지 않아요
 
 
 /* ---------- 경로에서 감속 지점 만들기 (코칭용) ----------
@@ -106,6 +107,8 @@ function slowdownPoints(guides: GuideOnPath[], route: { path: LngLat[]; roads?: 
   roads.forEach((r, i) => {
     const target = slowOf(r.trafficState)
     if (!target || slowOf(roads[i - 1]?.trafficState)) return // 느린 구간이 시작되는 곳만
+    // 출발하는 길(경로 처음 100m 안)이 이미 느린 구간이면 빼요 — 이미 그 안에 있어서 '0m 앞 정체 구간'만 떠요
+    if ((cum[r.from] ?? 0) < START_CONGESTION_SKIP_M) return
     const [x, y] = route.path[r.from] ?? route.path[0]
     out.push({ id: `traffic:${r.from}`, type: 'CONGESTION', x, y, alongM: cum[r.from] ?? 0, attrs: { label: target === 30 ? '앞 서행 구간' : '앞 정체 구간', targetKmh: target } })
   })
