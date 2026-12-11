@@ -199,7 +199,7 @@ export function SafeDriveScreen() {
   }
 
   /* ---------- 화면 배치 ---------- */
-  const top = (px: number) => `calc(env(safe-area-inset-top) + ${px}px)`
+  const top = (px: number) => `calc(var(--safe-top) + ${px}px)`
   const slotTop = 80
   const cardShown = coachAlert?.style === 'card'
   const chipShown = coachAlert?.style === 'chip'

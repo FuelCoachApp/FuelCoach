@@ -109,5 +109,5 @@
   z-index: 60;
   overflow-y: auto;
   background: var(--bg);
-  padding-top: env(safe-area-inset-top);
+  padding-top: var(--safe-top);
 }

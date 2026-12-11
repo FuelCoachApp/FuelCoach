@@ -4,7 +4,7 @@
   position: absolute;
   left: 16px;
   right: 16px;
-  top: calc(env(safe-area-inset-top) + 8px);
+  top: calc(var(--safe-top) + 8px);
   z-index: 10;
   display: flex;
   gap: 8px;

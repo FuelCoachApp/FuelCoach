@@ -97,6 +97,8 @@
 }
 
 html {
+  /* 화면 위쪽 안전 여백 (상태바 · 노치). 기기 값이 0으로 오는 아이폰 홈 화면 앱은 index.html 이 --safe-top-js 를 채워요 */
+  --safe-top: max(env(safe-area-inset-top), var(--safe-top-js, 0px));
   /* 폰이 글자만 마음대로 키우지 않게 */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -184,4 +186,18 @@ a {
   font-size: 12px;
   color: var(--text-3);
   line-height: 1.5;
+}
+
+/* 아이폰 홈 화면 앱: 상단 상태바(시간 · 배터리 · 흰 글자)가 화면 위에 겹쳐요.
+   그 높이만큼 어두운 띠를 깔아서 라이트 테마 · 밝은 지도 위에서도 상태바 글자가 보이게 해요 (여백이 0인 기기는 띠도 0) */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--safe-top);
+  background: #15212c;
+  z-index: 2000;
+  pointer-events: none;
 }

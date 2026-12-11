@@ -2,7 +2,7 @@
    위에서부터 차례로 쌓여서, 카드가 생기거나 길어지면 아래 것들이 그만큼 내려가요 (서로 겹치지 않게) */
 .drive-stack {
   position: absolute;
-  top: calc(env(safe-area-inset-top) + 4px);
+  top: calc(var(--safe-top) + 4px);
   left: 12px;
   right: 12px;
   z-index: 11;

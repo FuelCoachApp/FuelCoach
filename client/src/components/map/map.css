@@ -153,7 +153,7 @@
 .map__notice {
   position: absolute;
   left: 50%;
-  top: calc(env(safe-area-inset-top) + 50%);
+  top: calc(var(--safe-top) + 50%);
   transform: translate(-50%, -50%);
   max-width: 300px;
   padding: 8px 12px;
@@ -169,7 +169,7 @@
 .map__toast {
   position: absolute;
   left: 50%;
-  top: calc(env(safe-area-inset-top) + 74px);
+  top: calc(var(--safe-top) + 74px);
   transform: translateX(-50%);
   max-width: calc(100% - 36px);
   padding: 9px 14px;

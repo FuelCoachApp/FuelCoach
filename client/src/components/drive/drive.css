@@ -6,7 +6,7 @@
   position: absolute;
   left: 12px;
   right: 12px;
-  top: calc(env(safe-area-inset-top) + 4px);
+  top: calc(var(--safe-top) + 4px);
   z-index: 10;
   padding: 10px 14px 10px;
   border-radius: var(--r-lg);
@@ -150,7 +150,7 @@
 .coach-card {
   position: absolute;
   left: 10px;
-  top: calc(env(safe-area-inset-top) + 132px);
+  top: calc(var(--safe-top) + 132px);
   z-index: 11;
   width: min(246px, calc(100% - 20px));
   padding: 8px 12px 10px;
@@ -483,7 +483,7 @@
 .bump-chip--live {
   position: absolute;
   left: 10px;
-  top: calc(env(safe-area-inset-top) + 132px);
+  top: calc(var(--safe-top) + 132px);
   z-index: 11;
 }
 /* 화면 위 상태 안내 (위치 찾는 중, 재탐색 중 등) */
@@ -519,7 +519,7 @@
 .drive-overview-chip {
   position: absolute;
   left: 50%;
-  top: calc(env(safe-area-inset-top) + 140px);
+  top: calc(var(--safe-top) + 140px);
   transform: translateX(-50%);
   z-index: 12;
   padding: 7px 14px;
