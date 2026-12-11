@@ -11,6 +11,8 @@ export type MapLane = {
   at: LngLat
   lanes: LaneArrow[]
   active: number[]
+  /** 노면 색깔 유도선 색 (있으면 가야 할 차로를 이 색으로) */
+  lineColor?: string | null
   /** 도는 쪽 — 그림을 반대쪽에 붙여요 */
   turnSide: 'left' | 'right'
 }
@@ -62,7 +64,11 @@ export function MapLaneChip({
     <div ref={ref} className="map-lane" style={{ visibility: 'hidden' }} aria-hidden="true">
       <div className="map-lane__chip" style={{ transform: `rotate(${bearing}deg) ${offset}` }}>
         {lane.lanes.map((l, i) => (
-          <span key={i} className={`map-lane__lane ${lane.active.includes(i) ? 'map-lane__lane--on' : ''}`}>
+          <span
+            key={i}
+            className={`map-lane__lane ${lane.active.includes(i) ? 'map-lane__lane--on' : ''}`}
+            style={lane.active.includes(i) && lane.lineColor ? { background: lane.lineColor } : undefined}
+          >
             {l !== 'none' && <Icon name={ICON[l]} size={17} strokeWidth={2.6} />}
           </span>
         ))}

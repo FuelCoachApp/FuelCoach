@@ -9,6 +9,7 @@
 // 이 화면을 바탕으로 쓰는 프레임: 코칭 강조(13) · 길안내 강조(14) · 다른 경로(15) · 세부설정(16)
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { apiFetch } from '../../lib/auth'
+import { guideLineFor } from '../../lib/colorGuide'
 import { fetchOsmLanes } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -298,6 +299,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 차로 정보가 없는 곳은 차로 안내(카드 차로 줄 · 아래 차로 바 · 차로 음성)를 하지 않고 위 회전 안내만 해요
   const laneFor = guide && osmLane?.key === laneKey ? osmLane.hint : null
   const lane = guide && guideDist <= laneShowM(guide) ? laneFor : null
+  // 고속도로 출구 · 분기점 노면 색깔 유도선 (2km 앞부터, 한국도로공사 데이터에 있을 때만)
+  const guideLine = guide && guideDist <= 2000 ? guideLineFor(guide) : null
   // 지도 위 도는 지점 옆 차로 그림 (티맵처럼)
   const mapLane = useMemo(
     () =>
@@ -307,10 +310,11 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
             lanes: lane.lanes,
             active: lane.active,
             turnSide: (/left|uturn/.test(guide.turn) ? 'left' : 'right') as 'left' | 'right',
+            lineColor: guideLine?.color ?? null,
           }
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lane, guide?.alongM, guide?.turn, route],
+    [lane, guide?.alongM, guide?.turn, route, guideLine?.color],
   )
   // 바로 뒤에 이어지는 안내 (200m 안) — '이어서 100미터 앞 좌회전입니다.'
   const chained =
@@ -448,7 +452,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const guideKey = guide ? `${guide.x},${guide.y}` : ''
   const guideNow = useRef({ key: '', distM: Infinity, speedKmh: 0 })
   guideNow.current = { key: guideKey, distM: guideDist, speedKmh: live.speedKmh }
-  const voiceOpts = guide ? { hipass: vehicle?.hipass, lane: laneFor, then: chained, destSide } : null
+  const voiceOpts = guide ? { hipass: vehicle?.hipass, lane: laneFor, then: chained, destSide, guideLine: guideLine?.name ?? null } : null
   useEffect(() => {
     if (!guide || !voiceOpts || guide.type === 0 || !voice.guideOn) return
     for (const st of new Set([...voiceStages(guide, live.speedKmh), 'near' as const])) prefetchSpeech(guideVoice(guide, stageSayM(st), voiceOpts))
@@ -831,6 +835,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
             lanes={lane?.lanes}
             activeLanes={lane?.active}
             laneText={lane?.text}
+            guideLine={guideLine}
           />
         )}
         <div className="drive-stack__row">

@@ -278,6 +278,8 @@ type NavCardProps = {
   glyph?: Glyph
   /** '다음' 칸 그림 */
   nextGlyph?: Glyph | null
+  /** 따라갈 노면 색깔 유도선 — 카드에 색 띠 + 가야 할 차로 칸을 이 색으로 */
+  guideLine?: { name: string; color: string } | null
   /** 카드 색 바꾸기: hipass 하늘빛 파랑 · arrive 짙은 파랑 · waypoint 보라 */
   variant?: 'hipass' | 'arrive' | 'waypoint'
 }
@@ -294,9 +296,13 @@ const TURN_ICON: Record<Exclude<Maneuver | Turn, 'ic'>, IconName> = {
   rest: 'rest',
   waypoint: 'pin',
 }
-export function NavCard({ maneuver, title, toll, distance, next, lanes = [], activeLanes = [], laneText, glyph, nextGlyph, variant }: NavCardProps) {
+export function NavCard({ maneuver, title, toll, distance, next, lanes = [], activeLanes = [], laneText, glyph, nextGlyph, variant, guideLine }: NavCardProps) {
   return (
-    <section className={`nav-card nav-card--${maneuver} ${variant ? `nav-card--v-${variant}` : ''}`} aria-label="길안내">
+    <section
+      className={`nav-card nav-card--${maneuver} ${variant ? `nav-card--v-${variant}` : ''}`}
+      style={guideLine ? ({ '--lane-on': guideLine.color } as CSSProperties) : undefined}
+      aria-label="길안내"
+    >
       <div className="nav-card__main">
         <div className="nav-card__tile">
           {glyph ? (
@@ -328,6 +334,12 @@ export function NavCard({ maneuver, title, toll, distance, next, lanes = [], act
           </div>
         )}
       </div>
+      {guideLine && (
+        <div className="nav-card__guideline" aria-label={`${guideLine.name} 유도선을 따라가세요`}>
+          <span className="nav-card__guideline-bar" style={{ background: guideLine.color }} />
+          <b>{guideLine.name} 유도선</b> 따라가세요
+        </div>
+      )}
       {lanes.length > 0 && (
         <div className="nav-card__lanes" role="img" aria-label={laneText ? `차로 안내: ${laneText} 이동` : '차로 안내'}>
           {lanes.map((l, i) => (
