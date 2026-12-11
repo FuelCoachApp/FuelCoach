@@ -19,9 +19,32 @@
 }
 .drive-stack__row {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
   gap: 8px;
+}
+/* 속도 · 단속카메라 · 주의 표지: 카드 바로 아래 왼쪽 고정 칸 (내용이 없어도 자리 유지) */
+.drive-stack__signs {
+  flex: none;
+  width: 66px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+.drive-stack__signs .speed,
+.drive-stack__signs .hipass,
+.drive-stack__signs .hazard {
+  position: relative;
+  top: auto;
+  left: auto;
+}
+.drive-stack__side {
+  flex: 1;
+  min-width: 0;
+}
+.drive-stack__hw {
+  margin-left: auto;
 }
 .drive-stack__hw {
   pointer-events: auto;
@@ -42,7 +65,7 @@
   right: auto;
 }
 .drive-stack .coach-card {
-  width: min(246px, calc(100vw - 24px));
+  width: min(246px, 100%);
 }
 /* 제한속도 표지판이 없어져도 현재 속도 숫자는 같은 자리(표지판 가운데)에 */
 .drive-stack .speed {

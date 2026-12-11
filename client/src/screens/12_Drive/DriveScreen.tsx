@@ -819,6 +819,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         {guide && (
           <NavCard
             maneuver={guide.turn}
+            variant={
+              guide.turn === 'toll' && vehicle?.hipass ? 'hipass' : guide.turn === 'uturn' ? 'uturn' : guide.turn === 'arrive' || guide.turn === 'waypoint' ? 'arrive' : undefined
+            }
             title={guide.turn === 'arrive' ? dest.name : guideTitle(guide)}
             toll={guide.turn === 'toll' && route && route.toll > 0 ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
             distance={formatDistance(guideDist)}
@@ -831,7 +834,25 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
           />
         )}
         <div className="drive-stack__row">
+        {/* 속도 · 단속카메라 · 주의 표지: 길안내 카드 바로 아래 왼쪽에 고정 (코칭 카드가 떠도 안 밀려요) */}
+        <div className="drive-stack__signs">
+          {hazard && (
+            <div data-flip="hazard">
+              <HazardSign kind={hazard.point.type as HazardKind} distM={hazard.distM} />
+            </div>
+          )}
+          {live.pos && (
+            <div data-flip="speed">
+              <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.displayKmh} distM={aheadCamera?.distM} signal={aheadCamSignal} />
+            </div>
+          )}
+        </div>
         <div className="drive-stack__side">
+          {showHipass && guide && route && (
+            <div data-flip="hipass">
+              <HipassChip label={guide.name} fee={`${route.toll.toLocaleString('ko-KR')}원`} />
+            </div>
+          )}
           {cardShown && (
             <div data-flip="coach">
               <CoachingCard
@@ -854,21 +875,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
           {mutedShown && (
             <div data-flip="muted" className="drive-muted">
               <MutedBar onPullDown={coach.unmute} />
-            </div>
-          )}
-          {hazard && (
-            <div data-flip="hazard">
-              <HazardSign kind={hazard.point.type as HazardKind} distM={hazard.distM} />
-            </div>
-          )}
-          {live.pos && (
-            <div data-flip="speed">
-              <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.displayKmh} distM={aheadCamera?.distM} signal={aheadCamSignal} />
-            </div>
-          )}
-          {showHipass && guide && route && (
-            <div data-flip="hipass">
-              <HipassChip label={guide.name} fee={`${route.toll.toLocaleString('ko-KR')}원`} />
             </div>
           )}
         </div>

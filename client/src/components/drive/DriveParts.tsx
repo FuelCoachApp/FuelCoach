@@ -278,6 +278,8 @@ type NavCardProps = {
   glyph?: Glyph
   /** '다음' 칸 그림 */
   nextGlyph?: Glyph | null
+  /** 카드 색 바꾸기: hipass 파랑 · uturn 주황 · arrive 보라 */
+  variant?: 'hipass' | 'uturn' | 'arrive'
 }
 const TURN_ICON: Record<Exclude<Maneuver | Turn, 'ic'>, IconName> = {
   right: 'turnRight',
@@ -292,9 +294,9 @@ const TURN_ICON: Record<Exclude<Maneuver | Turn, 'ic'>, IconName> = {
   rest: 'rest',
   waypoint: 'pin',
 }
-export function NavCard({ maneuver, title, toll, distance, next, lanes = [], activeLanes = [], laneText, glyph, nextGlyph }: NavCardProps) {
+export function NavCard({ maneuver, title, toll, distance, next, lanes = [], activeLanes = [], laneText, glyph, nextGlyph, variant }: NavCardProps) {
   return (
-    <section className={`nav-card nav-card--${maneuver}`} aria-label="길안내">
+    <section className={`nav-card nav-card--${maneuver} ${variant ? `nav-card--v-${variant}` : ''}`} aria-label="길안내">
       <div className="nav-card__main">
         <div className="nav-card__tile">
           {glyph ? (
