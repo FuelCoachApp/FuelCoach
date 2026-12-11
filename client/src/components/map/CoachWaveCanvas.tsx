@@ -204,22 +204,6 @@ export function CoachWaveCanvas({
         }
       }
       travNow = tm
-      if (routePath && routeCum.length && tm > 5) {
-        const done = slicePath(routePath, routeCum, 0, tm)
-        const sp: Pt[] = []
-        for (const p of done) {
-          const q = projectRef.current(p)
-          if (q && Number.isFinite(q.x) && Number.isFinite(q.y)) sp.push(q)
-        }
-        if (sp.length >= 2) {
-          ctx.lineWidth = 12
-          ctx.strokeStyle = '#6E767E'
-          line(sp)
-          ctx.lineWidth = 8
-          ctx.strokeStyle = '#A7AEB5'
-          line(sp)
-        }
-      }
       ctx.lineWidth = 8
       for (const s of secs) {
         const pts = toScreen(s.path)
@@ -243,6 +227,25 @@ export function CoachWaveCanvas({
           line(bp)
         }
       }
+      // 지나온 길 회색은 코칭 물결보다 위에 (물결 구간 안을 지나가도 내 차 뒤는 회색)
+      ctx.lineCap = 'butt'
+      if (routePath && routeCum.length && travNow > 5) {
+        const done = slicePath(routePath, routeCum, 0, travNow)
+        const sp: Pt[] = []
+        for (const p of done) {
+          const q = projectRef.current(p)
+          if (q && Number.isFinite(q.x) && Number.isFinite(q.y)) sp.push(q)
+        }
+        if (sp.length >= 2) {
+          ctx.lineWidth = 12
+          ctx.strokeStyle = '#6E767E'
+          line(sp)
+          ctx.lineWidth = 8
+          ctx.strokeStyle = '#A7AEB5'
+          line(sp)
+        }
+      }
+      ctx.lineCap = 'round'
       // 3) 진행 방향 화살표 (흰 '^'): 경로 위 고정 지점(20m 간격 후보)에만 그려요.
       //    확대·축소해도 화살표가 경로를 따라 미끄러지지 않고 그 자리에 붙어 있어요 — 간격만 2배씩 촘촘/듬성해지고,
       //    크기는 경로선 굵기에 맞춘 고정 크기라 바뀌지 않아요.
