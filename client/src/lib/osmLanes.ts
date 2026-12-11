@@ -23,7 +23,8 @@ export function laneArrow(tokens: string[]): LaneArrow {
   const s = new Set(tokens)
   const L = s.has('left') || s.has('sharp_left')
   const R = s.has('right') || s.has('sharp_right')
-  const T = s.has('through') || s.size === 0
+  if (s.size === 0) return 'none' // 표시 없는 차로: 화살표를 짐작해서 그리지 않아요
+  const T = s.has('through')
   if (T && L) return 'up-left'
   if (T && R) return 'up-right'
   if (L) return 'left'
@@ -37,31 +38,20 @@ export function laneArrow(tokens: string[]): LaneArrow {
 /** 이 안내(도는 방향)로 갈 수 있는 차로 번호들 (0 = 가장 왼쪽 = 1차로) */
 export function activeLanes(lanes: string[][], turn: GuideOnPath['turn']): number[] {
   const pick = (want: string[]) => lanes.flatMap((l, i) => (l.some((t) => want.includes(t)) ? [i] : []))
-  const first = (...tries: string[][]) => {
-    for (const w of tries) {
-      const r = pick(w)
-      if (r.length) return r
-    }
-    return []
-  }
+  // 데이터에 그 방향 화살표가 있는 차로만 (비슷한 방향으로 넘겨짚지 않아요)
   switch (turn) {
     case 'left':
-      return first(['left', 'sharp_left'], ['slight_left'])
+      return pick(['left', 'sharp_left'])
     case 'right':
-      return first(['right', 'sharp_right'], ['slight_right'])
-    case 'uturn': {
-      const r = pick(['reverse'])
-      if (r.length) return r
-      // 유턴 표시가 없으면 가장 왼쪽 좌회전 차로에서 (우리나라 유턴은 보통 1차로)
-      const l = pick(['left', 'sharp_left'])
-      return l.length ? [l[0]] : []
-    }
+      return pick(['right', 'sharp_right'])
+    case 'uturn':
+      return pick(['reverse'])
     case 'bear-left':
-      return first(['slight_left', 'merge_to_left'], ['left'])
+      return pick(['slight_left', 'merge_to_left'])
     case 'bear-right':
-      return first(['slight_right', 'merge_to_right'], ['right'])
+      return pick(['slight_right', 'merge_to_right'])
     case 'straight':
-      return lanes.flatMap((l, i) => (l.length === 0 || l.includes('through') ? [i] : []))
+      return pick(['through'])
     default:
       return []
   }

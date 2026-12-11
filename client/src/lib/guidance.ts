@@ -372,8 +372,8 @@ export function stageSayM(stage: VoiceStage) {
 /* ---------- 차로 안내 ----------
    카카오 길찾기(웹 API)는 실제 차로 수 · 차로별 화살표를 주지 않아요 (내비 앱 SDK에만 있어요).
    예전엔 흔한 3차로 모양([좌회전][직진][직진+우회전])을 그려서 실제 도로와 안 맞았어요.
-   이제 지어낸 차로는 그리지 않고, 확실히 아는 것만 보여 줘요: 어느 쪽 차로로 붙어야 하는지 + 도는 방향 화살표 하나 */
-export type LaneArrow = 'up' | 'left' | 'right' | 'uturn' | 'bear-left' | 'bear-right' | 'up-left' | 'up-right'
+   그래서 실제 차로 데이터(OSM turn:lanes, lib/osmLanes)가 있는 교차로에서만 차로 안내를 하고, 없으면 아예 안 해요 (짐작 안 함) */
+export type LaneArrow = 'none' | 'up' | 'left' | 'right' | 'uturn' | 'bear-left' | 'bear-right' | 'up-left' | 'up-right'
 export type LaneHint = {
   side: 'left' | 'right'
   /** 도는 방향 화살표 하나 (지어낸 옆 차로 없이) */
@@ -383,37 +383,6 @@ export type LaneHint = {
   text: string
   /** 음성으로 읽는 말 */
   voice: string
-}
-
-/** 이 안내에서 어느 쪽 차로로 가야 하는지. 알 수 없거나 필요 없으면 null */
-export function laneHint(g: GuideOnPath | null): LaneHint | null {
-  if (!g) return null
-  const t = g.type
-  const hint = (side: 'left' | 'right', arrow: LaneArrow, uturn = false): LaneHint => ({
-    side,
-    lanes: [arrow],
-    active: [0],
-    text: uturn ? '가장 왼쪽 차로로' : side === 'left' ? '왼쪽 차로로' : '오른쪽 차로로',
-    voice: uturn ? '가장 왼쪽 차로로 이동하세요.' : side === 'left' ? '왼쪽 차로로 이동하세요.' : '오른쪽 차로로 이동하세요.',
-  })
-  if (g.group === 'turn') {
-    if (g.turn === 'left') return hint('left', 'left')
-    if (g.turn === 'uturn') return hint('left', 'uturn', true)
-    if (g.turn === 'right') return hint('right', 'right')
-    if (g.turn === 'bear-left') return hint('left', 'bear-left')
-    if (g.turn === 'bear-right') return hint('right', 'bear-right')
-    return null
-  }
-  if (g.group === 'highway') {
-    let side: 'left' | 'right' | null = null
-    if (/왼쪽/.test(g.word)) side = 'left'
-    else if (/오른쪽/.test(g.word)) side = 'right'
-    else if (t === 7 || t === 42) side = 'right' // 방향 없는 고속도로 출구는 대부분 오른쪽이에요
-    if (!side) return null
-    return side === 'left' ? hint('left', 'bear-left') : hint('right', 'bear-right')
-  }
-  if (g.group === 'road' && (t === 16 || t === 17)) return hint('right', 'bear-right') // 고가도로 · 지하차도 옆길
-  return null
 }
 
 /** 차로 그림을 보여 줄 거리 (고속도로 쪽은 더 멀리서부터) */

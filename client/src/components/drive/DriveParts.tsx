@@ -232,7 +232,7 @@ export function GuideGlyph({ glyph, size = 36 }: { glyph: Glyph; size?: number }
 
 /* ---------------- 길안내 카드 (화면 맨 위) ---------------- */
 type Lane = LaneArrow
-const LANE_ICON: Record<Lane, IconName> = {
+const LANE_ICON: Record<Exclude<Lane, 'none'>, IconName> = {
   up: 'arrowUp',
   left: 'turnLeft',
   right: 'turnRight',
@@ -310,7 +310,7 @@ export function NavCard({ maneuver, title, toll, distance, next, lanes = [], act
         <div className="nav-card__lanes" role="img" aria-label={laneText ? `차로 안내: ${laneText} 이동` : '차로 안내'}>
           {lanes.map((l, i) => (
             <span key={i} className={`lane ${activeLanes.includes(i) ? 'lane--on' : ''}`}>
-              <Icon name={LANE_ICON[l]} size={18} strokeWidth={2.4} />
+              {l !== 'none' && <Icon name={LANE_ICON[l]} size={18} strokeWidth={2.4} />}
             </span>
           ))}
           {laneText && <span className="nav-card__lane-text">{laneText}</span>}
@@ -329,7 +329,7 @@ export function LaneBar({ lanes, active, distance }: { lanes: readonly Lane[]; a
       {distance && <span className="lane-bar__dist">{distance}</span>}
       {lanes.map((l, i) => (
         <span key={i} className={`lane-bar__lane ${active.includes(i) ? 'lane-bar__lane--on' : ''}`}>
-          <Icon name={LANE_ICON[l]} size={22} strokeWidth={2.6} />
+          {l !== 'none' && <Icon name={LANE_ICON[l]} size={22} strokeWidth={2.6} />}
         </span>
       ))}
     </div>

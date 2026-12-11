@@ -15,7 +15,7 @@ export type MapLane = {
   turnSide: 'left' | 'right'
 }
 
-const ICON: Record<LaneArrow, IconName> = {
+const ICON: Record<Exclude<LaneArrow, 'none'>, IconName> = {
   up: 'arrowUp',
   left: 'turnLeft',
   right: 'turnRight',
@@ -63,7 +63,7 @@ export function MapLaneChip({
       <div className="map-lane__chip" style={{ transform: `rotate(${bearing}deg) ${offset}` }}>
         {lane.lanes.map((l, i) => (
           <span key={i} className={`map-lane__lane ${lane.active.includes(i) ? 'map-lane__lane--on' : ''}`}>
-            <Icon name={ICON[l]} size={17} strokeWidth={2.6} />
+            {l !== 'none' && <Icon name={ICON[l]} size={17} strokeWidth={2.6} />}
           </span>
         ))}
       </div>
