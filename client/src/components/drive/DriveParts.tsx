@@ -71,7 +71,7 @@ function rotaryBody(h: number): ReactNode {
 
 /**
  * 지하차도 · 고가도로 진입 / 옆길: 운전석에서 앞을 본 도로 그림 (티맵처럼, 색이 정해진 작은 풍경)
- *   지하차도 = 콘크리트 벽에 뚫린 어두운 굴로 내려가는 본선, 고가도로 = 땅보다 높이 올라가는 오르막(오른쪽 옆면이 보여요)
+ *   지하차도 = 위로 가로지르는 찻길(차가 다니는 다리) 밑으로 내려가는 본선, 고가도로 = 땅보다 높이 올라가는 오르막(오른쪽 옆면이 보여요)
  *   오른쪽은 땅 높이로 쭉 가는 옆길. 흰 화살표(진한 테두리)가 가는 길로 — 옆길이면 본선 앞에서 오른쪽으로 휘어 빠져요.
  */
 const SCENE = { sky: '#eef1f4', ground: '#5a6168', road: '#3d4349', wall: '#c4cad0', wall2: '#9aa2aa', hole: '#15191d', out: '#1d2a33' }
@@ -85,8 +85,8 @@ function RoadScene({ kind, take, side, size }: { kind: 'underpass' | 'overpass';
         : 'M15 48V40C15 32 34 33 34 25V22'
       : over
         ? 'M14.5 48C14.5 36 16 22 16 14'
-        : 'M15 48V27'
-  const [hx, hy] = take === 'side' ? (over ? [35, 20] : [34, 13]) : over ? [16, 5] : [15, 18]
+        : 'M15 48V31'
+  const [hx, hy] = take === 'side' ? (over ? [35, 20] : [34, 13]) : over ? [16, 5] : [15, 22]
   const head = `M${hx} ${hy}L${hx - 7} ${hy + 9}H${hx + 7}Z`
   const dash = { stroke: '#fff', strokeDasharray: '3 2.6' }
   return (
@@ -113,14 +113,16 @@ function RoadScene({ kind, take, side, size }: { kind: 'underpass' | 'overpass';
             <path d="M0 48V19H48V48Z" fill={c.ground} />
             <path d="M26 48H48V34L36 19H31Z" fill={c.road} />
             <path d="M38 47 33.6 20" strokeWidth={1.3} {...dash} />
-            {/* 지하차도 입구: 콘크리트 벽 + 어두운 굴, 내려가는 본선 + 양옆 옹벽 */}
-            <path d="M1 21H29V9H1Z" fill={c.wall} />
-            <path d="M1 9H29" stroke={c.wall2} strokeWidth={2} />
-            <path d="M5 21V16.5C5 13.5 7 12.5 9 12.5H21C23 12.5 25 13.5 25 16.5V21Z" fill={c.hole} />
-            <path d="M0 48H25L24 21H6Z" fill={c.road} />
-            <path d="M0 30 6 21V23L0 36Z" fill={c.wall} />
-            <path d="M25.5 48 24 21H26.5L29 48Z" fill={c.wall} />
-            <path d="M12.5 47 14.6 22" strokeWidth={1.2} opacity={0.8} {...dash} />
+            {/* 지하차도: 위로 가로지르는 찻길(다리 + 차) 밑 어두운 입구로, 옹벽 사이로 내려가는 본선 (터널과 달리 산 · 굴이 아니라 찻길 밑) */}
+            <path d="M0 48H25L22.5 24H7.5Z" fill={c.road} />
+            <path d="M0 28 7.5 24V25.5L0 40Z" fill={c.wall} />
+            <path d="M25.5 48 22.5 24H25L29.5 48Z" fill={c.wall} />
+            <path d="M5 24.5H25V18H5Z" fill={c.hole} />
+            <path d="M0 12H31V18H0Z" fill={c.wall} />
+            <path d="M0 12H31" stroke={c.wall2} strokeWidth={1.6} />
+            <path d="M0 15H31" stroke={c.wall2} strokeWidth={0.8} strokeDasharray="2.5 2" />
+            <path d="M17 12V9.4C17 8.6 17.6 8 18.4 8H20.3L21.8 6.4H25.2L26.6 8H27.4C28.2 8 28.8 8.6 28.8 9.4V12Z" fill={c.wall2} />
+            <path d="M12.5 47 14.6 26" strokeWidth={1.2} opacity={0.8} {...dash} />
           </>
         )}
         {/* 흰 화살표 + 진한 테두리 */}
