@@ -278,8 +278,8 @@ type NavCardProps = {
   glyph?: Glyph
   /** '다음' 칸 그림 */
   nextGlyph?: Glyph | null
-  /** 카드 색 바꾸기: hipass 파랑 · uturn 주황 · arrive 보라 */
-  variant?: 'hipass' | 'uturn' | 'arrive'
+  /** 카드 색 바꾸기: hipass 하늘빛 파랑 · arrive 짙은 파랑 · waypoint 보라 */
+  variant?: 'hipass' | 'arrive' | 'waypoint'
 }
 const TURN_ICON: Record<Exclude<Maneuver | Turn, 'ic'>, IconName> = {
   right: 'turnRight',

@@ -136,9 +136,8 @@
   background: rgba(0, 0, 0, 0.3);
 }
 .lane--on {
-  /* 가야 할 차로는 경로선과 같은 테마색 */
-  background: var(--mint);
-  color: var(--on-mint);
+  background: #fff;
+  color: var(--nav-bg);
 }
 .nav-card__lane-text {
   align-self: center;
@@ -947,14 +946,14 @@
   }
 }
 
-/* 길안내 카드 색: 하이패스 톨게이트 파랑 · 유턴 주황(주의) · 도착 · 경유지 보라 (기본: 회전 초록, 고속도로 · 톨게이트 남색) */
+/* 길안내 카드 색: 하이패스 톨게이트 하늘빛 파랑 · 도착 짙은 파랑 · 경유지 보라 (기본: 회전 · 유턴 초록, 고속도로 · 톨게이트 남색) */
 .nav-card.nav-card--v-hipass {
-  --nav-bg: #1a6fe0;
-}
-.nav-card.nav-card--v-uturn {
-  --nav-bg: #d9631e;
+  --nav-bg: #0b8ad6;
 }
 .nav-card.nav-card--v-arrive {
+  --nav-bg: #2a52be;
+}
+.nav-card.nav-card--v-waypoint {
   --nav-bg: #6741d9;
 }
 /* 하단 바: 새로고침 · 메뉴를 가운데 두 줄 높이의 한가운데에, 바는 조금 낮게 */

@@ -820,7 +820,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
           <NavCard
             maneuver={guide.turn}
             variant={
-              guide.turn === 'toll' && vehicle?.hipass ? 'hipass' : guide.turn === 'uturn' ? 'uturn' : guide.turn === 'arrive' || guide.turn === 'waypoint' ? 'arrive' : undefined
+              guide.turn === 'toll' && vehicle?.hipass ? 'hipass' : guide.turn === 'arrive' ? 'arrive' : guide.turn === 'waypoint' ? 'waypoint' : undefined
             }
             title={guide.turn === 'arrive' ? dest.name : guideTitle(guide)}
             toll={guide.turn === 'toll' && route && route.toll > 0 ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
