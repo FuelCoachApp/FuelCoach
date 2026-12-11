@@ -818,6 +818,19 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       </DriveMap>
       </div>
 
+      {/* 속도 · 단속카메라 · 주의 표지: 화면 왼쪽 위 한 자리에 아예 고정 (카드 길이 · 코칭 카드와 상관없이) */}
+        <div className="drive-signs">
+          {hazard && (
+            <div data-flip="hazard">
+              <HazardSign kind={hazard.point.type as HazardKind} distM={hazard.distM} />
+            </div>
+          )}
+          {live.pos && (
+            <div data-flip="speed">
+              <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.displayKmh} distM={aheadCamera?.distM} signal={aheadCamSignal} />
+            </div>
+          )}
+        </div>
       <div className="drive-stack" ref={stackRef}>
         {guide && (
           <NavCard
@@ -838,19 +851,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
           />
         )}
         <div className="drive-stack__row">
-        {/* 속도 · 단속카메라 · 주의 표지: 길안내 카드 바로 아래 왼쪽에 고정 (코칭 카드가 떠도 안 밀려요) */}
-        <div className="drive-stack__signs">
-          {hazard && (
-            <div data-flip="hazard">
-              <HazardSign kind={hazard.point.type as HazardKind} distM={hazard.distM} />
-            </div>
-          )}
-          {live.pos && (
-            <div data-flip="speed">
-              <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.displayKmh} distM={aheadCamera?.distM} signal={aheadCamSignal} />
-            </div>
-          )}
-        </div>
         <div className="drive-stack__side">
           {showHipass && guide && route && (
             <div data-flip="hipass">

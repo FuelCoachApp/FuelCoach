@@ -1,3 +1,26 @@
+/* 속도 · 단속카메라 · 주의 표지: 화면 왼쪽 위 한 자리에 아예 고정 (길안내 카드 기본 높이 바로 아래)
+   카드가 차로 줄 · 유도선 줄로 길어지거나 코칭 카드가 떠도 이 자리는 그대로예요 */
+.drive-signs {
+  position: absolute;
+  top: calc(var(--safe-top) + 86px);
+  left: 12px;
+  z-index: 12;
+  width: 66px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+.drive-signs .speed,
+.drive-signs .hazard {
+  position: relative;
+  top: auto;
+  left: auto;
+}
+.drive-signs .speed {
+  min-width: 62px;
+}
 /* 주행 — 왼쪽 위 안내 묶음: 길안내 카드 → 코칭 알림 → 속도계 → 하이패스
    위에서부터 차례로 쌓여서, 카드가 생기거나 길어지면 아래 것들이 그만큼 내려가요 (서로 겹치지 않게) */
 .drive-stack {
@@ -22,26 +45,10 @@
   align-items: flex-start;
   gap: 8px;
 }
-/* 속도 · 단속카메라 · 주의 표지: 카드 바로 아래 왼쪽 고정 칸 (내용이 없어도 자리 유지) */
-.drive-stack__signs {
-  flex: none;
-  width: 66px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  pointer-events: none;
-}
-.drive-stack__signs .speed,
-.drive-stack__signs .hipass,
-.drive-stack__signs .hazard {
-  position: relative;
-  top: auto;
-  left: auto;
-}
 .drive-stack__side {
   flex: 1;
   min-width: 0;
+  margin-left: 74px; /* 왼쪽 고정 표지 칸(.drive-signs) 옆에서 시작 */
 }
 .drive-stack__hw {
   margin-left: auto;
