@@ -3,6 +3,7 @@
 //
 // 좌표는 서버와 똑같이 [경도, 위도] 순서로 받아요. (카카오 LatLng은 위도가 먼저라 안에서 바꿔 줘요)
 import { CoachWaveCanvas } from './CoachWaveCanvas'
+import { MapLaneChip, type MapLane } from './MapLaneChip'
 import { darken } from '../../lib/coachWave'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
@@ -211,6 +212,8 @@ export type MapViewProps = {
   driveView?: { anchorY: number; bearing: number | null } | null
   /** 코칭 구간 (경로를 잘라 낸 선들) — 경로색보다 밝게 칠하고 밝은 띠가 앞으로 흘러가요 (lib/coachWave) */
   coachSections?: LngLat[][] | null
+  /** 교차로 차로 안내 (도는 지점 옆에 차로 그림) */
+  mapLane?: MapLane | null
   /** 지도 위에 얹을 것. 버튼 같은 건 그대로 보이고,
    *  그림 지도 전용 표시물(.map-route .map-arrow .map-dot .map-pin .route__stage)은 실제 지도에서 숨겨요 (map.css) */
   children?: ReactNode
@@ -247,7 +250,7 @@ export function MapView({
   emphasis = 'none', emphasisKey = 0, dimmed, parks, plain, center, level = 4, path, altPaths, routePoints, markers, gasStations,
   selectedGasStationId, onGasStationClick, roads, traffic, fitPadding = ROUTE_PADDING,
   myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, pin, onCenterChange,
-  fitRoute = true, follow, vehicle, onUserDrag, onUserMove, driveView, children, coachSections,
+  fitRoute = true, follow, vehicle, onUserDrag, onUserMove, driveView, children, coachSections, mapLane,
 }: MapViewProps) {
   const boxRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -922,6 +925,11 @@ export function MapView({
           {/* 주행 화면: 코칭 물결 + 진행 방향 화살표 */}
           {state === 'ready' && driveView && (coachSections?.length || path) ? (
             <CoachWaveCanvas sections={coachSections} routePath={path} project={projectWave} color={routeColor()} style={driveBoxStyle} />
+          ) : null}
+          {state === 'ready' && driveView && mapLane ? (
+            <div className="map__lane-layer" style={driveBoxStyle}>
+              <MapLaneChip lane={mapLane} project={projectWave} bearing={bearing} />
+            </div>
           ) : null}
         </>
       ) : (

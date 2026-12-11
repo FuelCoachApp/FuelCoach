@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { fetchOsmLanes } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LaneBar, LocateButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
@@ -283,6 +283,20 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 차로 정보가 없는 곳은 차로 안내(카드 차로 줄 · 아래 차로 바 · 차로 음성)를 하지 않고 위 회전 안내만 해요
   const laneFor = guide && osmLane?.key === laneKey ? osmLane.hint : null
   const lane = guide && guideDist <= laneShowM(guide) ? laneFor : null
+  // 지도 위 도는 지점 옆 차로 그림 (티맵처럼)
+  const mapLane = useMemo(
+    () =>
+      lane && guide && route && geo
+        ? {
+            at: pointAlong(route.path, geo.cum, guide.alongM).point,
+            lanes: lane.lanes,
+            active: lane.active,
+            turnSide: (/left|uturn/.test(guide.turn) ? 'left' : 'right') as 'left' | 'right',
+          }
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lane, guide?.alongM, guide?.turn, route],
+  )
   // 바로 뒤에 이어지는 안내 (200m 안) — '이어서 100미터 앞 좌회전입니다.'
   const chained =
     guide && afterGuide && afterGuide.type !== 0 && afterGuide.alongM - guide.alongM <= CHAIN_M
@@ -675,6 +689,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         onUserMove={overview || camera === 'free' ? lookAround : undefined}
         driveView={overview ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (mapBearing ?? 0) : null }}
         coachSections={voice.coachOn ? coachSections : null} // 메인 화면 · 세부설정에서 코칭을 끄면 물결도 꺼요
+        mapLane={mapLane}
       >
         {/* 그림 지도(카카오 키 없을 때)용 내 차 화살표 */}
         <span className="map-arrow" style={{ left: '50%', bottom: 132 }}>
@@ -772,9 +787,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         </div>
       )}
 
-      {lane && guide && camera !== 'overview' && (
-        <LaneBar lanes={lane.lanes} active={lane.active} distance={formatDistance(guideDist)} />
-      )}
 
       <DriveBottomBar
         destName={dest.name}

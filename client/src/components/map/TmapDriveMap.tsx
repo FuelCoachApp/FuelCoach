@@ -10,6 +10,7 @@
 //   LatLng · Point · Marker(iconHTML) · Polyline
 import { darken, runCoachWave } from '../../lib/coachWave'
 import { CoachWaveCanvas } from './CoachWaveCanvas'
+import { MapLaneChip } from './MapLaneChip'
 import { useEffect, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
 import { distanceM } from '../../lib/geo'
@@ -199,7 +200,7 @@ const isDark = () => document.documentElement.dataset.theme !== 'light'
 
 export default function TmapDriveMap({
   emphasis = 'none', emphasisKey = 0, dimmed, path, routePoints, markers, fitRoute = true, fitPadding = ROUTE_PADDING,
-  follow, vehicle, onUserDrag, onUserMove, driveView, children, onFail, coachSections,
+  follow, vehicle, onUserDrag, onUserMove, driveView, children, onFail, coachSections, mapLane,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -776,6 +777,7 @@ export default function TmapDriveMap({
           corners={{ casing: darken(routeColor(), 0.38), casingW: 12, line: routeColor(), lineW: 8 }}
         />
       ) : null}
+      {canProject && mapLane ? <MapLaneChip lane={mapLane} project={projectWave} /> : null}
       {following && vehicle && <span className={`map-car map-car--fixed map-car--${vTone}`} style={{ top: `${anchorY * 100}%` }} aria-label="내 차 위치" />}
       {children}
       <MapEmphasis emphasis={emphasis} emphasisKey={emphasisKey} />
