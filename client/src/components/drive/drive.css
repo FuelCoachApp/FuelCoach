@@ -999,7 +999,7 @@
   left: 10px;
   right: auto;
   width: min(272px, calc(100% - 20px));
-  min-height: 115px;
+  /* 높이는 내용만큼 — 다음 안내가 1줄이든 2줄이든 빈칸 없이 */
   padding: 10px 16px 12px 13px;
   border-radius: 13px;
   color: #eeedfe;
