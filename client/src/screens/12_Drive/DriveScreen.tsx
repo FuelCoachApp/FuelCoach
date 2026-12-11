@@ -19,7 +19,7 @@ import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSh
 import { trafficColor, type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
 import { DriveMap } from '../../components/map/DriveMap'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
-import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
+import { liveStatusText, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
 import { alertDistance, alertText, cameraOnRoute, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
@@ -156,7 +156,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   /* ---------- 실시간 내 위치 ---------- */
   const simKmh = simSpeed.useValue().kmh
-  const simLimitKmh = simLimit.useValue().kmh
   const [simRestart, setSimRestart] = useState(0)
   const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: route?.path, simSpeedKmh: simKmh, simRestart })
   // 실제 주행: GPS를 처음 받으면 그 자리를 출발지로 길찾기
@@ -185,13 +184,13 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       points.push({
         ...p,
         id: String(p.id),
-        // 모의 주행에서는 단속카메라 제한속도를 직접 정한 값으로 바꿔요
-        attrs: (sim && p.type === 'CAMERA' ? { ...p.attrs, limitKmh: simLimitKmh } : p.attrs) as CoachPoint['attrs'],
+        // 모의 주행도 단속카메라 제한속도는 실제 데이터 값 그대로
+        attrs: p.attrs as CoachPoint['attrs'],
         alongM: proj?.alongM ?? p.alongM,
       })
     }
     return { cum, total: cum[cum.length - 1], guides, points, coachPoints: [...points, ...slowdownPoints(guides, route, cum)].sort((a, b) => a.alongM - b.alongM) }
-  }, [route, sim, simLimitKmh])
+  }, [route])
 
   // 출발 · 도착 표시 (아이콘 + 글자) — 처음 출발한 곳과 목적지
   //   출발 아이콘은 처음 받은 경로의 시작점에 고정해요. 재탐색 · 경로 변경으로 새 경로가 와도 지금 위치로 옮겨 가지 않아요
@@ -906,7 +905,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
       {sim && (
         <>
-          <SimSpeedControl label="단속 속도" min={10} value={simLimitKmh} onChange={(kmh) => simLimit.set({ kmh })} style={{ left: 166, bottom: 'calc(140px + env(safe-area-inset-bottom))' }} />
           <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(140px + env(safe-area-inset-bottom))' }} />
           <SimTripBar
             origin={handoffFrom && simRestart === 0 ? '안심주행 위치' : simStart.name}

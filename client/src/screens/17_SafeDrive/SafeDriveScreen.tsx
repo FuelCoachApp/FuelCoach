@@ -16,7 +16,7 @@ import { updateDriveSession } from '../../lib/driveSession'
 import { type Emphasis } from '../../components/map/MapView'
 import { DriveMap } from '../../components/map/DriveMap'
 import { useRoute } from '../../hooks/useRoute'
-import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
+import { liveStatusText, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { useNearbyCoaching } from '../../hooks/useNearbyCoaching'
 import { angleDiff, bearingDeg, distanceM } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingCamera } from '../../lib/coaching'
@@ -51,7 +51,6 @@ export function SafeDriveScreen() {
   const [simRestart, setSimRestart] = useState(0)
   const { route: simRoute } = useRoute(sim ? simStart.lngLat : undefined, sim ? mockTrip.destination : undefined)
   const simKmh = simSpeed.useValue().kmh
-  const simLimitKmh = simLimit.useValue().kmh
   const live = useLivePosition({ mode: sim ? 'sim' : 'gps', simPath: simRoute?.path, simSpeedKmh: simKmh, simRestart })
   // 설정 '주행 중 화면 켜두기'
   useWakeLock(appSettings.useValue().keepScreenOn)
@@ -70,12 +69,10 @@ export function SafeDriveScreen() {
     const here = live.pos
     const heading = live.heading
     return nearby.points
-      // 모의 주행에서는 단속카메라 제한속도를 직접 정한 값으로 바꿔요
-      .map((p) => (sim && p.type === 'CAMERA' ? { ...p, attrs: { ...p.attrs, limitKmh: simLimitKmh } } : p))
       .map((p) => ({ point: p, distM: distanceM(here, [p.x, p.y]), dir: bearingDeg(here, [p.x, p.y]) }))
       .filter((u) => angleDiff(u.dir, heading) <= AHEAD_DEG || u.distM < 25)
       .map(({ point, distM }) => ({ point, distM }))
-  }, [live.pos, live.heading, nearby.points, sim, simLimitKmh])
+  }, [live.pos, live.heading, nearby.points])
   const latchedCoach = useRef(new Map<string, number>()).current // 한 번 시작한 코칭은 지나칠 때까지
   const { active, next } = pickAlerts(upcoming, live.speedKmh, latchedCoach)
   const coachingLog = useCoachingLog(upcoming, live.speedKmh)
@@ -279,7 +276,6 @@ export function SafeDriveScreen() {
       {sim && (
         <>
           <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(160px + env(safe-area-inset-bottom))' }} />
-          <SimSpeedControl label="단속 속도" min={10} value={simLimitKmh} onChange={(kmh) => simLimit.set({ kmh })} style={{ left: 166, bottom: 'calc(160px + env(safe-area-inset-bottom))' }} />
           <SimTripBar origin={simStart.name} onOrigin={() => setPicker('origin')} style={{ right: 'auto', bottom: 'calc(212px + env(safe-area-inset-bottom))' }} />
         </>
       )}
