@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { updateVoice, voiceSettings } from '../../lib/voice'
 import { Icon, type IconName } from '../ui'
+import { SheetIcon, type SheetIconName } from './guideIcons'
 import type { Maneuver } from '../../mocks/data'
 import { formatDistance, splitDuration } from '../../lib/geo'
 import { createStore } from '../../lib/store'
@@ -135,8 +136,47 @@ function RoadScene({ kind, take, side, size }: { kind: 'underpass' | 'overpass';
   )
 }
 
+/** 팀 아이콘 시트에 있는 그림이면 그 이름 (없으면 null → 아래 예전 그림) */
+function sheetNameOf(glyph: Glyph): SheetIconName | null {
+  switch (glyph.k) {
+    case 'turn': {
+      const m: Partial<Record<Turn, SheetIconName>> = {
+        straight: 'straight', left: 'left', right: 'right', uturn: 'uturn', 'bear-left': 'bearLeft', 'bear-right': 'bearRight',
+        arrive: 'arrive', toll: 'toll', rest: 'rest', ic: 'ic',
+      }
+      return m[glyph.turn] ?? null
+    }
+    case 'underpass':
+      return 'underpass'
+    case 'overpass':
+      return 'overpass'
+    case 'side':
+      return 'side'
+    case 'keep':
+      return glyph.side === 'right' ? 'keepRight' : 'keepLeft'
+    case 'merge':
+      return 'merge'
+    case 'ferry':
+      return 'ferry'
+    case 'branch': {
+      const R = glyph.side === 'right'
+      if (glyph.label === 'JC') return R ? 'jcRight' : 'jcLeft'
+      if (glyph.label === 'IC') return R ? 'icRight' : 'icLeft'
+      if (glyph.io === 'in' || glyph.label === '입구') return R ? 'entryRight' : 'entryLeft'
+      return R ? 'exitRight' : 'exitLeft'
+    }
+    case 'clock':
+      if (!glyph.rotary && glyph.h === 6) return 'uturn'
+      return glyph.rotary && glyph.h === 1 ? 'rotary1' : null
+  }
+  return null
+}
+
 /** 길안내 카드 네모 안 그림 */
 export function GuideGlyph({ glyph, size = 36 }: { glyph: Glyph; size?: number }) {
+  // 팀 아이콘 시트에 있는 그림이 먼저 (큰 네모는 칸 그대로, 작은 줄은 그림만 크게)
+  const sheet = sheetNameOf(glyph)
+  if (sheet) return <SheetIcon name={sheet} size={size >= 27 ? size + 12 : size + 2} tight={size < 27} />
   // 큰 네모(흰 바탕)에서는 지하차도 · 고가도로를 도로 그림으로 (작은 '다음' 칸은 아래 선 그림)
   if (size >= 28 && (glyph.k === 'underpass' || glyph.k === 'overpass'))
     return <RoadScene kind={glyph.k} take="main" side="right" size={size + 8} />
@@ -252,6 +292,16 @@ export function GuideGlyph({ glyph, size = 36 }: { glyph: Glyph; size?: number }
 
 /* ---------------- 길안내 카드 (화면 맨 위) ---------------- */
 type Lane = LaneArrow
+const LANE_SHEET: Record<Exclude<Lane, 'none'>, SheetIconName> = {
+  up: 'laneStraight',
+  left: 'laneLeft',
+  right: 'laneRight',
+  uturn: 'laneUturn',
+  'bear-left': 'laneBearLeft',
+  'bear-right': 'laneBearRight',
+  'up-left': 'laneStraightLeft',
+  'up-right': 'laneStraightRight',
+}
 const LANE_ICON: Record<Exclude<Lane, 'none'>, IconName> = {
   up: 'arrowUp',
   left: 'turnLeft',
@@ -347,7 +397,7 @@ export function NavCard({ maneuver, title, toll, distance, followers = [], lanes
             <div className="nc__lanes" role="img" aria-label={laneText ? `차로 안내: ${laneText} 이동` : '차로 안내'}>
               {lanes.map((l, i) => (
                 <span key={i} className={`nc__lane ${activeLanes.includes(i) ? 'nc__lane--on' : ''}`}>
-                  {l !== 'none' && <Icon name={LANE_ICON[l]} size={17} strokeWidth={2.4} />}
+                  {l !== 'none' && <SheetIcon name={LANE_SHEET[l]} size={22} tight />}
                 </span>
               ))}
             </div>

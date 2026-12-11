@@ -2,7 +2,8 @@
 //   [↑][↑][↱][↱]  가야 할 차로만 테마색으로. 우회전이면 경로선 왼쪽 위, 좌회전이면 오른쪽 위에 붙여서 꺾이는 선을 가리지 않아요.
 //   project(좌표) → 화면 위치를 매 프레임 다시 재서 지도를 움직이거나 돌려도 그 교차로에 딱 붙어 있어요.
 import { useEffect, useRef } from 'react'
-import { Icon, type IconName } from '../ui'
+import { type IconName } from '../ui'
+import { SheetIcon, type SheetIconName } from '../drive/guideIcons'
 import type { LngLat } from '../../lib/geo'
 import type { LaneArrow } from '../../lib/guidance'
 
@@ -17,6 +18,16 @@ export type MapLane = {
   turnSide: 'left' | 'right'
 }
 
+const SHEET: Record<Exclude<LaneArrow, 'none'>, SheetIconName> = {
+  up: 'laneStraight',
+  left: 'laneLeft',
+  right: 'laneRight',
+  uturn: 'laneUturn',
+  'bear-left': 'laneBearLeft',
+  'bear-right': 'laneBearRight',
+  'up-left': 'laneStraightLeft',
+  'up-right': 'laneStraightRight',
+}
 const ICON: Record<Exclude<LaneArrow, 'none'>, IconName> = {
   up: 'arrowUp',
   left: 'turnLeft',
@@ -69,7 +80,7 @@ export function MapLaneChip({
             className={`map-lane__lane ${lane.active.includes(i) ? 'map-lane__lane--on' : ''}`}
             style={lane.active.includes(i) && lane.lineColor ? { background: lane.lineColor } : undefined}
           >
-            {l !== 'none' && <Icon name={ICON[l]} size={17} strokeWidth={2.6} />}
+            {l !== 'none' && <SheetIcon name={SHEET[l]} size={22} tight />}
           </span>
         ))}
       </div>
