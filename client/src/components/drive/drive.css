@@ -759,3 +759,9 @@
   color: #15212c;
   background: #fff;
 }
+
+/* 지하차도 · 고가도로 도로 그림: 길안내 네모를 거의 꽉 채워요 */
+.road-scene {
+  display: block;
+  border-radius: 9px;
+}

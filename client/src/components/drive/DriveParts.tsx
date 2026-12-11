@@ -70,44 +70,63 @@ function rotaryBody(h: number): ReactNode {
 }
 
 /**
- * 지하차도 · 고가도로 진입 / 옆길: 앞에서 내려다본 도로 그림 (티맵처럼)
- *   왼쪽 = 본선(지하차도 입구 · 기둥 위 고가), 오른쪽 = 땅 높이 옆길. 가는 길은 진하게, 안 가는 길은 흐리게.
- *   흰 화살표(진한 테두리)가 가는 길로 — 옆길이면 본선 앞에서 오른쪽으로 휘어서 빠져요.
+ * 지하차도 · 고가도로 진입 / 옆길: 운전석에서 앞을 본 도로 그림 (티맵처럼, 색이 정해진 작은 풍경)
+ *   지하차도 = 콘크리트 벽에 뚫린 어두운 굴로 내려가는 본선, 고가도로 = 땅보다 높이 올라가는 오르막(오른쪽 옆면이 보여요)
+ *   오른쪽은 땅 높이로 쭉 가는 옆길. 흰 화살표(진한 테두리)가 가는 길로 — 옆길이면 본선 앞에서 오른쪽으로 휘어 빠져요.
  */
+const SCENE = { sky: '#eef1f4', ground: '#5a6168', road: '#3d4349', wall: '#c4cad0', wall2: '#9aa2aa', hole: '#15191d', out: '#1d2a33' }
 function RoadScene({ kind, take, side, size }: { kind: 'underpass' | 'overpass'; take: 'main' | 'side'; side: 'left' | 'right'; size: number }) {
-  const C = 'currentColor'
-  const mo = take === 'main' ? 0.95 : 0.32
-  const so = take === 'side' ? 0.95 : 0.32
-  const tri = (x: number, y: number) => `M${x} ${y}L${x - 6.5} ${y + 8}H${x + 6.5}Z`
-  const path = take === 'side' ? 'M17 46V37C17 30 33 31 33.5 22V18' : 'M17 46C17 36 19.2 26 19.2 18'
-  const head = take === 'side' ? tri(33.5, 10) : tri(19.2, 10)
+  const c = SCENE
+  const over = kind === 'overpass'
+  const path =
+    take === 'side'
+      ? over
+        ? 'M14 48V42C14 36 35 37 35 30V28'
+        : 'M15 48V40C15 32 34 33 34 25V22'
+      : over
+        ? 'M14.5 48C14.5 36 16 22 16 14'
+        : 'M15 48V27'
+  const [hx, hy] = take === 'side' ? (over ? [35, 20] : [34, 13]) : over ? [16, 5] : [15, 18]
+  const head = `M${hx} ${hy}L${hx - 7} ${hy + 9}H${hx + 7}Z`
+  const dash = { stroke: '#fff', strokeDasharray: '3 2.6' }
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
+    <svg className="road-scene" width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
       <g transform={side === 'left' ? 'translate(48 0) scale(-1 1)' : undefined}>
-        {/* 옆길 (땅 높이) + 차선 */}
-        <path d="M27 46H45L37.5 9H30.5Z" fill={C} opacity={so} />
-        <path d="M35.5 44 33.8 11" stroke="#fff" strokeWidth={1.3} strokeDasharray="3 3" opacity={take === 'side' ? 1 : 0.6} />
-        {kind === 'underpass' ? (
+        <rect width="48" height="48" fill={c.sky} />
+        {over ? (
           <>
-            {/* 본선: 내려가는 길 + 지하차도 입구 */}
-            <path d="M3 46H25L23 16H13Z" fill={C} opacity={mo} />
-            <path d="M3 46 13 16M25 46 23 16" stroke={C} strokeWidth={2} opacity={0.55} />
-            <path d="M10.5 18V10.5H25.5V18" fill="#fff" stroke={C} strokeWidth={2} strokeLinejoin="round" />
-            <path d="M13.5 18V15.5a4.5 4 0 0 1 9 0V18Z" fill={C} />
+            {/* 낮은 땅 + 오른쪽 옆길 */}
+            <path d="M0 48V27H48V48Z" fill={c.ground} />
+            <path d="M25 48H48V38L37 27H31Z" fill={c.road} />
+            <path d="M38.5 47 34 28" strokeWidth={1.3} {...dash} />
+            {/* 다리 아래 기둥 + 오르막 오른쪽 옆면 + 오르막 본선 */}
+            <path d="M19.5 14V27M24 14V27" stroke={c.wall2} strokeWidth={2.6} />
+            <path d="M25 48 22.5 6H26L27.5 27 26.5 48Z" fill={c.wall} />
+            <path d="M22.5 6H26" stroke={c.wall2} strokeWidth={1.5} />
+            <path d="M0 48H25L22.5 6H9Z" fill={c.road} />
+            <path d="M0 22 9 6V9L0 28Z" fill={c.wall} />
+            <path d="M12.5 47 15.4 8" strokeWidth={1.2} opacity={0.8} {...dash} />
           </>
         ) : (
           <>
-            {/* 본선: 기둥 위로 올라가는 고가 (기둥 두 개 + 옆면) */}
-            <path d="M9 18V27M13 10.5V24" stroke={C} strokeWidth={2.6} />
-            <path d="M3 46H25L23 5H15.5Z" fill={C} opacity={mo} />
-            <path d="M3 46 15.5 5V9L5.8 46Z" fill={C} />
-            <path d="M3.5 30.5H9" stroke={C} strokeWidth={1.4} opacity={0.6} />
+            {/* 땅 + 오른쪽 옆길 */}
+            <path d="M0 48V19H48V48Z" fill={c.ground} />
+            <path d="M26 48H48V34L36 19H31Z" fill={c.road} />
+            <path d="M38 47 33.6 20" strokeWidth={1.3} {...dash} />
+            {/* 지하차도 입구: 콘크리트 벽 + 어두운 굴, 내려가는 본선 + 양옆 옹벽 */}
+            <path d="M1 21H29V9H1Z" fill={c.wall} />
+            <path d="M1 9H29" stroke={c.wall2} strokeWidth={2} />
+            <path d="M5 21V16.5C5 13.5 7 12.5 9 12.5H21C23 12.5 25 13.5 25 16.5V21Z" fill={c.hole} />
+            <path d="M0 48H25L24 21H6Z" fill={c.road} />
+            <path d="M0 30 6 21V23L0 36Z" fill={c.wall} />
+            <path d="M25.5 48 24 21H26.5L29 48Z" fill={c.wall} />
+            <path d="M12.5 47 14.6 22" strokeWidth={1.2} opacity={0.8} {...dash} />
           </>
         )}
         {/* 흰 화살표 + 진한 테두리 */}
-        <path d={path} stroke={C} strokeWidth={8.5} strokeLinejoin="round" strokeLinecap="butt" />
-        <path d={head} fill={C} stroke={C} strokeWidth={3.5} strokeLinejoin="round" />
-        <path d={path} stroke="#fff" strokeWidth={5} strokeLinejoin="round" strokeLinecap="butt" />
+        <path d={path} stroke={c.out} strokeWidth={9} strokeLinejoin="round" />
+        <path d={head} fill={c.out} stroke={c.out} strokeWidth={3.5} strokeLinejoin="round" />
+        <path d={path} stroke="#fff" strokeWidth={5.4} strokeLinejoin="round" />
         <path d={head} fill="#fff" />
       </g>
     </svg>
@@ -118,8 +137,8 @@ function RoadScene({ kind, take, side, size }: { kind: 'underpass' | 'overpass';
 export function GuideGlyph({ glyph, size = 36 }: { glyph: Glyph; size?: number }) {
   // 큰 네모(흰 바탕)에서는 지하차도 · 고가도로를 도로 그림으로 (작은 '다음' 칸은 아래 선 그림)
   if (size >= 28 && (glyph.k === 'underpass' || glyph.k === 'overpass'))
-    return <RoadScene kind={glyph.k} take="main" side="right" size={size + 4} />
-  if (size >= 28 && glyph.k === 'side') return <RoadScene kind={glyph.via} take="side" side={glyph.side} size={size + 4} />
+    return <RoadScene kind={glyph.k} take="main" side="right" size={size + 8} />
+  if (size >= 28 && glyph.k === 'side') return <RoadScene kind={glyph.via} take="side" side={glyph.side} size={size + 8} />
   if (glyph.k === 'turn') return <Icon name={TURN_ICON[glyph.turn as Exclude<Turn, 'ic'>] ?? 'arrowUp'} size={Math.round(size * 0.85)} strokeWidth={2.6} />
   let body: ReactNode
   let label: string | null = null
