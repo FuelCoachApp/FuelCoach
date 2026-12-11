@@ -453,5 +453,6 @@
   background: rgba(255, 255, 255, 0.22);
 }
 .map-lane__lane--on {
-  background: #5cb85c;
+  background: var(--mint); /* 사용자가 고른 테마색 */
+  color: var(--on-mint);
 }
