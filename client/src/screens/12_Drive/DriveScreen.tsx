@@ -466,7 +466,10 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const guideKey = guide ? `${guide.x},${guide.y}` : ''
   const guideNow = useRef({ key: '', distM: Infinity, speedKmh: 0 })
   guideNow.current = { key: guideKey, distM: guideDist, speedKmh: live.speedKmh }
-  const voiceOpts = guide ? { hipass: vehicle?.hipass, lane: laneFor, then: chained, destSide, guideLine: guideLine?.name ?? null } : null
+  // 이 안내 바로 뒤(300m 안)가 목적지면 — 휴게소 · 주차장 들어가는 '오른쪽 방향' 등 — 카드 이름은 목적지로 ('13km 망향휴게소')
+  const arriveRightAfter = !!guide && !!afterGuide && afterGuide.turn === 'arrive' && afterGuide.alongM - guide.alongM <= 300
+
+  const voiceOpts = guide ? { hipass: vehicle?.hipass, lane: laneFor, then: chained, destSide, guideLine: guideLine?.name ?? null, arriveName: arriveRightAfter ? dest.name : null } : null
   useEffect(() => {
     if (!guide || !voiceOpts || guide.type === 0 || !voice.guideOn) return
     for (const st of new Set([...voiceStages(guide, live.speedKmh), 'near' as const])) prefetchSpeech(guideVoice(guide, stageSayM(st), voiceOpts))
@@ -699,9 +702,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 화면 가장자리 깜빡임: 단속카메라 과속 빨강 > 코칭 카드가 떠 있는 동안 계속 초록 > 한 번 깜빡(회전 직전 등)
   const coaching = !!cardShown && active?.point.type !== 'CAMERA'
   const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : overspeed ? 'camera' : coaching ? 'coach-hold' : pulse
-
-  // 이 안내 바로 뒤(300m 안)가 목적지면 — 휴게소 · 주차장 들어가는 '오른쪽 방향' 등 — 카드 이름은 목적지로 ('13km 망향휴게소')
-  const arriveRightAfter = !!guide && !!afterGuide && afterGuide.turn === 'arrive' && afterGuide.alongM - guide.alongM <= 300
 
   /* ---------- 길안내 카드 아래 줄: 그다음 안내 두 개 (앞 안내에서 몇 m) · 코칭 지점이면 잎 ---------- */
   const followers = (() => {

@@ -280,6 +280,8 @@ export type VoiceOptions = {
   destSide?: 'left' | 'right' | null
   /** 따라갈 노면 색깔 유도선 ('분홍색') */
   guideLine?: string | null
+  /** 이 안내 바로 뒤가 목적지면 그 이름 — 카드처럼 '오른쪽 방향, 망향휴게소' 로 읽어요 */
+  arriveName?: string | null
 }
 
 /** 바로 뒤 안내가 이만큼 안에 있으면 '이어서 …' 로 같이 읽어요 */
@@ -296,6 +298,8 @@ function guideVoiceMain(g: GuideOnPath, distM: number, opts: VoiceOptions) {
   const ahead = distM < 80 ? '잠시 후' : `${spokenAhead(distM)},`
   const near = distM < 80
   const dir = g.direction ? `${g.direction} 방면 ` : ''
+  // 바로 뒤가 목적지(휴게소 · 주차장 들어가는 회전 등): 카드와 같게 목적지 이름으로
+  if (opts.arriveName && g.group !== 'end') return `${ahead} ${g.word}, ${opts.arriveName}입니다.`
   switch (g.group) {
     case 'end':
       if (g.turn === 'arrive') return near ? '잠시 후 목적지에 도착합니다.' : `${ahead} 목적지입니다.`
