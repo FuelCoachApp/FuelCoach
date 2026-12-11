@@ -247,10 +247,9 @@ export function routeColor() {
 }
 /** 정체 색: 서행 노랑 · 정체 · 지체 · 사고 빨강 · 원활은 테마색 (주행 지도 경로선 · 진행 막대) */
 export function trafficColor(state?: number) {
-  if (state === 4) return '#3FB26B' // 원활 (티맵처럼 초록)
   if (state === 3) return '#F2C14E' // 서행
   if (state === 1 || state === 2 || state === 6) return '#F0605D' // 정체·지체·사고
-  return routeColor() // 정보없음
+  return routeColor() // 원활 · 정보없음 = 테마색
 }
 
 type MapState = 'loading' | 'ready' | 'fallback'

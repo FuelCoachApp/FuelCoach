@@ -691,7 +691,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     const total = geo.cum[geo.cum.length - 1] ?? 0
     const roads = route.roads ?? []
     if (!roads.length) return [{ from: 0, to: total, color: 'var(--mint)' }]
-    return roads.map((r) => ({ from: geo.cum[r.from] ?? 0, to: geo.cum[r.to] ?? total, color: [1, 2, 3, 4, 6].includes(r.trafficState ?? 0) ? trafficColor(r.trafficState) : 'var(--mint)' }))
+    return roads.map((r) => ({ from: geo.cum[r.from] ?? 0, to: geo.cum[r.to] ?? total, color: [1, 2, 3, 6].includes(r.trafficState ?? 0) ? trafficColor(r.trafficState) : 'var(--mint)' }))
   }, [route, geo])
   const totalM = geo ? geo.cum[geo.cum.length - 1] ?? 0 : 0
   // 주의 표지: 300m 안 가장 가까운 방지턱 · 어린이 보호구역 · 급커브
