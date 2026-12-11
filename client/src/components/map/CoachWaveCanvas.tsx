@@ -169,11 +169,12 @@ export function CoachWaveCanvas({
         const cx = car.fx * w
         const cy = car.fy * h
         let lo = 0
-        while (lo + 1 < routeCum.length && routeCum[lo + 1] < tm - 250) lo++
+        // 지도(카메라)가 받은 위치보다 늦게 따라와서 화면의 내 차는 받은 위치보다 뒤에 있어요 — 뒤쪽을 넓게 찾아요
+        while (lo + 1 < routeCum.length && routeCum[lo + 1] < tm - 1500) lo++
         let best = Infinity
         let bestAlong = tm
         let prev = projectRef.current(routePath[lo])
-        for (let i = lo; i + 1 < routePath.length && routeCum[i] < tm + 120; i++) {
+        for (let i = lo; i + 1 < routePath.length && routeCum[i] < tm + 30; i++) {
           const next = projectRef.current(routePath[i + 1])
           if (prev && next) {
             const dx = next.x - prev.x
@@ -188,7 +189,8 @@ export function CoachWaveCanvas({
           }
           prev = next
         }
-        if (best < 80) tm = bestAlong
+        // 화면의 내 차 자리에서 찾은 곳으로 자르고, 못 찾으면(지도가 아직 덜 따라옴) 회색을 그리지 않아요 — 앞질러 가지 않게
+        tm = best < 60 ? Math.min(bestAlong, tm) : 0
       }
       // 내 차 그림 바로 뒤에서 끝나게: 화면에서 약 14px(차 그림 반쯤)만큼 뒤로 물려요
       if (routePath && routeCum.length > 1 && tm > 5) {
