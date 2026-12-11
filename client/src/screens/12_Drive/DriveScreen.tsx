@@ -79,8 +79,10 @@ const START_CONGESTION_SKIP_M = 100 // 경로 처음 이만큼 안에서 시작�
  *   좌 · 우회전, n시 방향(거의 직진인 11 · 12 · 1시 빼고) → TURN / 유턴 → UTURN / 회전교차로 → ROTARY
  *   고속도로 · 도시고속도로 출구 → RAMP / 톨게이트 → TOLL / 목적지 → ARRIVE  (모두 시속 30km 맞추기)
  *   교통 정보 서행(3) → 시속 30km, 지체 · 정체 · 사고(2 · 1 · 6) → 시속 20km 로 맞추는 CONGESTION (구간이 시작되는 곳) */
-/** 차로를 바꾸거나 돌 일이 없는 그냥 직진 안내 (직진 화살표 · 12시 방향) */
+/** 차로를 바꾸거나 돌 일이 없는 그냥 직진 안내 (직진 화살표 · 12시 방향 · 휴게소) */
 function isPlainStraight(g: GuideOnPath) {
+  // 휴게소도 안내를 끊지 않고 지나가요 (들르는 건 운전자가 정해요)
+  if (g.turn === 'rest') return true
   if (g.group === 'facility' || g.group === 'end') return false
   if (g.glyph.k === 'turn') return g.glyph.turn === 'straight'
   if (g.glyph.k === 'clock') return !g.glyph.rotary && g.glyph.h === 12
@@ -183,7 +185,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       (g) =>
         !(hasNames && g.group === 'turn' && g.alongM > 20 && !roadNameAt(roadsAll, cum, g.alongM - 15)) &&
         // 그냥 직진(직진 · 12시 방향)은 따로 나누지 않고 다음 진짜 안내까지 '몇 km 직진'으로 묶어요
-        //   (고가 · 지하차도 진입, 합류, 페리, 휴게소 · 톨게이트 같은 시설은 그대로)
+        //   휴게소도 묶어요 (고가 · 지하차도 진입, 합류, 페리, 톨게이트는 그대로)
         !isPlainStraight(g),
     )
     // 도는 교차로 (단속카메라가 직진 차 카메라인지 볼 때 써요)
