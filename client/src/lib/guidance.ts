@@ -63,6 +63,9 @@ export function kindOf(g: Pick<RouteGuide, 'type' | 'guidance' | 'name'>): Kind 
   if (t === 84) return { turn: 'toll', word: '요금소', group: 'facility' }
   if (t === 85) return { turn: 'toll', word: '원톨링 구간', group: 'facility' }
   if (t === 301) return { turn: 'rest', word: '휴게소', group: 'facility' }
+  // 카카오는 휴게소를 지나갈 때 '직진' · '12시 방향'(0 · 29) 안내에 휴게소 이름을 붙여 줘요 ('망향휴게소에서 12시 방향')
+  //   → 휴게소 안내로 보여 줘요 (졸음쉼터는 그냥 직진)
+  if ((t === 0 || t === 29) && /휴게소/.test(g.name ?? '') && !/졸음쉼터/.test(g.name ?? '')) return { turn: 'rest', word: '휴게소', group: 'facility' }
   if (t === 0) return { turn: 'straight', word: '직진', group: 'turn' }
   if (t === 1) return { turn: 'left', word: '좌회전', group: 'turn' }
   if (t === 2) return { turn: 'right', word: '우회전', group: 'turn' }
@@ -119,6 +122,7 @@ function branchLabel(g: Pick<RouteGuide, 'name' | 'guidance'>, entrance: boolean
 export function glyphOf(g: Pick<RouteGuide, 'type' | 'guidance' | 'name'>): Glyph {
   const t = g.type
   const kind = kindOf(g)
+  if (kind.turn === 'rest') return { k: 'turn', turn: 'rest' } // '망향휴게소에서 12시 방향'도 휴게소 그림
   // 고속도로 출구(7~9) · 입구(10~12) · 도시고속도로 출구(42~44) · 입구(45~49): 방향이 없으면 오른쪽 (대부분 오른쪽으로 빠져요)
   if (t >= 7 && t <= 12) return { k: 'branch', side: t === 8 || t === 11 ? 'left' : 'right', label: branchLabel(g, t >= 10), io: t >= 10 ? 'in' : 'out' }
   if (t >= 42 && t <= 49) return { k: 'branch', side: t === 43 || t === 46 || t === 48 ? 'left' : 'right', label: branchLabel(g, t >= 45), io: t >= 45 ? 'in' : 'out' }
