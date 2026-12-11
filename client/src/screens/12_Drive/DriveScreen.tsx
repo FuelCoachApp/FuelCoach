@@ -700,6 +700,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const coaching = !!cardShown && active?.point.type !== 'CAMERA'
   const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : overspeed ? 'camera' : coaching ? 'coach-hold' : pulse
 
+  // 이 안내 바로 뒤(300m 안)가 목적지면 — 휴게소 · 주차장 들어가는 '오른쪽 방향' 등 — 카드 이름은 목적지로 ('13km 망향휴게소')
+  const arriveRightAfter = !!guide && !!afterGuide && afterGuide.turn === 'arrive' && afterGuide.alongM - guide.alongM <= 300
+
   /* ---------- 길안내 카드 아래 줄: 그다음 안내 두 개 (앞 안내에서 몇 m) · 코칭 지점이면 잎 ---------- */
   const followers = (() => {
     if (!guide || !geo) return []
@@ -870,7 +873,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
             variant={
               guide.turn === 'toll' && vehicle?.hipass ? 'hipass' : guide.turn === 'arrive' ? 'arrive' : guide.turn === 'waypoint' ? 'waypoint' : undefined
             }
-            title={guide.turn === 'arrive' ? dest.name : guideTitle(guide)}
+            title={guide.turn === 'arrive' || arriveRightAfter ? dest.name : guideTitle(guide)}
             toll={guide.turn === 'toll' && route && route.toll > 0 ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
             distance={formatDistance(guideDist)}
             followers={followers}
