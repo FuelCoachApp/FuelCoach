@@ -941,7 +941,7 @@ export function MapView({
           {/* 지도 판과 같은 크기 · 같은 회전으로 겹쳐서, 지도 판 기준 좌표가 그대로 맞아요 */}
           {/* 주행 화면: 코칭 물결 + 진행 방향 화살표 */}
           {state === 'ready' && driveView && (coachSections?.length || path) ? (
-            <CoachWaveCanvas sections={coachSections} routePath={path} project={projectWave} color={routeColor()} style={driveBoxStyle} traveledM={traveledM} />
+            <CoachWaveCanvas sections={coachSections} routePath={path} project={projectWave} color={routeColor()} style={driveBoxStyle} traveledM={traveledM} carAt={headingUp && vehicle ? { fx: 0.5, fy: 0.5 } : null} />
           ) : null}
           {state === 'ready' && driveView && mapLane ? (
             <div className="map__lane-layer" style={driveBoxStyle}>

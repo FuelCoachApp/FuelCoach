@@ -19,6 +19,7 @@ export function CoachWaveCanvas({
   color,
   corners,
   traveledM,
+  carAt,
   style,
 }: {
   sections: LngLat[][] | null | undefined
@@ -32,13 +33,17 @@ export function CoachWaveCanvas({
   corners?: { casing: string; casingW: number; line: string; lineW: number; segColors?: string[] } | null
   /** 지나온 거리(m): 경로선 앞부분을 회색으로 덮어요 (티맵처럼) */
   traveledM?: number | null
+  /** 화면에 고정된 내 차 자리 (캔버스 안 비율, 따라가기 중일 때) — 회색을 매 프레임 이 자리에서 딱 끊어요 */
+  carAt?: { fx: number; fy: number } | null
   style?: CSSProperties
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const projectRef = useRef(project)
   const levelRef = useRef(0)
   const traveledRef = useRef(traveledM ?? 0)
-  traveledRef.current = traveledM ?? 0 // 화살표 간격 단계 (2^level 개마다 하나)
+  traveledRef.current = traveledM ?? 0
+  const carAtRef = useRef(carAt)
+  carAtRef.current = carAt // 화살표 간격 단계 (2^level 개마다 하나)
   projectRef.current = project
   const key = (sections ?? []).map((p) => `${p[0]?.join(',')}>${p[p.length - 1]?.join(',')}`).join('|')
   const routeKey = routePath && routePath.length > 1 ? `${routePath.length}:${routePath[0].join(',')}:${routePath[routePath.length - 1].join(',')}` : ''
@@ -100,6 +105,7 @@ export function CoachWaveCanvas({
     }
     let raf = 0
     const draw = (now: number) => {
+      let travNow = traveledRef.current
       raf = requestAnimationFrame(draw)
       const dpr = Math.min(2, window.devicePixelRatio || 1)
       const w = canvas.clientWidth
@@ -155,7 +161,36 @@ export function CoachWaveCanvas({
         }
       }
       // 0-1) 지나온 길: 회색 (테두리 + 안쪽 선)
-      const tm = traveledRef.current
+      //   위치는 1초에 한 번쯤 들어오고 지도는 그 사이 부드럽게 따라가서, 받은 위치로 자르면 내 차보다 조금 앞에서 뚝뚝 바뀌었어요.
+      //   따라가기 중에는 매 프레임 화면의 내 차 자리에서 가장 가까운 경로 지점을 찾아 거기서 끊어요
+      let tm = traveledRef.current
+      const car = carAtRef.current
+      if (car && routePath && routeCum.length > 1 && tm > 0) {
+        const cx = car.fx * w
+        const cy = car.fy * h
+        let lo = 0
+        while (lo + 1 < routeCum.length && routeCum[lo + 1] < tm - 250) lo++
+        let best = Infinity
+        let bestAlong = tm
+        let prev = projectRef.current(routePath[lo])
+        for (let i = lo; i + 1 < routePath.length && routeCum[i] < tm + 120; i++) {
+          const next = projectRef.current(routePath[i + 1])
+          if (prev && next) {
+            const dx = next.x - prev.x
+            const dy = next.y - prev.y
+            const L = dx * dx + dy * dy
+            const t = L ? Math.max(0, Math.min(1, ((cx - prev.x) * dx + (cy - prev.y) * dy) / L)) : 0
+            const d = Math.hypot(prev.x + t * dx - cx, prev.y + t * dy - cy)
+            if (d < best) {
+              best = d
+              bestAlong = routeCum[i] + t * (routeCum[i + 1] - routeCum[i])
+            }
+          }
+          prev = next
+        }
+        if (best < 40) tm = bestAlong
+      }
+      travNow = tm
       if (routePath && routeCum.length && tm > 5) {
         const done = slicePath(routePath, routeCum, 0, tm)
         const sp: Pt[] = []
@@ -222,7 +257,7 @@ export function CoachWaveCanvas({
         }
         const every = 2 ** levelRef.current
         for (let i = 0; i < marks.length; i++) {
-          if ((i + 1) % every !== 0 || markAt[i] < traveledRef.current) continue
+          if ((i + 1) % every !== 0 || markAt[i] < travNow) continue
           const a = scr[i]
           if (!a || !Number.isFinite(a.x) || a.x < -20 || a.y < -20 || a.x > w + 20 || a.y > h + 20) continue
           const b = projectRef.current(marks[i][1])
