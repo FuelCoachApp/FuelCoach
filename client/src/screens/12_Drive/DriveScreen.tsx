@@ -167,7 +167,13 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const geo = useMemo(() => {
     if (!route || route.path.length < 2) return null
     const cum = cumulative(route.path)
-    const guides = guidesOnPath(route.guides ?? [], route.path, cum, route.roads ?? [])
+    // 부지 · 단지 안 길(이름 없는 길)에서는 회전 안내를 하지 않아요 — 다른 내비처럼 경로선만 (도착 · 경유지 안내는 그대로)
+    //   이름 있는 길에서 부지로 들어가는 회전(정문으로 좌회전 등)은 안내하고, 들어온 뒤 안쪽 회전만 빼요
+    const roadsAll = route.roads ?? []
+    const hasNames = roadsAll.some((r) => (r.name ?? '').trim())
+    const guides = guidesOnPath(route.guides ?? [], route.path, cum, roadsAll).filter(
+      (g) => !(hasNames && g.group === 'turn' && g.alongM > 20 && !roadNameAt(roadsAll, cum, g.alongM - 15)),
+    )
     // 도는 교차로 (단속카메라가 직진 차 카메라인지 볼 때 써요)
     const turns = guides.filter((g) => ['left', 'right', 'uturn', 'bear-left', 'bear-right'].includes(g.turn))
     const points: (CoachPoint & { alongM: number })[] = []
