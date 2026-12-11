@@ -5,6 +5,7 @@
 import { CoachWaveCanvas } from './CoachWaveCanvas'
 import { MapLaneChip, type MapLane } from './MapLaneChip'
 import { MapTurnSign, type MapTurn } from './MapTurnSign'
+import { MapCarOverlay } from './MapCarOverlay'
 import { darken } from '../../lib/coachWave'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
@@ -945,6 +946,11 @@ export function MapView({
           {state === 'ready' && driveView && mapLane ? (
             <div className="map__lane-layer" style={driveBoxStyle}>
               <MapLaneChip lane={mapLane} project={projectWave} bearing={bearing} />
+            </div>
+          ) : null}
+          {state === 'ready' && driveView && !headingUp && vehicle ? (
+            <div className="map__lane-layer" style={driveBoxStyle}>
+              <MapCarOverlay at={vehicle.pos} heading={vehicle.heading ?? 0} tone={vehicle.tone ?? 'lavender'} project={projectWave} />
             </div>
           ) : null}
           {state === 'ready' && driveView && mapTurn ? (

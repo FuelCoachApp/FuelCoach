@@ -12,6 +12,7 @@ import { darken, runCoachWave } from '../../lib/coachWave'
 import { CoachWaveCanvas } from './CoachWaveCanvas'
 import { MapLaneChip } from './MapLaneChip'
 import { MapTurnSign } from './MapTurnSign'
+import { MapCarOverlay } from './MapCarOverlay'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
 import { distanceM } from '../../lib/geo'
@@ -783,7 +784,8 @@ export default function TmapDriveMap({
       detach(carRef.current?.marker)
       carRef.current = null
     }
-    if (!ready || !map || !T || vx === undefined || vy === undefined || following) return remove()
+    // 캔버스로 화면 위치를 잴 수 있으면 지도 마커 대신 캔버스 위 그림(MapCarOverlay)을 써요 — 회색 줄에 안 가려지게
+    if (!ready || !map || !T || vx === undefined || vy === undefined || following || canProject) return remove()
     if (carRef.current && carRef.current.tone !== vTone) remove()
     if (!carRef.current) {
       const marker = new T.Marker({
@@ -800,7 +802,7 @@ export default function TmapDriveMap({
     }
     updateCarRotation()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, vx, vy, vHeading, vTone, following])
+  }, [ready, vx, vy, vHeading, vTone, following, canProject])
   useEffect(
     () => () => {
       detach(carRef.current?.marker)
@@ -833,6 +835,9 @@ export default function TmapDriveMap({
       ) : null}
       {canProject && mapLane ? <MapLaneChip lane={mapLane} project={projectWave} /> : null}
       {canProject && mapTurn ? <MapTurnSign turn={mapTurn} project={projectWave} /> : null}
+      {!following && canProject && vehicle ? (
+        <MapCarOverlay at={vehicle.pos} heading={vHeading - currentBearing()} tone={vTone} project={projectWave} />
+      ) : null}
       {following && vehicle && <span className={`map-car map-car--fixed map-car--${vTone}`} style={{ top: `${anchorY * 100}%` }} aria-label="내 차 위치" />}
       {children}
       <MapEmphasis emphasis={emphasis} emphasisKey={emphasisKey} />
