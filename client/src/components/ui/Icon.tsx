@@ -53,7 +53,8 @@ const PATHS: Record<IconName, ReactNode> = {
   straightLeft: <path d="M15 21V4.5M11.5 8 15 4.5 18.5 8M15 16a4 4 0 0 0-4-4H5M8 9l-3 3 3 3" />,
   straightRight: <path d="M9 21V4.5M5.5 8 9 4.5 12.5 8M9 16a4 4 0 0 1 4-4h6M16 9l3 3-3 3" />,
   roundabout: <><circle cx="12" cy="10" r="4" /><path d="M12 21v-7M16 10h4M17.5 7.5 20 10l-2.5 2.5" /></>,
-  rest: <><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9z" /><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5v2.5M11 3v3M14 3.5v2.5" /></>,
+  // 휴게소: 김 세 줄이 올라오는 커피 잔 (넓은 잔 + 오른쪽 손잡이)
+  rest: <><path d="M3.5 11h13.5v3.5a5 5 0 0 1-5 5h-3.5a5 5 0 0 1-5-5V11z" /><path d="M17 12.5h1.2a2.6 2.6 0 0 1 0 5.2H16.5M8 4.5v3.5M10.5 4v4M13 4.5v3.5" /></>,
   gear: <><circle cx="12" cy="12" r="3.2" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /><circle cx="12" cy="12" r="6.5" /></>,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
   close: <path d="M7 7l10 10M17 7 7 17" />,
