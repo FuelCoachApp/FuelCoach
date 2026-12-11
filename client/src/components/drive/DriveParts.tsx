@@ -514,12 +514,30 @@ export function SpeedSign({
 }) {
   // 제한속도와 같으면 괜찮고, 1이라도 넘으면 초과
   const over = !!limit && current > limit
-  const sign = limit ? (
-    <div className="speed__limit" aria-label={`단속 제한속도 ${limit}${signal ? ' · 신호 단속' : ''}`}>{limit}</div>
-  ) : camera ? (
-    // 앞에 단속카메라가 있는데 제한속도 정보가 없을 때
-    <div className="speed__limit speed__limit--unknown" aria-label="앞에 단속카메라">단속</div>
-  ) : null
+  // 제한속도 표지 (피그마 Frame 40): 흰 원 + 빨간 테두리, 오른쪽 아래로 빠져나온 빨간 꼬리 칸에 남은 거리
+  const showDist = distM != null && distM > 0
+  const sign =
+    limit || camera ? (
+      <svg
+        className="speed__svg"
+        width={showDist ? 86 : 56}
+        height="56"
+        viewBox={showDist ? '0 0 194 127' : '0 0 127 127'}
+        role="img"
+        aria-label={limit ? `단속 제한속도 ${limit}${signal ? ' · 신호 단속' : ''}${showDist ? ` · ${formatDistance(distM!)} 앞` : ''}` : '앞에 단속카메라'}
+      >
+        {showDist && <path d="M111.058 88.5654H194V126.522H66.0723L89.5449 111.058L103.326 101.921L111.058 88.5654Z" fill="#FF0000" />}
+        <circle cx="63.2609" cy="63.2609" r="58.3406" fill="#fff" stroke="#FF0000" strokeWidth="9.84059" />
+        <text x="63.26" y="63.26" dy={limit ? '0.36em' : '0.36em'} textAnchor="middle" fontSize={limit ? (String(limit).length >= 3 ? 46 : 54) : 30} fontWeight="900" fill="#000" letterSpacing="-1">
+          {limit ?? '단속'}
+        </text>
+        {showDist && (
+          <text x="149" y="108" dy="0.36em" textAnchor="middle" fontSize="23" fontWeight="800" fill="#fff">
+            {formatDistance(distM!)}
+          </text>
+        )}
+      </svg>
+    ) : null
   return (
     <div className="speed">
       {sign && (
@@ -532,7 +550,6 @@ export function SpeedSign({
             </span>
           )}
           {sign}
-          {distM != null && distM > 0 && <span className="speed__dist">{formatDistance(distM)}</span>}
         </div>
       )}
       <div

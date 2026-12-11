@@ -1171,36 +1171,24 @@
   letter-spacing: 0;
 }
 
-/* 제한속도 표지 + 남은 거리 + 현재 속도 (왼쪽 고정 칸) */
-.drive-signs .speed__limit {
-  width: 56px;
-  height: 56px;
-  border-width: 5px;
-  border-color: #e53935;
-  font-size: 21px;
+/* 제한속도 표지(피그마 Frame 40 SVG) + 현재 속도 (왼쪽 고정 칸) */
+.drive-signs .speed {
+  align-items: flex-start;
+  gap: 8px;
 }
 .drive-signs .speed__sign {
   position: relative;
   align-items: flex-start;
 }
-.drive-signs .speed__dist {
-  position: absolute;
-  left: 40px;
-  top: 42px;
-  margin: 0;
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: #e53935;
-  font-size: 9.5px;
-  white-space: nowrap;
-}
-.drive-signs .speed {
-  align-items: flex-start;
-  gap: 10px;
+.speed__svg {
+  display: block;
+  overflow: visible;
+  font-family: inherit;
 }
 .drive-signs .speed__current {
-  align-self: center;
-  margin-left: -6px;
+  align-self: flex-start;
+  width: 56px;
+  text-align: center;
   font-size: 19px;
   font-weight: 900;
   color: #15191d;
