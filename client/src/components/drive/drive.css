@@ -989,3 +989,201 @@
   border-radius: 5px;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
 }
+
+/* =========================================================
+   주행 화면 새 디자인 (피그마 시안)
+   ========================================================= */
+/* 길안내 카드: 왼쪽 위 짙은 초록 카드 — 그림 + 큰 거리 + 이름, 아래로 점선 따라 그다음 안내 · 오른쪽 아래 차로 */
+.nav-card.nc {
+  --nav-bg: #2d6a4a;
+  left: 10px;
+  right: auto;
+  width: min(272px, calc(100% - 20px));
+  padding: 12px 12px 10px;
+  border-radius: 14px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+}
+.drive-stack .nav-card.nc {
+  align-self: flex-start;
+}
+.nc.nav-card--right,
+.nc.nav-card--left,
+.nc.nav-card--straight,
+.nc.nav-card--uturn,
+.nc.nav-card--bear-left,
+.nc.nav-card--bear-right,
+.nc.nav-card--rotary {
+  --nav-bg: #2d6a4a;
+}
+.nc__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.nc__tile {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #eef1f7;
+  color: var(--nav-bg);
+  display: grid;
+  place-items: center;
+}
+.nc__tile .guide-glyph__label {
+  font-size: 8.5px;
+  margin-top: 0;
+}
+.nc__text {
+  min-width: 0;
+}
+.nc__distance {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.5px;
+}
+.nc__title {
+  margin-top: 1px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nc__body {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding-left: 19px; /* 점선을 그림 가운데 아래에 */
+  position: relative;
+}
+.nc__body::before {
+  content: '';
+  position: absolute;
+  left: 19px;
+  top: -2px;
+  bottom: 2px;
+  border-left: 2px dotted rgba(255, 255, 255, 0.75);
+}
+.nc__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 10px;
+}
+.nc__row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #cfe8d8;
+  font-size: 12.5px;
+}
+.nc__row b {
+  font-weight: 600;
+}
+.nc__leaf {
+  width: 15px;
+  display: grid;
+  place-items: center;
+  color: #cfe8d8;
+}
+.nc__row-glyph {
+  display: inline-grid;
+  place-items: center;
+  color: #e8f4ec;
+}
+.nc__row-glyph .guide-glyph__label {
+  display: none;
+}
+.nc__lanes {
+  display: flex;
+  gap: 4px;
+}
+.nc__lane {
+  width: 24px;
+  height: 26px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: #8a8f94;
+}
+.nc__lane--on {
+  /* 가야 할 차로: 초록 (노면 색깔 유도선이 있는 출구면 그 색) */
+  background: var(--lane-on, #6dbb6b);
+}
+
+/* 코칭 카드: 길안내 카드 바로 아래 연한 민트 카드 — 칩 두 개 + 큰 거리 · 대상 */
+.drive-stack .coach-card,
+.coach-card {
+  width: min(206px, calc(100% - 20px));
+  padding: 7px 9px 8px;
+  border-radius: 10px;
+  background: #a9ddc6;
+  border: 2px solid #2d6a4a;
+  color: #2d6a4a;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+.coach-card .coach-card__badge {
+  height: 15px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: #2d6a4a;
+  color: #e6f5ee;
+  font-size: 8.5px;
+  font-weight: 700;
+}
+.coach-card .coach-card__distance {
+  margin-top: 5px;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.05;
+}
+.coach-card .coach-card__distance small {
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* 제한속도 표지 + 남은 거리 + 현재 속도 (왼쪽 고정 칸) */
+.drive-signs .speed__limit {
+  width: 56px;
+  height: 56px;
+  border-width: 5px;
+  border-color: #e53935;
+  font-size: 21px;
+}
+.drive-signs .speed__sign {
+  position: relative;
+  align-items: flex-start;
+}
+.drive-signs .speed__dist {
+  position: absolute;
+  left: 40px;
+  top: 42px;
+  margin: 0;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #e53935;
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+.drive-signs .speed {
+  align-items: flex-start;
+  gap: 10px;
+}
+.drive-signs .speed__current {
+  align-self: center;
+  margin-left: -6px;
+  font-size: 19px;
+  font-weight: 900;
+  color: #15191d;
+  -webkit-text-stroke: 4px #fff;
+  paint-order: stroke fill;
+}
+.drive-signs .speed__current--over {
+  color: #e53935;
+}

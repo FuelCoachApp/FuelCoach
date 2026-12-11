@@ -1,9 +1,9 @@
-/* 속도 · 단속카메라 · 주의 표지: 화면 왼쪽 위 한 자리에 아예 고정 (길안내 카드 기본 높이 바로 아래)
+/* 속도 · 단속카메라 · 주의 표지: 화면 왼쪽 한 자리에 아예 고정 (길안내 카드 · 코칭 카드 아래, 피그마 시안 자리)
    카드가 차로 줄 · 유도선 줄로 길어지거나 코칭 카드가 떠도 이 자리는 그대로예요 */
 .drive-signs {
   position: absolute;
-  top: calc(var(--safe-top) + 86px);
-  left: 12px;
+  top: calc(var(--safe-top) + 222px);
+  left: 7px;
   z-index: 12;
   width: 66px;
   display: flex;
@@ -48,7 +48,6 @@
 .drive-stack__side {
   flex: 1;
   min-width: 0;
-  margin-left: 74px; /* 왼쪽 고정 표지 칸(.drive-signs) 옆에서 시작 */
 }
 .drive-stack__hw {
   margin-left: auto;

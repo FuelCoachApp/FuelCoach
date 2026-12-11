@@ -685,6 +685,23 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const coaching = !!cardShown && active?.point.type !== 'CAMERA'
   const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : overspeed ? 'camera' : coaching ? 'coach-hold' : pulse
 
+  /* ---------- 길안내 카드 아래 줄: 그다음 안내 두 개 (앞 안내에서 몇 m) · 코칭 지점이면 잎 ---------- */
+  const followers = (() => {
+    if (!guide || !geo) return []
+    const i = geo.guides.findIndex((g) => g.alongM === guide.alongM)
+    const out: { glyph: GuideOnPath['glyph']; distance: string; leaf?: boolean }[] = []
+    let prevM = guide.alongM
+    for (const g of geo.guides.slice(i + 1, i + 3)) {
+      out.push({
+        glyph: g.glyph,
+        distance: formatDistance(g.alongM - prevM),
+        leaf: voice.coachOn && ['left', 'right', 'uturn', 'rotary', 'toll', 'bear-left', 'bear-right'].includes(g.turn),
+      })
+      prevM = g.alongM
+    }
+    return out
+  })()
+
   /* ---------- 티맵처럼: 회전 직전 큰 화살표 · 고속도로 출구 패널 · 진행 막대 · 주의 표지 ---------- */
   const following = camera === 'follow'
   const isExit = !!guide && guide.glyph.k === 'branch' && guide.glyph.io === 'out'
@@ -841,9 +858,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
             title={guide.turn === 'arrive' ? dest.name : guideTitle(guide)}
             toll={guide.turn === 'toll' && route && route.toll > 0 ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
             distance={formatDistance(guideDist)}
-            next={afterGuide ? guideShort(afterGuide, guide.alongM) : null}
+            followers={followers}
             glyph={guide.glyph}
-            nextGlyph={afterGuide?.glyph ?? null}
             lanes={lane?.lanes}
             activeLanes={lane?.active}
             laneText={lane?.text}

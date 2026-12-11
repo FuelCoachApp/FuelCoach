@@ -267,8 +267,8 @@ type NavCardProps = {
   title: string
   toll?: string
   distance: string
-  /** '다음' 칸 (우회전 1.2km). 없으면 숨겨요 */
-  next?: string | null
+  /** 아래 줄: 그다음 안내들 */
+  followers?: NavFollower[]
   /** 차로 안내 — 길찾기가 실제 차로 정보를 주지 않아서, 지어낸 차로 없이 도는 방향 화살표 하나 + '오른쪽 차로로' (lib/guidance laneHint) */
   lanes?: readonly Lane[]
   activeLanes?: number[]
@@ -276,8 +276,6 @@ type NavCardProps = {
   laneText?: string | null
   /** 안내 종류별 그림 (없으면 maneuver 의 기본 화살표) */
   glyph?: Glyph
-  /** '다음' 칸 그림 */
-  nextGlyph?: Glyph | null
   /** 따라갈 노면 색깔 유도선 — 카드에 색 띠 + 가야 할 차로 칸을 이 색으로 */
   guideLine?: { name: string; color: string } | null
   /** 카드 색 바꾸기: hipass 하늘빛 파랑 · arrive 짙은 파랑 · waypoint 보라 */
@@ -296,58 +294,70 @@ const TURN_ICON: Record<Exclude<Maneuver | Turn, 'ic'>, IconName> = {
   rest: 'rest',
   waypoint: 'pin',
 }
-export function NavCard({ maneuver, title, toll, distance, next, lanes = [], activeLanes = [], laneText, glyph, nextGlyph, variant, guideLine }: NavCardProps) {
+/** 길안내 카드 아래 줄: 그다음 안내들 (그림 + 앞 안내에서 몇 m), 코칭 지점이면 잎 표시 */
+export type NavFollower = { glyph: Glyph; distance: string; leaf?: boolean }
+
+export function NavCard({ maneuver, title, toll, distance, followers = [], lanes = [], activeLanes = [], laneText, glyph, variant, guideLine }: NavCardProps) {
+  const hasLanes = lanes.length > 0
   return (
     <section
-      className={`nav-card nav-card--${maneuver} ${variant ? `nav-card--v-${variant}` : ''}`}
+      className={`nav-card nc nav-card--${maneuver} ${variant ? `nav-card--v-${variant}` : ''}`}
       style={guideLine ? ({ '--lane-on': guideLine.color } as CSSProperties) : undefined}
       aria-label="길안내"
     >
-      <div className="nav-card__main">
-        <div className="nav-card__tile">
+      <div className="nc__head">
+        <div className="nc__tile">
           {glyph ? (
-            <GuideGlyph glyph={glyph} />
+            <GuideGlyph glyph={glyph} size={27} />
           ) : maneuver === 'ic' ? (
             <span className="nav-card__ic">IC</span>
           ) : (
-            <Icon name={TURN_ICON[maneuver]} size={28} strokeWidth={2.6} />
+            <Icon name={TURN_ICON[maneuver]} size={24} strokeWidth={2.6} />
           )}
         </div>
-        <div className="nav-card__text">
-          <div className="nav-card__title">
+        <div className="nc__text">
+          <div className="nc__distance">{distance}</div>
+          <div className="nc__title">
             {title}
             {toll && <span className="nav-card__toll">{toll}</span>}
           </div>
-          <div className="nav-card__distance">{distance}</div>
         </div>
-        {next && (
-          <div className="nav-card__next">
-            <span>다음</span>
-            <b>
-              {nextGlyph && (
-                <span className="nav-card__next-glyph">
-                  <GuideGlyph glyph={nextGlyph} size={20} />
-                </span>
-              )}
-              {next}
-            </b>
-          </div>
-        )}
       </div>
+      {(followers.length > 0 || hasLanes) && (
+        <div className="nc__body">
+          <div className="nc__rows">
+            {followers.map((f, i) => (
+              <div key={i} className="nc__row">
+                <span className="nc__leaf" aria-label={f.leaf ? '탄력주행 코칭 지점' : undefined}>
+                  {f.leaf && (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M5 19c0-9 6-14 15-14 0 9-5 15-14 15" />
+                      <path d="M5 19 13 11" />
+                    </svg>
+                  )}
+                </span>
+                <span className="nc__row-glyph">
+                  <GuideGlyph glyph={f.glyph} size={18} />
+                </span>
+                <b>{f.distance}</b>
+              </div>
+            ))}
+          </div>
+          {hasLanes && (
+            <div className="nc__lanes" role="img" aria-label={laneText ? `차로 안내: ${laneText} 이동` : '차로 안내'}>
+              {lanes.map((l, i) => (
+                <span key={i} className={`nc__lane ${activeLanes.includes(i) ? 'nc__lane--on' : ''}`}>
+                  {l !== 'none' && <Icon name={LANE_ICON[l]} size={17} strokeWidth={2.4} />}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {guideLine && (
         <div className="nav-card__guideline" aria-label={`${guideLine.name} 유도선을 따라가세요`}>
           <span className="nav-card__guideline-bar" style={{ background: guideLine.color }} />
           <b>{guideLine.name} 유도선</b> 따라가세요
-        </div>
-      )}
-      {lanes.length > 0 && (
-        <div className="nav-card__lanes" role="img" aria-label={laneText ? `차로 안내: ${laneText} 이동` : '차로 안내'}>
-          {lanes.map((l, i) => (
-            <span key={i} className={`lane ${activeLanes.includes(i) ? 'lane--on' : ''}`}>
-              {l !== 'none' && <Icon name={LANE_ICON[l]} size={18} strokeWidth={2.4} />}
-            </span>
-          ))}
-          {laneText && <span className="nav-card__lane-text">{laneText}</span>}
         </div>
       )}
     </section>
@@ -410,7 +420,8 @@ export function CoachingCard({ distance, target, message, nextHint, onSwipeUp, s
         {distance}
         <small>{target}</small>
       </div>
-      <div className="coach-card__message">{message}</div>
+      {/* 무엇을 할지(발을 떼세요 …)는 음성으로 들려줘요 — 카드는 거리 · 대상만 크게 */}
+      <span className="sr-only">{message}</span>
     </section>
   )
 }
