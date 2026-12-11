@@ -188,7 +188,20 @@ export function CoachWaveCanvas({
           }
           prev = next
         }
-        if (best < 40) tm = bestAlong
+        if (best < 80) tm = bestAlong
+      }
+      // 내 차 그림 바로 뒤에서 끝나게: 화면에서 약 14px(차 그림 반쯤)만큼 뒤로 물려요
+      if (routePath && routeCum.length > 1 && tm > 5) {
+        const at = (m: number) => {
+          const seg = slicePath(routePath, routeCum, Math.max(0, m - 0.5), m)
+          return seg.length ? projectRef.current(seg[seg.length - 1]) : null
+        }
+        const a = at(tm)
+        const b = at(Math.max(0, tm - 20))
+        if (a && b) {
+          const px = Math.hypot(a.x - b.x, a.y - b.y)
+          if (px > 0.5) tm = Math.max(0, tm - (14 * 20) / px)
+        }
       }
       travNow = tm
       if (routePath && routeCum.length && tm > 5) {
