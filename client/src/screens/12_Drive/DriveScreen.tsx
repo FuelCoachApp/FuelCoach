@@ -181,7 +181,10 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     //   이름 있는 길에서 부지로 들어가는 회전(정문으로 좌회전 등)은 안내하고, 들어온 뒤 안쪽 회전만 빼요
     const roadsAll = route.roads ?? []
     const hasNames = roadsAll.some((r) => (r.name ?? '').trim())
-    const guides = guidesOnPath(route.guides ?? [], route.path, cum, roadsAll).filter(
+    const allGuides = guidesOnPath(route.guides ?? [], route.path, cum, roadsAll)
+    // 오른쪽 고속도로 시설 목록에는 휴게소도 보여 줘요 (길안내 카드 · 음성에서는 빼요)
+    const stopGuides = allGuides.filter((g) => g.turn === 'rest' || !isPlainStraight(g))
+    const guides = allGuides.filter(
       (g) =>
         !(hasNames && g.group === 'turn' && g.alongM > 20 && !roadNameAt(roadsAll, cum, g.alongM - 15)) &&
         // 그냥 직진(직진 · 12시 방향)은 따로 나누지 않고 다음 진짜 안내까지 '몇 km 직진'으로 묶어요
@@ -203,7 +206,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         alongM: proj?.alongM ?? p.alongM,
       })
     }
-    return { cum, total: cum[cum.length - 1], guides, points, coachPoints: [...points, ...slowdownPoints(guides, route, cum)].sort((a, b) => a.alongM - b.alongM) }
+    return { cum, total: cum[cum.length - 1], guides, stopGuides, points, coachPoints: [...points, ...slowdownPoints(guides, route, cum)].sort((a, b) => a.alongM - b.alongM) }
   }, [route])
 
   // 출발 · 도착 표시 (아이콘 + 글자) — 처음 출발한 곳과 목적지
@@ -694,7 +697,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const hereName = useHereName(live.pos)
   // 고속도로 모드: 고속도로를 달리는 중이면 앞으로 나올 IC · JC · 휴게소 · 톨게이트를 오른쪽에 (티맵처럼)
   const onExpressway = !!(geo && route && prog && isExpressway(roadNameAt(route.roads ?? [], geo.cum, myAlong)))
-  const hwStops = onExpressway && geo ? highwayStops(geo.guides, myAlong) : []
+  const hwStops = onExpressway && geo ? highwayStops(geo.stopGuides, myAlong) : []
   // 화면 가장자리 깜빡임: 단속카메라 과속 빨강 > 코칭 카드가 떠 있는 동안 계속 초록 > 한 번 깜빡(회전 직전 등)
   const coaching = !!cardShown && active?.point.type !== 'CAMERA'
   const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : overspeed ? 'camera' : coaching ? 'coach-hold' : pulse
