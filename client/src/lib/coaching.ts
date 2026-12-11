@@ -1,6 +1,6 @@
 // 코칭 알림 규칙: 어떤 지점을, 몇 m 앞에서, 어떤 문장으로 알려 줄지
 // 주행 화면(경로 위 지점)과 안심주행 화면(주변 지점)이 같이 써요.
-import { formatDistance } from './geo'
+import { type LngLat, angleDiff, bearingDeg, distanceM, formatDistance, pointAlong } from './geo'
 
 // 서버 지점(공공데이터): CAMERA BUMP DROWSY_REST CURVE SIGNAL SCHOOL_ZONE
 //   CURVE 는 서버가 경로 모양으로도 찾아요 (attrs.targetKmh = 그 커브를 편하게 도는 속도, attrs.label = '앞 왼쪽 급커브')
@@ -209,4 +209,32 @@ export function upcomingLimit(upcoming: Upcoming[]) {
     .filter((u) => u.distM > -15 && u.distM < 1000 && u.point.attrs?.limitKmh)
     .sort((a, b) => a.distM - b.distM)[0]
   return cam?.point.attrs?.limitKmh ?? null
+}
+
+/**
+ * 단속카메라가 내 경로를 달리는 차를 찍는 카메라인지 (주행에 맞춰서 안 맞는 카메라는 빼요)
+ *   1) 경로선에서 25m 넘게 떨어져 있으면 옆길 · 반대편 길 카메라
+ *   2) 도는 교차로(50m 안) 근처인데, 카메라가 교차로에서 '들어오던 방향 그대로 직진한 쪽'에 있고
+ *      내가 빠져나가는 쪽이 아니면 → 직진 차를 찍는 카메라 (좌회전 · 우회전하면 안 지나가요)
+ */
+export function cameraOnRoute(
+  cam: LngLat,
+  proj: { alongM: number; offsetM: number } | null,
+  turns: { alongM: number }[],
+  path: LngLat[],
+  cum: number[],
+) {
+  if (!proj) return false
+  if (proj.offsetM > 25) return false
+  for (const g of turns) {
+    if (Math.abs(proj.alongM - g.alongM) > 50) continue
+    const J = pointAlong(path, cum, g.alongM).point
+    const d = distanceM(J, cam)
+    if (d < 8) continue // 교차로 한가운데 — 어느 쪽인지 몰라서 그대로
+    const hIn = pointAlong(path, cum, Math.max(0, g.alongM - 30)).heading
+    const hOut = pointAlong(path, cum, g.alongM + 30).heading
+    const b = bearingDeg(J, cam)
+    if (angleDiff(b, hIn) < 35 && angleDiff(b, hOut) > 35) return false
+  }
+  return true
 }

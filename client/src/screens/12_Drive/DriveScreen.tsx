@@ -20,7 +20,7 @@ import { DriveMap } from '../../components/map/DriveMap'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
-import { alertDistance, alertText, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
+import { alertDistance, alertText, cameraOnRoute, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
 import {
   CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, type LaneHint, roadNameAt, straightVoice, tripVoice,
@@ -167,14 +167,22 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const geo = useMemo(() => {
     if (!route || route.path.length < 2) return null
     const cum = cumulative(route.path)
-    const points: (CoachPoint & { alongM: number })[] = (route.coachingPoints ?? []).map((p) => ({
-      ...p,
-      id: String(p.id),
-      // 모의 주행에서는 단속카메라 제한속도를 직접 정한 값으로 바꿔요
-      attrs: (sim && p.type === 'CAMERA' ? { ...p.attrs, limitKmh: simLimitKmh } : p.attrs) as CoachPoint['attrs'],
-      alongM: projectOnPath(route.path, cum, [p.x, p.y])?.alongM ?? p.alongM,
-    }))
     const guides = guidesOnPath(route.guides ?? [], route.path, cum, route.roads ?? [])
+    // 도는 교차로 (단속카메라가 직진 차 카메라인지 볼 때 써요)
+    const turns = guides.filter((g) => ['left', 'right', 'uturn', 'bear-left', 'bear-right'].includes(g.turn))
+    const points: (CoachPoint & { alongM: number })[] = []
+    for (const p of route.coachingPoints ?? []) {
+      const proj = projectOnPath(route.path, cum, [p.x, p.y])
+      // 단속카메라는 내 경로를 달리는 차를 찍는 것만 (좌회전할 때 직진 차 카메라 · 옆길 카메라는 빼요)
+      if (p.type === 'CAMERA' && !cameraOnRoute([p.x, p.y], proj, turns, route.path, cum)) continue
+      points.push({
+        ...p,
+        id: String(p.id),
+        // 모의 주행에서는 단속카메라 제한속도를 직접 정한 값으로 바꿔요
+        attrs: (sim && p.type === 'CAMERA' ? { ...p.attrs, limitKmh: simLimitKmh } : p.attrs) as CoachPoint['attrs'],
+        alongM: proj?.alongM ?? p.alongM,
+      })
+    }
     return { cum, total: cum[cum.length - 1], guides, points, coachPoints: [...points, ...slowdownPoints(guides, route, cum)].sort((a, b) => a.alongM - b.alongM) }
   }, [route, sim, simLimitKmh])
 
