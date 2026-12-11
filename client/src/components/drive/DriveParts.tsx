@@ -414,7 +414,17 @@ export function CoachingCard({ distance, target, message, nextHint, onSwipeUp, s
     <section className="coach-card" aria-label="탄력주행 코칭 (위로 밀면 음성 끄기)" aria-live="polite" style={style} {...swipe}>
       <div className="coach-card__top">
         <span className="coach-card__badge">탄력주행 코칭</span>
-        {nextHint && <span className="coach-card__badge">{nextHint}</span>}
+        {nextHint && (
+          <span className="coach-card__badge">
+            {/^다음/.test(nextHint) ? (
+              <>
+                <small className="coach-card__badge-pre">다음 ·</small> {nextHint.replace(/^다음\s*[·:]?\s*/, '')}
+              </>
+            ) : (
+              nextHint
+            )}
+          </span>
+        )}
       </div>
       <div className="coach-card__distance">
         {distance}

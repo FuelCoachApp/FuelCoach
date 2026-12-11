@@ -991,17 +991,19 @@
 }
 
 /* =========================================================
-   주행 화면 새 디자인 (피그마 시안)
+   주행 화면 새 디자인 (피그마 Frame 39 — 600px 시안을 0.457배로)
    ========================================================= */
-/* 길안내 카드: 왼쪽 위 짙은 초록 카드 — 그림 + 큰 거리 + 이름, 아래로 점선 따라 그다음 안내 · 오른쪽 아래 차로 */
+/* 길안내 카드: 짙은 초록 #00693F — 연보라 네모 그림 + 큰 거리 + 이름, 점선 따라 그다음 안내 · 오른쪽 아래 차로 */
 .nav-card.nc {
-  --nav-bg: #2d6a4a;
+  --nav-bg: #00693f;
   left: 10px;
   right: auto;
   width: min(272px, calc(100% - 20px));
-  padding: 12px 12px 10px;
-  border-radius: 14px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+  min-height: 115px;
+  padding: 10px 16px 12px 13px;
+  border-radius: 13px;
+  color: #eeedfe;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
 }
 .drive-stack .nav-card.nc {
   align-self: flex-start;
@@ -1013,7 +1015,7 @@
 .nc.nav-card--bear-left,
 .nc.nav-card--bear-right,
 .nc.nav-card--rotary {
-  --nav-bg: #2d6a4a;
+  --nav-bg: #00693f;
 }
 .nc__head {
   display: flex;
@@ -1022,10 +1024,10 @@
 }
 .nc__tile {
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 39px;
+  height: 39px;
   border-radius: 10px;
-  background: #eef1f7;
+  background: #eeedfe;
   color: var(--nav-bg);
   display: grid;
   place-items: center;
@@ -1033,21 +1035,24 @@
 .nc__tile .guide-glyph__label {
   font-size: 8.5px;
   margin-top: 0;
+  color: var(--nav-bg);
 }
 .nc__text {
   min-width: 0;
+  padding-top: 1px;
 }
 .nc__distance {
-  font-size: 26px;
-  font-weight: 900;
+  font-size: 25px;
+  font-weight: 800;
   line-height: 1.05;
-  letter-spacing: -0.5px;
+  letter-spacing: -0.4px;
+  color: #eeedfe;
 }
 .nc__title {
-  margin-top: 1px;
+  margin-top: 2px;
   font-size: 12.5px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.92);
+  font-weight: 500;
+  color: #eeedfe;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1057,95 +1062,113 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 6px;
-  padding-left: 19px; /* 점선을 그림 가운데 아래에 */
+  margin-top: 5px;
+  padding-left: 19px;
   position: relative;
 }
+/* 그림 가운데 아래로 내려오는 민트 점선 */
 .nc__body::before {
   content: '';
   position: absolute;
   left: 19px;
-  top: -2px;
-  bottom: 2px;
-  border-left: 2px dotted rgba(255, 255, 255, 0.75);
+  top: 0;
+  bottom: 0;
+  border-left: 1.6px dashed #adfadb;
 }
 .nc__rows {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-left: 10px;
+  gap: 8px;
+  padding-left: 13px;
 }
 .nc__row {
   display: flex;
   align-items: center;
   gap: 5px;
-  color: #cfe8d8;
-  font-size: 12.5px;
+  font-size: 11.5px;
+  color: #d8d8d9; /* 코칭 지점이 아닌 안내는 회색 */
+}
+.nc__row:has(.nc__leaf svg) {
+  color: #9fe1cb; /* 코칭 지점(잎)은 민트 */
 }
 .nc__row b {
-  font-weight: 600;
+  font-weight: 500;
 }
 .nc__leaf {
-  width: 15px;
+  width: 11px;
   display: grid;
   place-items: center;
-  color: #cfe8d8;
+}
+.nc__leaf svg {
+  width: 11px;
+  height: 11px;
 }
 .nc__row-glyph {
   display: inline-grid;
   place-items: center;
-  color: #e8f4ec;
+  margin-left: 6px;
 }
 .nc__row-glyph .guide-glyph__label {
   display: none;
 }
 .nc__lanes {
   display: flex;
-  gap: 4px;
+  gap: 3px;
 }
 .nc__lane {
   width: 24px;
-  height: 26px;
-  border-radius: 5px;
+  height: 24px;
+  border-radius: 6px;
   display: grid;
   place-items: center;
-  color: #fff;
-  background: #8a8f94;
+  color: #f5f4ee;
+  background: #8a8d90;
 }
 .nc__lane--on {
   /* 가야 할 차로: 초록 (노면 색깔 유도선이 있는 출구면 그 색) */
-  background: var(--lane-on, #6dbb6b);
+  background: var(--lane-on, #4cb260);
+  color: #fff;
 }
 
-/* 코칭 카드: 길안내 카드 바로 아래 연한 민트 카드 — 칩 두 개 + 큰 거리 · 대상 */
+/* 코칭 카드: 길안내 카드에 바로 붙어서 아래로 — 민트 #9FE1CB + 짙은 초록 테두리, 칩 두 개 + 큰 거리 · 대상 */
+.drive-stack__row {
+  margin-top: -8px; /* 묶음 간격(8px)을 없애서 길안내 카드에 딱 붙게 */
+}
 .drive-stack .coach-card,
 .coach-card {
-  width: min(206px, calc(100% - 20px));
-  padding: 7px 9px 8px;
-  border-radius: 10px;
-  background: #a9ddc6;
-  border: 2px solid #2d6a4a;
-  color: #2d6a4a;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  width: min(200px, calc(100% - 20px));
+  min-height: 66px;
+  padding: 9px 9px 8px 11px;
+  border-radius: 12px;
+  background: #9fe1cb;
+  border: 2px solid #246f56;
+  color: #246f56;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+.coach-card .coach-card__top {
+  align-items: center;
 }
 .coach-card .coach-card__badge {
-  height: 15px;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: #2d6a4a;
-  color: #e6f5ee;
-  font-size: 8.5px;
+  height: 13px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: #246f56;
+  color: #9fe1cb;
+  font-size: 7.5px;
   font-weight: 700;
 }
 .coach-card .coach-card__distance {
-  margin-top: 5px;
-  font-size: 24px;
+  margin-top: 8px;
+  font-size: 26px;
   font-weight: 900;
-  line-height: 1.05;
+  line-height: 1;
+  letter-spacing: -0.5px;
 }
 .coach-card .coach-card__distance small {
-  font-size: 11.5px;
+  margin-left: 4px;
+  font-size: 12.5px;
   font-weight: 700;
+  letter-spacing: 0;
 }
 
 /* 제한속도 표지 + 남은 거리 + 현재 속도 (왼쪽 고정 칸) */
@@ -1186,4 +1209,11 @@
 }
 .drive-signs .speed__current--over {
   color: #e53935;
+}
+
+.coach-card__badge-pre {
+  margin-right: 2px;
+  font-size: 6.5px;
+  font-weight: 500;
+  opacity: 0.85;
 }

@@ -159,7 +159,7 @@ export function spokenDistance(text: string) {
 
 export function nextHint(point: CoachPoint, distM: number) {
   const short = point.attrs?.label?.replace(/^앞\s*/, '') ?? ruleOf(point.type).short
-  return `다음 코칭 · ${short} ${formatDistance(distM)}`
+  return `다음 · ${short} ${formatDistance(distM)}`
 }
 
 export type Upcoming = { point: CoachPoint; distM: number }
