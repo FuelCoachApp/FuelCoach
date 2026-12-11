@@ -33,7 +33,7 @@ export type Glyph =
   | { k: 'branch'; side: 'left' | 'right'; label: string }
   | { k: 'underpass' }
   | { k: 'overpass' }
-  | { k: 'side'; side: 'left' | 'right' }
+  | { k: 'side'; side: 'left' | 'right'; via: 'overpass' | 'underpass' }
   | { k: 'keep'; side: 'left' | 'right' }
   | { k: 'merge' }
   | { k: 'ferry' }
@@ -124,7 +124,7 @@ export function glyphOf(g: Pick<RouteGuide, 'type' | 'guidance' | 'name'>): Glyp
   if (t >= 42 && t <= 49) return { k: 'branch', side: t === 43 || t === 46 || t === 48 ? 'left' : 'right', label: branchLabel(g, t >= 45) }
   if (t === 14) return { k: 'overpass' }
   if (t === 15) return { k: 'underpass' }
-  if (t === 16 || t === 17) return { k: 'side', side: 'right' }
+  if (t === 16 || t === 17) return { k: 'side', side: 'right', via: t === 16 ? 'overpass' : 'underpass' }
   if (t >= 18 && t <= 29) return { k: 'clock', h: t - 17, rotary: false }
   if (t >= 30 && t <= 41) return { k: 'clock', h: t - 29, rotary: true }
   if (t >= 70 && t <= 81) return { k: 'clock', h: t - 69, rotary: true }
