@@ -215,6 +215,8 @@ export type MapViewProps = {
   coachSections?: LngLat[][] | null
   /** 교차로 차로 안내 (도는 지점 옆에 차로 그림) */
   mapLane?: MapLane | null
+  /** 지도 위 작은 가격표 (경로 앞 주유소 '휘 1,597') */
+  priceTags?: { id: string; x: number; y: number; label: string }[] | null
   /** 지나온 거리(m) — 경로선의 이만큼을 회색으로 */
   traveledM?: number | null
   /** 회전 직전 지도 위 큰 화살표 */
@@ -245,9 +247,10 @@ export function routeColor() {
 }
 /** 정체 색: 서행 노랑 · 정체 · 지체 · 사고 빨강 · 원활은 테마색 (주행 지도 경로선 · 진행 막대) */
 export function trafficColor(state?: number) {
+  if (state === 4) return '#3FB26B' // 원활 (티맵처럼 초록)
   if (state === 3) return '#F2C14E' // 서행
   if (state === 1 || state === 2 || state === 6) return '#F0605D' // 정체·지체·사고
-  return routeColor() // 원활·정보없음
+  return routeColor() // 정보없음
 }
 
 type MapState = 'loading' | 'ready' | 'fallback'
@@ -256,7 +259,7 @@ export function MapView({
   emphasis = 'none', emphasisKey = 0, dimmed, parks, plain, center, level = 4, path, altPaths, routePoints, markers, gasStations,
   selectedGasStationId, onGasStationClick, roads, traffic, fitPadding = ROUTE_PADDING,
   myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, pin, onCenterChange,
-  fitRoute = true, follow, vehicle, onUserDrag, onUserMove, driveView, children, coachSections, mapLane, traveledM, mapTurn,
+  fitRoute = true, follow, vehicle, onUserDrag, onUserMove, driveView, children, coachSections, mapLane, traveledM, mapTurn, priceTags,
 }: MapViewProps) {
   const boxRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -535,6 +538,14 @@ export function MapView({
       drawn.push(overlay)
     }
 
+    for (const t of priceTags ?? []) {
+      const el = document.createElement('div')
+      el.className = 'map-price'
+      el.textContent = t.label
+      const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(t.y, t.x), content: el, xAnchor: 0.5, yAnchor: 1.2, zIndex: 4 })
+      overlay.setMap(map)
+      drawn.push(overlay)
+    }
     for (const m of markers ?? []) {
       const el = document.createElement('div')
       el.className = `map-marker map-marker--${(m.type ?? 'etc').toLowerCase()}`
@@ -551,7 +562,7 @@ export function MapView({
     }
 
     return () => drawn.forEach((o) => o.setMap(null))
-  }, [state, path, altPaths, routePoints, markers, roads, traffic, themeKey])
+  }, [state, path, altPaths, routePoints, markers, roads, traffic, themeKey, priceTags])
 
   // 3-1) 코칭 구간 물결: 지도 위 캔버스에 그려요 (CoachWaveCanvas). 좌표 → 지도 판 안 화면 위치
   const projectWave = (p: LngLat) => {

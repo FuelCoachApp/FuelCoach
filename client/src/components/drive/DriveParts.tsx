@@ -562,6 +562,51 @@ export function ExitPanel({ name, distance }: { name: string; distance: string }
   )
 }
 
+/* ---------------- 음성 명령 버튼 (티맵 마이크처럼) — 브라우저 음성 인식(Web Speech)이 없으면 숨겨요 ---------------- */
+type Recog = { lang: string; interimResults: boolean; maxAlternatives: number; start: () => void; stop: () => void; onresult: ((e: any) => void) | null; onerror: ((e: any) => void) | null; onend: (() => void) | null }
+export function VoiceCommandButton({ onText, onError, style }: { onText: (text: string) => void; onError?: (msg: string) => void; style?: CSSProperties }) {
+  const Ctor = typeof window !== 'undefined' ? ((window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition) : null
+  const [on, setOn] = useState(false)
+  const recRef = useRef<Recog | null>(null)
+  useEffect(() => () => recRef.current?.stop(), [])
+  if (!Ctor) return null
+  const start = () => {
+    if (on) {
+      recRef.current?.stop()
+      return
+    }
+    const rec: Recog = new Ctor()
+    rec.lang = 'ko-KR'
+    rec.interimResults = false
+    rec.maxAlternatives = 1
+    rec.onresult = (e) => {
+      const text = String(e.results?.[0]?.[0]?.transcript ?? '').trim()
+      if (text) onText(text)
+    }
+    rec.onerror = (e) => {
+      const err = String(e?.error ?? '')
+      if (err === 'not-allowed' || err === 'service-not-allowed') onError?.('마이크 권한을 허용해 주세요.')
+      else if (err !== 'no-speech' && err !== 'aborted') onError?.('음성을 알아듣지 못했어요.')
+    }
+    rec.onend = () => setOn(false)
+    recRef.current = rec
+    try {
+      rec.start()
+      setOn(true)
+    } catch {
+      setOn(false)
+    }
+  }
+  return (
+    <button type="button" className={`voice-btn ${on ? 'voice-btn--on' : ''}`} onClick={start} style={style} aria-label={on ? '듣는 중 · 누르면 멈춰요' : '음성 명령'}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="9" y="3" width="6" height="11" rx="3" />
+        <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+      </svg>
+    </button>
+  )
+}
+
 /** 내 차 화살표 바로 아래 — 다음 안내까지 거리 */
 export function CarDistance({ distance, top }: { distance: string; top: string }) {
   return (

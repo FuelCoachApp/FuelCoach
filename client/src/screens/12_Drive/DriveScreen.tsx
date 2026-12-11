@@ -8,10 +8,11 @@
 //
 // 이 화면을 바탕으로 쓰는 프레임: 코칭 강조(13) · 길안내 강조(14) · 다른 경로(15) · 세부설정(16)
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { apiFetch } from '../../lib/auth'
 import { fetchOsmLanes } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, HazardSign, RouteProgress, ExitPanel, CarDistance, type HazardKind, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, VoiceCommandButton, HazardSign, RouteProgress, ExitPanel, CarDistance, type HazardKind, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { trafficColor, type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
@@ -690,7 +691,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     const total = geo.cum[geo.cum.length - 1] ?? 0
     const roads = route.roads ?? []
     if (!roads.length) return [{ from: 0, to: total, color: 'var(--mint)' }]
-    return roads.map((r) => ({ from: geo.cum[r.from] ?? 0, to: geo.cum[r.to] ?? total, color: r.trafficState === 3 || r.trafficState === 1 || r.trafficState === 2 || r.trafficState === 6 ? trafficColor(r.trafficState) : 'var(--mint)' }))
+    return roads.map((r) => ({ from: geo.cum[r.from] ?? 0, to: geo.cum[r.to] ?? total, color: [1, 2, 3, 4, 6].includes(r.trafficState ?? 0) ? trafficColor(r.trafficState) : 'var(--mint)' }))
   }, [route, geo])
   const totalM = geo ? geo.cum[geo.cum.length - 1] ?? 0 : 0
   // 주의 표지: 300m 안 가장 가까운 방지턱 · 어린이 보호구역 · 급커브
@@ -701,6 +702,68 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     const cam = upcoming.filter((u) => u.point.type === 'CAMERA' && u.distM > -15 && u.distM < 1000).sort((a, b) => a.distM - b.distM)[0]
     return !!cam && /신호/.test(String(cam.point.attrs?.enforcement ?? ''))
   })()
+
+  /* ---------- 경로 앞 주유소 가격 (티맵처럼 '휘 1,597') — 경로를 받을 때 한 번 찾아 두고, 앞 3km 안 싼 곳 3개만 ---------- */
+  const stationFuel: 'GASOLINE' | 'DIESEL' | 'LPG' = vehicle?.fuel === 'DIESEL' || vehicle?.fuel === 'LPG' ? vehicle.fuel : 'GASOLINE'
+  const [routeGas, setRouteGas] = useState<{ key: string; list: { id: string; name: string; x: number; y: number; alongM?: number; price?: number }[] } | null>(null)
+  const gasKey = route ? `${route.path.length}:${route.path[0]?.join(',')}:${route.path[route.path.length - 1]?.join(',')}:${stationFuel}` : ''
+  useEffect(() => {
+    if (!gasKey || !route) return
+    const ctrl = new AbortController()
+    const max = 400
+    const step = (route.path.length - 1) / (max - 1)
+    const thin = route.path.length <= max ? route.path : Array.from({ length: max }, (_, i) => route.path[Math.round(i * step)])
+    apiFetch('/api/places/gas-stations/route', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: thin, fuel: stationFuel }),
+      signal: ctrl.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => body && setRouteGas({ key: gasKey, list: body.stations ?? [] }))
+      .catch(() => {})
+    return () => ctrl.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gasKey])
+  const gasAhead =
+    routeGas?.key === gasKey && prog
+      ? routeGas.list.filter((g) => g.price && g.alongM != null && g.alongM - myAlong > 0 && g.alongM - myAlong < 3000).sort((a, b) => (a.price ?? 0) - (b.price ?? 0)).slice(0, 3)
+      : []
+  const gasShort = stationFuel === 'DIESEL' ? '경' : stationFuel === 'LPG' ? 'LPG ' : '휘'
+  const gasIds = gasAhead.map((g) => g.id).join(',')
+  const priceTags = useMemo(
+    () => gasAhead.map((g) => ({ id: g.id, x: g.x, y: g.y, label: `${gasShort} ${g.price!.toLocaleString('ko-KR')}` })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gasIds, gasShort],
+  )
+
+  /* ---------- 음성 명령 (마이크 버튼) — 브라우저 음성 인식이 되는 기기에서만 ---------- */
+  const handleVoiceCommand = (text: string) => {
+    const t = text.replace(/\s+/g, '')
+    const say = (msg: string) => {
+      showToast(msg)
+      speak(msg, voice.guideVol || 70, true)
+    }
+    if (/주유소|기름/.test(t)) {
+      const g = gasAhead[0]
+      say(g ? `앞 ${formatDistance((g.alongM ?? 0) - myAlong)}, ${g.name}이 리터당 ${g.price!.toLocaleString('ko-KR')}원으로 가장 싸요.` : '앞 3킬로미터 안에 가격을 아는 주유소가 없어요.')
+    } else if (/도착|얼마나|남았|언제/.test(t)) {
+      say(route ? `${formatArrival(remainingS)} 도착 예정이에요. ${(remainingM / 1000).toFixed(1)}킬로미터 남았어요.` : '아직 경로가 없어요.')
+    } else if (/코칭(꺼|끄|그만)|조용|음소거/.test(t)) {
+      coach.mute()
+      say('코칭 음성을 껐어요.')
+    } else if (/코칭(켜|다시)/.test(t)) {
+      coach.unmute()
+      say('코칭 음성을 켰어요.')
+    } else if (/다시|재탐색|새로/.test(t)) {
+      say('경로를 다시 찾을게요.')
+      handleRefresh()
+    } else if (/목적지|가자|바꿔|검색/.test(t)) {
+      setPicker('dest')
+    } else {
+      say('잘 못 알아들었어요. 주유소, 도착 시간, 코칭 꺼, 경로 다시 같은 말을 해 보세요.')
+    }
+  }
 
   return (
     <main className="screen screen--map">
@@ -729,6 +792,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         traffic
         traveledM={prog ? myAlong : null}
         mapTurn={mapTurn}
+        priceTags={priceTags}
       >
         {/* 그림 지도(카카오 키 없을 때)용 내 차 화살표 */}
         <span className="map-arrow" style={{ left: '50%', bottom: 132 }}>
@@ -813,6 +877,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       )}
 
       <SearchFab onClick={() => setPicker('dest')} style={{ left: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
+      <VoiceCommandButton onText={handleVoiceCommand} onError={showToast} style={{ right: 10, bottom: 'calc(140px + env(safe-area-inset-bottom))' }} />
       <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
       {sim && (
         <>

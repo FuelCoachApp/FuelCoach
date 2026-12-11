@@ -213,7 +213,7 @@ const isDark = () => document.documentElement.dataset.theme !== 'light'
 
 export default function TmapDriveMap({
   emphasis = 'none', emphasisKey = 0, dimmed, path, routePoints, markers, fitRoute = true, fitPadding = ROUTE_PADDING,
-  follow, vehicle, onUserDrag, onUserMove, driveView, children, onFail, coachSections, mapLane, roads, traffic, traveledM, mapTurn,
+  follow, vehicle, onUserDrag, onUserMove, driveView, children, onFail, coachSections, mapLane, roads, traffic, traveledM, mapTurn, priceTags,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -518,6 +518,26 @@ export default function TmapDriveMap({
     return () => list.forEach(detach)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, styleRev, rpKey, path])
+
+  /* 3-2) 경로 앞 주유소 가격표 ('휘 1,597') */
+  const priceKey = (priceTags ?? []).map((t) => `${t.id}:${t.label}`).join('|')
+  useEffect(() => {
+    const map = mapRef.current
+    const T = window.Tmapv3
+    if (!ready || !map || !T || !priceTags?.length) return
+    const list = priceTags.map(
+      (t) =>
+        new T.Marker({
+          position: new T.LatLng(t.y, t.x),
+          iconHTML: `<div class="map-price">${escapeHtml(t.label)}</div>`,
+          anchor: 'bottom',
+          zIndex: 45,
+          map,
+        }),
+    )
+    return () => list.forEach(detach)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, styleRev, priceKey])
 
   /* 4) 코칭 지점 (단속 · 방지턱 등) */
   useEffect(() => {

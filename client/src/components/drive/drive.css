@@ -921,3 +921,27 @@
   paint-order: stroke fill;
   pointer-events: none;
 }
+
+.voice-btn {
+  position: absolute;
+  z-index: 9;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 0;
+  background: #1e9be0;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+}
+.voice-btn--on {
+  background: #e03131;
+  animation: voice-pulse 1.1s ease-in-out infinite;
+}
+@keyframes voice-pulse {
+  50% {
+    box-shadow: 0 0 0 10px rgba(224, 49, 49, 0.18);
+  }
+}
