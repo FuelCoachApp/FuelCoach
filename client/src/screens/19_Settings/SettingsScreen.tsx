@@ -71,6 +71,21 @@ export function SettingsScreen() {
         <SettingRow title="주행 중 화면 켜두기" sub="꺼지면 위치를 받을 수 없어요" checked={s.keepScreenOn} onChange={(on) => updateAppSettings({ keepScreenOn: on })} />
         <SettingRow title="주행 지도를 카카오 지도로" sub="기본은 티맵 지도 · 카카오는 지도를 돌리면 글자가 같이 기울어요" checked={s.driveMapKakao} onChange={(on) => updateAppSettings({ driveMapKakao: on })} />
         <div className="setting-row setting-row--slider" style={{ display: 'block' }}>
+          <div className="setting-row__title">주행 지도 기울기</div>
+          <div className="setting-row__sub" style={{ marginBottom: 10 }}>주행 중 지도를 얼마나 눕혀서 앞쪽을 멀리 보여 줄지 (티맵 지도)</div>
+          <Segmented
+            tone="dark"
+            ariaLabel="주행 지도 기울기"
+            value={String(s.drivePitch ?? 30)}
+            onChange={(v) => updateAppSettings({ drivePitch: Number(v) })}
+            options={[
+              { value: '0', label: '평면' },
+              { value: '30', label: '살짝' },
+              { value: '45', label: '많이' },
+            ]}
+          />
+        </div>
+        <div className="setting-row setting-row--slider" style={{ display: 'block' }}>
           <div className="setting-row__title">속도 표시</div>
           <div className="setting-row__sub" style={{ marginBottom: 10 }}>GPS 속도는 실제 속도라 계기판보다 몇 km/h 낮아요. 계기판에 맞춰 올려서 보여 줘요</div>
           <Segmented

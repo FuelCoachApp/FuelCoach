@@ -11,12 +11,14 @@
 import { darken, runCoachWave } from '../../lib/coachWave'
 import { CoachWaveCanvas } from './CoachWaveCanvas'
 import { MapLaneChip } from './MapLaneChip'
-import { useEffect, useRef, useState } from 'react'
+import { MapTurnSign } from './MapTurnSign'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
 import { distanceM } from '../../lib/geo'
 import { latOf, lngOf, loadTmapVector } from '../../lib/tmapVector'
-import { DEFAULT_CENTER, MARKER_LABEL, ROUTE_PADDING, getLastKnownLocation, routeColor, routeEndOf, routePointHtml, type LngLat } from './MapView'
+import { DEFAULT_CENTER, MARKER_LABEL, ROUTE_PADDING, getLastKnownLocation, routeColor, routeEndOf, routePointHtml, trafficColor, type LngLat } from './MapView'
 import { MapEmphasis } from './MapEmphasis'
+import { appSettings } from '../../lib/appSettings'
 import type { DriveMapProps } from './DriveMap'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -62,6 +64,17 @@ function homography(from: [number, number][], to: [number, number][]): number[] 
     }
   }
   return A.map((row, i) => row[8] / A[i][i])
+}
+
+/** 구간 색 배열 → 같은 색이 이어지는 묶음 (점 번호 from ~ to) */
+function runsOf(colors: string[]) {
+  const runs: { from: number; to: number; color: string }[] = []
+  colors.forEach((c, i) => {
+    const last = runs[runs.length - 1]
+    if (last && last.color === c) last.to = i + 1
+    else runs.push({ from: i, to: i + 1, color: c })
+  })
+  return runs
 }
 
 /** [경도, 위도] 에서 bearing(도) 방향으로 m 만큼 간 곳 */
@@ -200,7 +213,7 @@ const isDark = () => document.documentElement.dataset.theme !== 'light'
 
 export default function TmapDriveMap({
   emphasis = 'none', emphasisKey = 0, dimmed, path, routePoints, markers, fitRoute = true, fitPadding = ROUTE_PADDING,
-  follow, vehicle, onUserDrag, onUserMove, driveView, children, onFail, coachSections, mapLane,
+  follow, vehicle, onUserDrag, onUserMove, driveView, children, onFail, coachSections, mapLane, roads, traffic, traveledM, mapTurn,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -372,6 +385,16 @@ export default function TmapDriveMap({
     return () => cancelAnimationFrame(raf)
   }, [ready, themeKey])
 
+  /* 경로선 구간별 색 (path 점 i → i+1 구간) — 정체 색, 없으면 빈 배열 */
+  const segColors = useMemo(() => {
+    if (!traffic || !roads?.length || !path || path.length < 2) return [] as string[]
+    const out: string[] = new Array(path.length - 1).fill(routeColor())
+    for (const r of roads) for (let i = r.from; i < Math.min(r.to, out.length); i++) out[i] = trafficColor(r.trafficState)
+    return out
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [traffic, roads, path, themeKey])
+  const segKey = segColors.join(',').length + ':' + segColors.filter((c, i) => c !== segColors[i - 1]).length + ':' + segColors.slice(0, 50).join('')
+
   /* 3) 경로선 (바깥 테두리 + 안쪽 선) */
   useEffect(() => {
     const map = mapRef.current
@@ -379,13 +402,22 @@ export default function TmapDriveMap({
     if (!ready || !map || !T || !path || path.length < 2) return
     const pts = path.map(([x, y]) => new T.LatLng(y, x))
     // 바깥 테두리: 경로선 색보다 어두운 같은 계열 색 (티맵처럼), 안쪽 선은 굵게 — 위에 진행 방향 화살표를 그려요
-    const c = routeColor()
-    const lines = [
-      new T.Polyline({ path: pts, strokeColor: darken(c, 0.38), strokeWeight: 12, strokeOpacity: 1, zIndex: 1, map }),
-      new T.Polyline({ path: pts, strokeColor: c, strokeWeight: 8, strokeOpacity: 1, zIndex: 2, map }),
-    ]
+    // 정체 정보가 있으면 구간마다 정체 색(원활 = 테마색 · 서행 노랑 · 정체 빨강)으로, 테두리도 그 색을 어둡게 (티맵처럼)
+    const pieces = segColors.length
+      ? runsOf(segColors).map((r) => ({ pts: pts.slice(r.from, r.to + 1), color: r.color }))
+      : [{ pts, color: routeColor() }]
+    const lines: any[] = []
+    for (const p of pieces) {
+      if (p.pts.length < 2) continue
+      lines.push(new T.Polyline({ path: p.pts, strokeColor: darken(p.color, 0.38), strokeWeight: 12, strokeOpacity: 1, zIndex: 1, map }))
+    }
+    for (const p of pieces) {
+      if (p.pts.length < 2) continue
+      lines.push(new T.Polyline({ path: p.pts, strokeColor: p.color, strokeWeight: 8, strokeOpacity: 1, zIndex: 2, map }))
+    }
     return () => lines.forEach(detach)
-  }, [ready, styleRev, path, themeKey])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, styleRev, path, themeKey, segKey])
 
   /* 3-0) 코칭 구간 물결: 지도 위 캔버스에 그려요 (CoachWaveCanvas — 진짜 그라데이션, 초당 60번)
    *      티맵에 좌표 → 화면 위치 함수(realToScreen)가 없으면 예전처럼 지도 선으로 그려요 */
@@ -602,11 +634,12 @@ export default function TmapDriveMap({
   }, [fLevel])
   // 주행 중(따라가기)에만 지도를 눕혀요. 경로 전체 보기 · 둘러보기는 위에서 똑바로
   const pitchRef = useRef(0)
+  const drivePitch = appSettings.useValue().drivePitch ?? DRIVE_PITCH_DEG
   const aheadCache = useRef<{ zoom: number; pitch: number; m: number } | null>(null)
   useEffect(() => {
     const map = mapRef.current
     if (!ready || !map) return
-    const want = following && fx !== undefined ? DRIVE_PITCH_DEG : 0
+    const want = following && fx !== undefined ? drivePitch : 0
     if (pitchRef.current === want) return
     pitchRef.current = want
     aheadCache.current = null
@@ -621,7 +654,7 @@ export default function TmapDriveMap({
     const got = Number(map.getPitch?.())
     console.info(`[주행 지도] 지도 기울기 ${want}도로 설정${Number.isFinite(got) ? ` · 지도가 알려준 값 ${got}도` : ''}`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, following, fx !== undefined])
+  }, [ready, following, fx !== undefined, drivePitch])
   const lastFollowAt = useRef(0)
   useEffect(() => {
     const map = mapRef.current
@@ -774,10 +807,12 @@ export default function TmapDriveMap({
           routePath={path}
           project={projectWave}
           color={routeColor()}
-          corners={{ casing: darken(routeColor(), 0.38), casingW: 12, line: routeColor(), lineW: 8 }}
+          corners={{ casing: darken(routeColor(), 0.38), casingW: 12, line: routeColor(), lineW: 8, segColors }}
+          traveledM={traveledM}
         />
       ) : null}
       {canProject && mapLane ? <MapLaneChip lane={mapLane} project={projectWave} /> : null}
+      {canProject && mapTurn ? <MapTurnSign turn={mapTurn} project={projectWave} /> : null}
       {following && vehicle && <span className={`map-car map-car--fixed map-car--${vTone}`} style={{ top: `${anchorY * 100}%` }} aria-label="내 차 위치" />}
       {children}
       <MapEmphasis emphasis={emphasis} emphasisKey={emphasisKey} />

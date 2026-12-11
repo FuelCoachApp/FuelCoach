@@ -141,17 +141,29 @@ export function GuideGlyph({ glyph, size = 36 }: { glyph: Glyph; size?: number }
   if (size >= 28 && (glyph.k === 'underpass' || glyph.k === 'overpass'))
     return <RoadScene kind={glyph.k} take="main" side="right" size={size + 8} />
   if (size >= 28 && glyph.k === 'side') return <RoadScene kind={glyph.via} take="side" side={glyph.side} size={size + 8} />
+  // 도착: 파란 핀 + '도착' (티맵처럼)
+  if (glyph.k === 'turn' && glyph.turn === 'arrive' && size >= 28)
+    return (
+      <span className="guide-arrive" aria-label="도착">
+        <svg width={size - 6} height={size - 6} viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M16 30C9 21.6 6 17.4 6 12.6a10 10 0 0 1 20 0c0 4.8-3 9-10 17.4z" fill="#3779D9" />
+        </svg>
+        <b>도착</b>
+      </span>
+    )
   if (glyph.k === 'turn') return <Icon name={TURN_ICON[glyph.turn as Exclude<Turn, 'ic'>] ?? 'arrowUp'} size={Math.round(size * 0.85)} strokeWidth={2.6} />
   let body: ReactNode
   let label: string | null = null
+  let shield: 'IN' | 'OUT' | null = null
   switch (glyph.k) {
     case 'clock':
       if (!glyph.rotary && glyph.h === 6) return <Icon name="uturn" size={Math.round(size * 0.85)} strokeWidth={2.6} />
       body = glyph.rotary ? rotaryBody(glyph.h) : clockBody(glyph.h)
       break
     case 'branch':
-      // 본선(흐리게)에서 한쪽으로 빠지는 화살표 + IC · JC · 출구 · 입구
+      // 본선(흐리게)에서 한쪽으로 빠지는 화살표 + IC · JC · 출구 · 입구 (고속도로 출입구는 IN · OUT 방패 표지)
       label = glyph.label
+      if (glyph.io && glyph.label !== 'JC') shield = glyph.io === 'in' ? 'IN' : 'OUT'
       body = (
         <g transform={mirror(glyph.side)}>
           <path d="M8 21.5V2.5" style={FAINT} />
@@ -225,7 +237,15 @@ export function GuideGlyph({ glyph, size = 36 }: { glyph: Glyph; size?: number }
       <svg width={label ? size - 10 : size} height={label ? size - 10 : size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {body}
       </svg>
-      {label && <b className="guide-glyph__label">{label}</b>}
+      {shield && size >= 28 ? (
+        <svg className="guide-glyph__shield" width="26" height="22" viewBox="0 0 34 30" aria-label={shield}>
+          <path d="M2 4Q17 0 32 4V16Q32 25 17 29Q2 25 2 16Z" fill={shield === 'IN' ? '#2C4FA8' : '#2C4FA8'} stroke="#fff" strokeWidth="2" />
+          <path d="M3.5 5Q17 1.6 30.5 5V9H3.5Z" fill="#D8343A" />
+          <text x="17" y="22" textAnchor="middle" fontSize={shield === 'IN' ? 12 : 10} fontWeight="900" fill="#fff">{shield}</text>
+        </svg>
+      ) : (
+        label && <b className="guide-glyph__label">{label}</b>
+      )}
     </span>
   )
 }
@@ -440,23 +460,113 @@ export function MutedBar({ onPullDown }: { onPullDown?: () => void }) {
 
 /* ---------------- 속도 표지판 ---------------- */
 /** limit 이 없으면(모르는 구간) 제한속도 표지판은 숨기고 현재 속도만 보여요 */
-export function SpeedSign({ limit, current, large, camera }: { limit?: number | null; current: number; large?: boolean; camera?: boolean }) {
+export function SpeedSign({
+  limit,
+  current,
+  large,
+  camera,
+  distM,
+  signal,
+}: {
+  limit?: number | null
+  current: number
+  large?: boolean
+  camera?: boolean
+  /** 카메라까지 남은 거리 — 표지 아래 빨간 칸 (티맵처럼) */
+  distM?: number | null
+  /** 신호 · 과속 겸용 카메라: 표지 위에 신호등 */
+  signal?: boolean
+}) {
   // 제한속도와 같으면 괜찮고, 1이라도 넘으면 초과
   const over = !!limit && current > limit
+  const sign = limit ? (
+    <div className="speed__limit" aria-label={`단속 제한속도 ${limit}${signal ? ' · 신호 단속' : ''}`}>{limit}</div>
+  ) : camera ? (
+    // 앞에 단속카메라가 있는데 제한속도 정보가 없을 때
+    <div className="speed__limit speed__limit--unknown" aria-label="앞에 단속카메라">단속</div>
+  ) : null
   return (
     <div className="speed">
-      {limit ? (
-        <div className="speed__limit" aria-label={`단속 제한속도 ${limit}`}>{limit}</div>
-      ) : camera ? (
-        // 앞에 단속카메라가 있는데 제한속도 정보가 없을 때
-        <div className="speed__limit speed__limit--unknown" aria-label="앞에 단속카메라">단속</div>
-      ) : null}
+      {sign && (
+        <div className="speed__sign">
+          {signal && (
+            <span className="speed__signal" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
+          {sign}
+          {distM != null && distM > 0 && <span className="speed__dist">{formatDistance(distM)}</span>}
+        </div>
+      )}
       <div
         className={`speed__current ${large ? 'speed__current--lg' : ''} ${over ? 'speed__current--over' : ''}`}
         aria-label={`현재 속도 ${current}km/h${over ? ' (제한속도 초과)' : ''}`}
       >
         {current}
       </div>
+    </div>
+  )
+}
+
+/* ---------------- 주의 표지 (방지턱 · 어린이 보호구역 · 급커브) — 삼각 표지 + 남은 거리 (티맵처럼) ---------------- */
+export type HazardKind = 'BUMP' | 'SCHOOL_ZONE' | 'CURVE'
+const HAZARD_NAME: Record<HazardKind, string> = { BUMP: '과속방지턱', SCHOOL_ZONE: '어린이 보호구역', CURVE: '급커브' }
+export function HazardSign({ kind, distM }: { kind: HazardKind; distM: number }) {
+  return (
+    <div className="hazard" aria-label={`${HAZARD_NAME[kind]} ${formatDistance(distM)} 앞`}>
+      <svg width="58" height="52" viewBox="0 0 58 52" aria-hidden="true">
+        <path d="M29 3 55 48H3Z" fill="#FFD43B" stroke="#E03131" strokeWidth="5" strokeLinejoin="round" />
+        {kind === 'BUMP' && <path d="M13 40H45M18 40C18 31 40 31 40 40" stroke="#15191D" strokeWidth="3.4" fill="none" strokeLinecap="round" />}
+        {kind === 'CURVE' && <path d="M24 42V33C24 28 34 27 34 21V17M29 15 34 10 39 15" stroke="#15191D" strokeWidth="3.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />}
+        {kind === 'SCHOOL_ZONE' && (
+          <g fill="#15191D">
+            <circle cx="24" cy="21" r="3.2" />
+            <circle cx="34" cy="23" r="2.8" />
+            <path d="M21 26h6l2 8-2 8h-3l1.5-7-3-1zM32 27h5l1 7-2 7h-3l1-6-2-2z" />
+          </g>
+        )}
+      </svg>
+      <span className="speed__dist">{formatDistance(distM)}</span>
+    </div>
+  )
+}
+
+/* ---------------- 오른쪽 세로 진행 막대 — 출발(아래) → 도착(위), 정체 색 + 지금 내 위치 (티맵처럼) ---------------- */
+export function RouteProgress({ along, total, segs }: { along: number; total: number; segs: { from: number; to: number; color: string }[] }) {
+  if (!(total > 0)) return null
+  const pct = (m: number) => `${Math.max(0, Math.min(100, (m / total) * 100))}%`
+  return (
+    <div className="route-progress" role="img" aria-label={`경로 ${Math.round((along / total) * 100)}% 지남`}>
+      {segs.map((s, i) => (
+        <span key={i} className="route-progress__seg" style={{ bottom: pct(s.from), height: `calc(${pct(s.to - s.from)} + 1px)`, background: s.color }} />
+      ))}
+      <span className="route-progress__done" style={{ height: pct(along) }} />
+      <span className="route-progress__flag" />
+      <span className="route-progress__me" style={{ bottom: pct(along) }} />
+    </div>
+  )
+}
+
+/* ---------------- 고속도로 출구 패널 — 오른쪽에 'OO IC 961m EXIT' (티맵처럼) ---------------- */
+export function ExitPanel({ name, distance }: { name: string; distance: string }) {
+  return (
+    <div className="exit-panel" aria-label={`${name} 출구 ${distance}`}>
+      <div className="exit-panel__top">
+        <span className="exit-panel__name">{name}</span>
+        <span className="exit-panel__badge">EXIT</span>
+      </div>
+      <b className="exit-panel__dist">{distance}</b>
+    </div>
+  )
+}
+
+/** 내 차 화살표 바로 아래 — 다음 안내까지 거리 */
+export function CarDistance({ distance, top }: { distance: string; top: string }) {
+  return (
+    <div className="car-dist" style={{ top }} aria-hidden="true">
+      {distance}
     </div>
   )
 }

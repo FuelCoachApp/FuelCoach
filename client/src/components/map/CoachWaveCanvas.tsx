@@ -3,7 +3,7 @@
 //   2) 진행 방향 화살표: 경로선 위에 흰 '^' 를 화면에서 일정 간격(약 70px)으로 — 티맵처럼 어느 쪽으로 가는지 보여요
 //   project(좌표) → 화면 위치: 지도가 움직이거나 돌거나 눕혀져도 매 프레임 새로 계산해서 경로선에 딱 붙어 있어요.
 import { useEffect, useRef, type CSSProperties } from 'react'
-import { lighten, slicePath, waveBands, waveSection } from '../../lib/coachWave'
+import { darken, lighten, slicePath, waveBands, waveSection } from '../../lib/coachWave'
 import { cumulative, type LngLat } from '../../lib/geo'
 
 type Pt = { x: number; y: number }
@@ -18,6 +18,7 @@ export function CoachWaveCanvas({
   project,
   color,
   corners,
+  traveledM,
   style,
 }: {
   sections: LngLat[][] | null | undefined
@@ -28,12 +29,16 @@ export function CoachWaveCanvas({
   /** 경로선 색 (#rrggbb) */
   color: string
   /** 지도가 경로선 꺾이는 곳을 둥글게만 그릴 때(티맵): 꺾이는 곳 바깥을 각지게 메워 줘요 */
-  corners?: { casing: string; casingW: number; line: string; lineW: number } | null
+  corners?: { casing: string; casingW: number; line: string; lineW: number; segColors?: string[] } | null
+  /** 지나온 거리(m): 경로선 앞부분을 회색으로 덮어요 (티맵처럼) */
+  traveledM?: number | null
   style?: CSSProperties
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const projectRef = useRef(project)
-  const levelRef = useRef(0) // 화살표 간격 단계 (2^level 개마다 하나)
+  const levelRef = useRef(0)
+  const traveledRef = useRef(traveledM ?? 0)
+  traveledRef.current = traveledM ?? 0 // 화살표 간격 단계 (2^level 개마다 하나)
   projectRef.current = project
   const key = (sections ?? []).map((p) => `${p[0]?.join(',')}>${p[p.length - 1]?.join(',')}`).join('|')
   const routeKey = routePath && routePath.length > 1 ? `${routePath.length}:${routePath[0].join(',')}:${routePath[routePath.length - 1].join(',')}` : ''
@@ -45,16 +50,21 @@ export function CoachWaveCanvas({
     const secs = (sections ?? []).filter((p) => p.length >= 2).map(waveSection).filter((s) => s.length > 5)
     // 방향 화살표 후보: 경로를 따라 ARROW_STEP_M 마다 (좌표 + 바로 앞 좌표로 방향)
     const marks: [LngLat, LngLat][] = []
+    const markAt: number[] = []
+    const routeCum = routePath && routePath.length > 1 ? cumulative(routePath) : []
     if (routePath && routePath.length > 1) {
-      const cum = cumulative(routePath)
+      const cum = routeCum
       const total = cum[cum.length - 1]
       for (let m = ARROW_STEP_M; m < total - 5; m += ARROW_STEP_M) {
         const seg = slicePath(routePath, cum, m, m + 3)
-        if (seg.length >= 2) marks.push([seg[0], seg[seg.length - 1]])
+        if (seg.length >= 2) {
+          marks.push([seg[0], seg[seg.length - 1]])
+          markAt.push(m)
+        }
       }
     }
     // 꺾이는 곳 후보: 경로에서 방향이 8° 넘게 바뀌는 점 (앞뒤 점과 함께)
-    const bends: [LngLat, LngLat, LngLat][] = []
+    const bends: [LngLat, LngLat, LngLat, number][] = []
     if (corners && routePath && routePath.length > 2) {
       const k = Math.cos((routePath[0][1] * Math.PI) / 180)
       for (let i = 1; i < routePath.length - 1; i++) {
@@ -62,11 +72,11 @@ export function CoachWaveCanvas({
         const h1 = Math.atan2(b[1] - a[1], (b[0] - a[0]) * k)
         const h2 = Math.atan2(c[1] - b[1], (c[0] - b[0]) * k)
         const turn = Math.abs(((h2 - h1 + 3 * Math.PI) % (2 * Math.PI)) - Math.PI)
-        if (turn > (8 * Math.PI) / 180) bends.push([a, b, c])
+        if (turn > (8 * Math.PI) / 180) bends.push([a, b, c, i])
       }
     }
     const clear = () => ctx.clearRect(0, 0, canvas.width, canvas.height)
-    if (!secs.length && !marks.length && !bends.length) {
+    if (!secs.length && !marks.length && !bends.length && !(routePath && routePath.length > 1)) {
       clear()
       return
     }
@@ -106,7 +116,7 @@ export function CoachWaveCanvas({
       ctx.miterLimit = 3
       // 0) 경로선 꺾이는 곳 바깥 모서리를 각지게 메워요 (테두리 색 → 안쪽 선 색 순서)
       if (corners && bends.length) {
-        for (const [pa, pb, pc] of bends) {
+        for (const [pa, pb, pc, bi] of bends) {
           const B = projectRef.current(pb)
           if (!B || B.x < -40 || B.y < -40 || B.x > w + 40 || B.y > h + 40) continue
           const A = projectRef.current(pa)
@@ -138,10 +148,31 @@ export function CoachWaveCanvas({
             ctx.closePath()
             ctx.fill()
           }
-          wedge(corners.casingW / 2, corners.casing)
-          wedge(corners.lineW / 2, corners.line)
+          // 정체 색으로 칠한 구간이면 그 구간 색으로 (꺾이는 점 앞 구간)
+          const segC = corners.segColors?.[bi - 1]
+          wedge(corners.casingW / 2, segC ? darken(segC, 0.38) : corners.casing)
+          wedge(corners.lineW / 2, segC ?? corners.line)
         }
       }
+      // 0-1) 지나온 길: 회색 (테두리 + 안쪽 선)
+      const tm = traveledRef.current
+      if (routePath && routeCum.length && tm > 5) {
+        const done = slicePath(routePath, routeCum, 0, tm)
+        const sp: Pt[] = []
+        for (const p of done) {
+          const q = projectRef.current(p)
+          if (q && Number.isFinite(q.x) && Number.isFinite(q.y)) sp.push(q)
+        }
+        if (sp.length >= 2) {
+          ctx.lineWidth = 12
+          ctx.strokeStyle = '#6E767E'
+          line(sp)
+          ctx.lineWidth = 8
+          ctx.strokeStyle = '#A7AEB5'
+          line(sp)
+        }
+      }
+      ctx.lineWidth = 8
       for (const s of secs) {
         const pts = toScreen(s.path)
         if (!pts) continue
@@ -191,7 +222,7 @@ export function CoachWaveCanvas({
         }
         const every = 2 ** levelRef.current
         for (let i = 0; i < marks.length; i++) {
-          if ((i + 1) % every !== 0) continue
+          if ((i + 1) % every !== 0 || markAt[i] < traveledRef.current) continue
           const a = scr[i]
           if (!a || !Number.isFinite(a.x) || a.x < -20 || a.y < -20 || a.x > w + 20 || a.y > h + 20) continue
           const b = projectRef.current(marks[i][1])

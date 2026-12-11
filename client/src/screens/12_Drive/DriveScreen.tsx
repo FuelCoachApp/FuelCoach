@@ -11,10 +11,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { fetchOsmLanes } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, HazardSign, RouteProgress, ExitPanel, CarDistance, type HazardKind, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
-import { type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
+import { trafficColor, type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
 import { DriveMap } from '../../components/map/DriveMap'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simLimit, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
@@ -667,6 +667,41 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const coaching = !!cardShown && active?.point.type !== 'CAMERA'
   const emphasis = forcedEmphasis !== 'none' ? forcedEmphasis : overspeed ? 'camera' : coaching ? 'coach-hold' : pulse
 
+  /* ---------- 티맵처럼: 회전 직전 큰 화살표 · 고속도로 출구 패널 · 진행 막대 · 주의 표지 ---------- */
+  const following = camera === 'follow'
+  const isExit = !!guide && guide.glyph.k === 'branch' && guide.glyph.io === 'out'
+  const TURN_DIR: Partial<Record<string, 'left' | 'right' | 'uturn' | 'bear-left' | 'bear-right' | 'straight'>> = {
+    left: 'left', right: 'right', uturn: 'uturn', 'bear-left': 'bear-left', 'bear-right': 'bear-right',
+  }
+  const turnDir = guide ? (isExit ? (guide.glyph.k === 'branch' && guide.glyph.side === 'left' ? 'bear-left' : 'bear-right') : TURN_DIR[guide.turn]) : undefined
+  const turnAt = useMemo(
+    () => (guide && route && geo ? pointAlong(route.path, geo.cum, guide.alongM).point : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [guide?.alongM, route],
+  )
+  // 시내 회전은 150m 앞부터, 고속도로 출구는 1km 앞부터 교차로 위에 큰 화살표
+  const mapTurn =
+    guide && turnDir && turnAt && !overview && guideDist > 0 && guideDist <= (isExit ? 1000 : 150)
+      ? { at: turnAt, dir: turnDir, distance: formatDistance(guideDist), exit: isExit }
+      : null
+  const exitPanel = guide && isExit && guideDist <= 2000 && !overview ? { name: guide.name?.trim() || guideTitle(guide), distance: formatDistance(guideDist) } : null
+  const progressSegs = useMemo(() => {
+    if (!route || !geo) return []
+    const total = geo.cum[geo.cum.length - 1] ?? 0
+    const roads = route.roads ?? []
+    if (!roads.length) return [{ from: 0, to: total, color: 'var(--mint)' }]
+    return roads.map((r) => ({ from: geo.cum[r.from] ?? 0, to: geo.cum[r.to] ?? total, color: r.trafficState === 3 || r.trafficState === 1 || r.trafficState === 2 || r.trafficState === 6 ? trafficColor(r.trafficState) : 'var(--mint)' }))
+  }, [route, geo])
+  const totalM = geo ? geo.cum[geo.cum.length - 1] ?? 0 : 0
+  // 주의 표지: 300m 안 가장 가까운 방지턱 · 어린이 보호구역 · 급커브
+  const hazard = upcoming
+    .filter((u) => (u.point.type === 'BUMP' || u.point.type === 'SCHOOL_ZONE' || u.point.type === 'CURVE') && u.distM > 0 && u.distM <= 300)
+    .sort((a, b) => a.distM - b.distM)[0]
+  const aheadCamSignal = (() => {
+    const cam = upcoming.filter((u) => u.point.type === 'CAMERA' && u.distM > -15 && u.distM < 1000).sort((a, b) => a.distM - b.distM)[0]
+    return !!cam && /신호/.test(String(cam.point.attrs?.enforcement ?? ''))
+  })()
+
   return (
     <main className="screen screen--map">
       {/* 지도 만지는 손가락을 세어서, 다 뗐을 때부터 3초를 재요 (display: contents 라 배치는 그대로) */}
@@ -690,6 +725,10 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         driveView={overview ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (mapBearing ?? 0) : null }}
         coachSections={voice.coachOn ? coachSections : null} // 메인 화면 · 세부설정에서 코칭을 끄면 물결도 꺼요
         mapLane={mapLane}
+        roads={route?.roads}
+        traffic
+        traveledM={prog ? myAlong : null}
+        mapTurn={mapTurn}
       >
         {/* 그림 지도(카카오 키 없을 때)용 내 차 화살표 */}
         <span className="map-arrow" style={{ left: '50%', bottom: 132 }}>
@@ -702,7 +741,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         {guide && (
           <NavCard
             maneuver={guide.turn}
-            title={guideTitle(guide)}
+            title={guide.turn === 'arrive' ? dest.name : guideTitle(guide)}
             toll={guide.turn === 'toll' && route && route.toll > 0 ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
             distance={formatDistance(guideDist)}
             next={afterGuide ? guideShort(afterGuide, guide.alongM) : null}
@@ -739,9 +778,14 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
               <MutedBar onPullDown={coach.unmute} />
             </div>
           )}
+          {hazard && (
+            <div data-flip="hazard">
+              <HazardSign kind={hazard.point.type as HazardKind} distM={hazard.distM} />
+            </div>
+          )}
           {live.pos && (
             <div data-flip="speed">
-              <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.displayKmh} />
+              <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.displayKmh} distM={aheadCamera?.distM} signal={aheadCamSignal} />
             </div>
           )}
           {showHipass && guide && route && (
@@ -757,6 +801,10 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         )}
         </div>
       </div>
+
+      {route && geo && prog && !overview && <RouteProgress along={myAlong} total={totalM} segs={progressSegs} />}
+      {exitPanel && <ExitPanel name={exitPanel.name} distance={exitPanel.distance} />}
+      {following && guide && guideDist > 0 && !mapTurn && <CarDistance distance={formatDistance(guideDist)} top={`calc(${CAR_ANCHOR_Y * 100}% + 30px)`} />}
 
       {camera === 'overview' && route && (
         <button className="drive-overview-chip" onClick={() => setCamera('follow')}>

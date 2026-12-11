@@ -30,7 +30,7 @@ export type Turn =
 export type Glyph =
   | { k: 'turn'; turn: Turn }
   | { k: 'clock'; h: number; rotary: boolean }
-  | { k: 'branch'; side: 'left' | 'right'; label: string }
+  | { k: 'branch'; side: 'left' | 'right'; label: string; io?: 'in' | 'out' }
   | { k: 'underpass' }
   | { k: 'overpass' }
   | { k: 'side'; side: 'left' | 'right'; via: 'overpass' | 'underpass' }
@@ -120,8 +120,8 @@ export function glyphOf(g: Pick<RouteGuide, 'type' | 'guidance' | 'name'>): Glyp
   const t = g.type
   const kind = kindOf(g)
   // 고속도로 출구(7~9) · 입구(10~12) · 도시고속도로 출구(42~44) · 입구(45~49): 방향이 없으면 오른쪽 (대부분 오른쪽으로 빠져요)
-  if (t >= 7 && t <= 12) return { k: 'branch', side: t === 8 || t === 11 ? 'left' : 'right', label: branchLabel(g, t >= 10) }
-  if (t >= 42 && t <= 49) return { k: 'branch', side: t === 43 || t === 46 || t === 48 ? 'left' : 'right', label: branchLabel(g, t >= 45) }
+  if (t >= 7 && t <= 12) return { k: 'branch', side: t === 8 || t === 11 ? 'left' : 'right', label: branchLabel(g, t >= 10), io: t >= 10 ? 'in' : 'out' }
+  if (t >= 42 && t <= 49) return { k: 'branch', side: t === 43 || t === 46 || t === 48 ? 'left' : 'right', label: branchLabel(g, t >= 45), io: t >= 45 ? 'in' : 'out' }
   if (t === 14) return { k: 'overpass' }
   if (t === 15) return { k: 'underpass' }
   if (t === 16 || t === 17) return { k: 'side', side: 'right', via: t === 16 ? 'overpass' : 'underpass' }
@@ -133,7 +133,10 @@ export function glyphOf(g: Pick<RouteGuide, 'type' | 'guidance' | 'name'>): Glyp
   if (t === 83) return { k: 'keep', side: 'left' }
   if (t === 86) return { k: 'merge' }
   // 종류 번호를 모를 때 문구로 짐작한 고속도로 출입구
-  if (kind.turn === 'ic') return { k: 'branch', side: /왼쪽/.test(g.guidance ?? '') ? 'left' : 'right', label: branchLabel(g, /입구|진입/.test(g.guidance ?? '')) }
+  if (kind.turn === 'ic') {
+    const entrance = /입구|진입/.test(g.guidance ?? '')
+    return { k: 'branch', side: /왼쪽/.test(g.guidance ?? '') ? 'left' : 'right', label: branchLabel(g, entrance), io: entrance ? 'in' : 'out' }
+  }
   return { k: 'turn', turn: kind.turn }
 }
 

@@ -10,6 +10,8 @@ export const appSettings = createStore('soz.appSettings', {
   driveMapKakao: false,
   /** 화면 속도를 계기판에 맞춰 올리는 비율(%). GPS 속도는 실제 속도라 계기판보다 3~6% 낮아요. 0 = GPS 그대로 */
   speedoPct: 5,
+  /** 주행 화면 지도 기울기(도): 0 = 위에서 똑바로, 30 = 살짝, 45 = 많이 */
+  drivePitch: 30,
 })
 
 export function updateAppSettings(patch: Partial<ReturnType<typeof appSettings.get>>) {

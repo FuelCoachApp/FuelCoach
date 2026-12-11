@@ -13,7 +13,7 @@ import TmapDriveMap from './TmapDriveMap'
 
 export type DriveMapProps = Pick<
   MapViewProps,
-  'emphasis' | 'emphasisKey' | 'dimmed' | 'path' | 'routePoints' | 'markers' | 'fitRoute' | 'fitPadding' | 'follow' | 'vehicle' | 'onUserDrag' | 'onUserMove' | 'driveView' | 'coachSections' | 'mapLane' | 'children'
+  'emphasis' | 'emphasisKey' | 'dimmed' | 'path' | 'routePoints' | 'markers' | 'fitRoute' | 'fitPadding' | 'follow' | 'vehicle' | 'onUserDrag' | 'onUserMove' | 'driveView' | 'coachSections' | 'mapLane' | 'roads' | 'traffic' | 'traveledM' | 'mapTurn' | 'children'
 >
 
 let warnedNoKey = false

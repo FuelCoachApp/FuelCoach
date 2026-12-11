@@ -4,6 +4,7 @@
 // 좌표는 서버와 똑같이 [경도, 위도] 순서로 받아요. (카카오 LatLng은 위도가 먼저라 안에서 바꿔 줘요)
 import { CoachWaveCanvas } from './CoachWaveCanvas'
 import { MapLaneChip, type MapLane } from './MapLaneChip'
+import { MapTurnSign, type MapTurn } from './MapTurnSign'
 import { darken } from '../../lib/coachWave'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
@@ -214,6 +215,10 @@ export type MapViewProps = {
   coachSections?: LngLat[][] | null
   /** 교차로 차로 안내 (도는 지점 옆에 차로 그림) */
   mapLane?: MapLane | null
+  /** 지나온 거리(m) — 경로선의 이만큼을 회색으로 */
+  traveledM?: number | null
+  /** 회전 직전 지도 위 큰 화살표 */
+  mapTurn?: MapTurn | null
   /** 지도 위에 얹을 것. 버튼 같은 건 그대로 보이고,
    *  그림 지도 전용 표시물(.map-route .map-arrow .map-dot .map-pin .route__stage)은 실제 지도에서 숨겨요 (map.css) */
   children?: ReactNode
@@ -238,7 +243,8 @@ export function routeColor() {
   const v = getComputedStyle(document.documentElement).getPropertyValue('--mint').trim()
   return /^#[0-9a-f]{6}$/i.test(v) ? v : MINT
 }
-function trafficColor(state?: number) {
+/** 정체 색: 서행 노랑 · 정체 · 지체 · 사고 빨강 · 원활은 테마색 (주행 지도 경로선 · 진행 막대) */
+export function trafficColor(state?: number) {
   if (state === 3) return '#F2C14E' // 서행
   if (state === 1 || state === 2 || state === 6) return '#F0605D' // 정체·지체·사고
   return routeColor() // 원활·정보없음
@@ -250,7 +256,7 @@ export function MapView({
   emphasis = 'none', emphasisKey = 0, dimmed, parks, plain, center, level = 4, path, altPaths, routePoints, markers, gasStations,
   selectedGasStationId, onGasStationClick, roads, traffic, fitPadding = ROUTE_PADDING,
   myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, pin, onCenterChange,
-  fitRoute = true, follow, vehicle, onUserDrag, onUserMove, driveView, children, coachSections, mapLane,
+  fitRoute = true, follow, vehicle, onUserDrag, onUserMove, driveView, children, coachSections, mapLane, traveledM, mapTurn,
 }: MapViewProps) {
   const boxRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -924,11 +930,16 @@ export function MapView({
           {/* 지도 판과 같은 크기 · 같은 회전으로 겹쳐서, 지도 판 기준 좌표가 그대로 맞아요 */}
           {/* 주행 화면: 코칭 물결 + 진행 방향 화살표 */}
           {state === 'ready' && driveView && (coachSections?.length || path) ? (
-            <CoachWaveCanvas sections={coachSections} routePath={path} project={projectWave} color={routeColor()} style={driveBoxStyle} />
+            <CoachWaveCanvas sections={coachSections} routePath={path} project={projectWave} color={routeColor()} style={driveBoxStyle} traveledM={traveledM} />
           ) : null}
           {state === 'ready' && driveView && mapLane ? (
             <div className="map__lane-layer" style={driveBoxStyle}>
               <MapLaneChip lane={mapLane} project={projectWave} bearing={bearing} />
+            </div>
+          ) : null}
+          {state === 'ready' && driveView && mapTurn ? (
+            <div className="map__lane-layer" style={driveBoxStyle}>
+              <MapTurnSign turn={mapTurn} project={projectWave} bearing={bearing} />
             </div>
           ) : null}
         </>

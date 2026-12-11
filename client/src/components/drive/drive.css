@@ -765,3 +765,159 @@
   display: block;
   border-radius: 9px;
 }
+
+/* ---------- 티맵 기능 따라잡기 ---------- */
+.guide-arrive {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  color: #3779d9;
+}
+.guide-arrive b {
+  margin-top: -2px;
+  font-size: 11px;
+  font-weight: 900;
+}
+.guide-glyph__shield {
+  display: block;
+  margin-top: 1px;
+}
+.speed__sign {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.speed__signal {
+  display: flex;
+  gap: 2px;
+  padding: 2px 4px;
+  margin-bottom: -4px;
+  border-radius: 6px;
+  background: #15191d;
+  position: relative;
+  z-index: 1;
+}
+.speed__signal i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f0605d;
+}
+.speed__signal i:nth-child(2) {
+  background: #f2c14e;
+}
+.speed__signal i:nth-child(3) {
+  background: #4cc37a;
+}
+.speed__dist {
+  margin-top: -4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #e03131;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  position: relative;
+}
+.hazard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.3));
+}
+.route-progress {
+  position: absolute;
+  right: 8px;
+  top: 32%;
+  height: 30%;
+  width: 8px;
+  z-index: 8;
+  border-radius: 4px;
+  background: rgba(21, 33, 44, 0.25);
+  pointer-events: none;
+}
+.route-progress__seg {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.route-progress__done {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #a7aeb5;
+  border-radius: 0 0 4px 4px;
+}
+.route-progress__flag {
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: #3779d9;
+  border: 2px solid #fff;
+}
+.route-progress__me {
+  position: absolute;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  transform: translate(-50%, 50%);
+  background: #fff;
+  border: 3px solid #3779d9;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.exit-panel {
+  position: absolute;
+  right: 24px;
+  top: 40%;
+  z-index: 9;
+  min-width: 118px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(52, 60, 68, 0.94);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+.exit-panel__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.exit-panel__name {
+  font-size: 14px;
+  font-weight: 800;
+}
+.exit-panel__badge {
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1.5px solid #fff;
+  background: #2c4fa8;
+  font-size: 9px;
+  font-weight: 900;
+}
+.exit-panel__dist {
+  display: block;
+  margin-top: 2px;
+  font-size: 22px;
+  font-weight: 900;
+}
+.car-dist {
+  position: absolute;
+  left: 50%;
+  z-index: 6;
+  transform: translateX(-50%);
+  font-size: 15px;
+  font-weight: 900;
+  color: #15191d;
+  -webkit-text-stroke: 3.5px #fff;
+  paint-order: stroke fill;
+  pointer-events: none;
+}
