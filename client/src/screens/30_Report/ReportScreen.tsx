@@ -68,13 +68,8 @@ export function ReportScreen() {
           <div className="rp-eco__score">
             {ecoScore ?? '-'}<small>/ 100점</small>
           </div>
-          <p className="rp-eco__events">
-            {latest
-              ? latest.coachingTotal > 0
-                ? `코칭 ${latest.coachingTotal}번 중 ${latest.coachingFollowed}번 따름`
-                : '이번 주행에는 코칭 지점이 없었어요'
-              : '50점에서 시작해요 · 코칭을 잘 지키면 점점 올라가요'}
-          </p>
+          {/* 코칭을 몇 번 따랐는지는 보여 주지 않아요 (주행 기록이 없을 때 안내만) */}
+          {!latest && <p className="rp-eco__events">50점에서 시작해요 · 코칭을 잘 지키면 점점 올라가요</p>}
           {latest?.hardAccel != null && (
             <p className="rp-eco__events">{habitText(latest.hardAccel, latest.sharpTurn)}</p>
           )}
