@@ -265,8 +265,7 @@ export function guideVoice(g: GuideOnPath, distM: number, opts: VoiceOptions = {
   if (opts.guideLine && distM >= 80) extra.push(`${opts.guideLine} 유도선을 따라가세요.`)
   // 이어지는 안내: '이어서 100미터 앞 좌회전입니다.' (두 안내가 가까우면 미리 알려줘야 차로를 미리 잡아요)
   if (opts.then) extra.push(chainVoice(opts.then))
-  // 목적지가 길 어느 쪽인지 (바로 앞에서)
-  if (g.turn === 'arrive' && distM < 80 && opts.destSide) extra.push(`목적지는 ${opts.destSide === 'left' ? '왼쪽' : '오른쪽'}에 있습니다.`)
+  // 목적지가 길 어느 쪽인지는 읽지 않아요 (사용자 요청으로 뺐어요)
   return [main, ...extra].join(' ')
 }
 
