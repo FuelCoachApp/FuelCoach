@@ -288,7 +288,7 @@ export const CHAIN_M = 200
 
 function chainVoice({ guide, gapM }: { guide: GuideOnPath; gapM: number }) {
   const what = guide.turn === 'arrive' ? '목적지' : guide.turn === 'waypoint' ? '경유지' : guideTitle(guide)
-  if (gapM < 80) return `이어서 바로 ${what}입니다.`
+  if (gapM < 80) return `이어서 ${what}입니다.`
   return `이어서 ${spokenAhead(gapM)} ${what}입니다.`
 }
 
@@ -302,7 +302,7 @@ function guideVoiceMain(g: GuideOnPath, distM: number, opts: VoiceOptions) {
   switch (g.group) {
     case 'end':
       if (g.turn === 'arrive') return near ? '잠시 후 목적지 부근입니다.' : `${ahead} 목적지입니다.`
-      return near ? '잠시 후 경유지에 도착합니다.' : `${ahead} 경유지입니다.`
+      return near ? '잠시 후 경유지 부근입니다.' : `${ahead} 경유지입니다.`
     case 'facility': {
       const title = guideTitle(g)
       if (g.turn === 'toll') {
@@ -319,7 +319,7 @@ function guideVoiceMain(g: GuideOnPath, distM: number, opts: VoiceOptions) {
       // 카드 윗줄과 같게 '○○ 방면 고가도로 옆길' (예전엔 방면을 빼고 읽어서 카드와 달랐어요)
       return `${ahead} ${dir}${g.word}입니다.`
     default:
-      if (!dir && placeName(g)) return `${ahead} ${placeName(g)}에서 ${g.word}입니다.`
+      if (!dir && placeName(g)) return `${ahead} ${placeName(g)} ${g.word}입니다.`
       return `${ahead} ${dir}${g.word}입니다.`
   }
 }
@@ -331,9 +331,9 @@ export type VoiceStage = 'near' | 'mid' | 'half' | 'far' | 'far2'
  *  이만큼 달릴 거리를 더해서 일찍 읽기 시작해야 '300미터 앞'이 정말 300m 앞에서 들려요 */
 export const VOICE_LEAD_S = 1.5
 
-/** '잠시 후' 를 읽는 거리: 지금 속도로 약 7초 남았을 때 (시내 시속 50km ≈ 100m, 고속도로 시속 100km ≈ 190m) */
+/** '잠시 후' 를 읽는 거리: 지금 속도로 약 10초 남았을 때 (시내 시속 50km ≈ 140m, 고속도로 시속 100km ≈ 280m) */
 export function nearM(speedKmh: number) {
-  return Math.min(250, Math.max(50, (speedKmh / 3.6) * 7))
+  return Math.min(350, Math.max(60, (speedKmh / 3.6) * 10))
 }
 
 /** 단계별로 읽는 기준 거리 (티맵 · 카카오내비처럼 정해진 숫자로 말해요) */
@@ -441,6 +441,15 @@ export function straightVoice(distM: number, roadName: string, target?: string |
   if (target === '목적지' || target === '경유지') return `${target}까지 ${d} 직진입니다.`
   if (target) return `${target} 방면 ${d} 직진입니다.`
   return roadName ? `${roadName}${eulReul(roadName)} 따라 ${d} 직진입니다.` : `다음 안내까지 ${d} 직진입니다.`
+}
+
+/** 주행 시작할 때 한 번: '15킬로미터 앞 망향휴게소 방면 직진입니다.' */
+export function startStraightVoice(distM: number, roadName: string, target?: string | null) {
+  const km = Math.round(distM / 100) / 10
+  const d = distM >= 950 ? `${Number.isInteger(km) ? km : km.toFixed(1)}킬로미터` : `${Math.floor(distM / 50) * 50}미터`
+  if (target === '목적지' || target === '경유지') return `${target}까지 ${d} 직진입니다.`
+  if (target) return `${d} 앞 ${target} 방면 직진입니다.`
+  return roadName ? `${roadName}${eulReul(roadName)} 따라 ${d} 직진입니다.` : `${d} 앞까지 직진입니다.`
 }
 
 /** 출발할 때: '목적지까지 12.3킬로미터, 약 25분 걸립니다.' */

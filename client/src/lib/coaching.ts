@@ -120,6 +120,12 @@ export function alertText(point: CoachPoint, distM: number) {
   // 제한속도는 카드에 쓰지 않아요: 왼쪽 속도 표지판에 이미 보이고, 숫자 길이에 따라 카드 크기가 바뀌어서요. 소리로만 읽어요
   const limit = point.type === 'CAMERA' ? Number(point.attrs?.limitKmh) || null : null
   const distance = formatDistance(distM)
+  // 졸음쉼터: '1킬로미터 앞 ○○졸음쉼터입니다.' (이름을 모르면 '졸음쉼터')
+  if (point.type === 'DROWSY_REST') {
+    const n = String(point.attrs?.name ?? '').trim()
+    const name = n ? (n.includes('졸음쉼터') ? n : `${n}졸음쉼터`) : '졸음쉼터'
+    return { distance, target, message: r.message, style: r.style, voice: `${spokenDistance(distance.replace(".0km", "km"))} 앞 ${name}입니다.` }
+  }
   return {
     distance,
     target,

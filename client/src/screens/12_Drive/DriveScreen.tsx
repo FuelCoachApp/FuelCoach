@@ -13,7 +13,7 @@ import { guideLineFor } from '../../lib/colorGuide'
 import { fetchOsmLanes } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, VoiceCommandButton, HazardSign, RouteProgress, ExitPanel, CarDistance, type HazardKind, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, HazardSign, RouteProgress, ExitPanel, CarDistance, type HazardKind, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { trafficColor, type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
@@ -24,7 +24,7 @@ import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, point
 import { alertDistance, alertText, cameraOnRoute, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
 import {
-  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, type LaneHint, roadNameAt, straightTarget, straightVoice,
+  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, type LaneHint, roadNameAt, startStraightVoice, straightTarget, straightVoice,
   nearM, stageSayM, voiceStages, voiceTrigger, withDirection, type GuideOnPath,
 } from '../../lib/guidance'
 import { useGuideRegions, useHereName } from '../../lib/guideDirection'
@@ -412,7 +412,15 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (pulseTimer.current) clearTimeout(pulseTimer.current)
   }, [])
 
-  // 주행을 시작할 때는 따로 안내 음성을 내지 않아요 (예전 '안내를 시작합니다 · 목적지까지 ○킬로미터, 약 ○분')
+  // 첫 경로를 받으면 "안내를 시작합니다" (재탐색 · 경로 변경 때는 다시 말하지 않아요). 이어서 아래 직진 음성이 첫 안내 지점까지 거리를 한 번 알려요
+  //   ⚠ 음성은 이 화면의 효과(useEffect)가 적힌 순서대로 차례에 들어가요. 회전 · 단속카메라 · 코칭 안내보다 먼저 나오도록 이 자리에 둬요
+  const startSaid = useRef(false)
+  useEffect(() => {
+    if (!route || !geo || !prog || startSaid.current) return
+    startSaid.current = true
+    if (voice.guideOn) speak('안내를 시작합니다', voice.guideVol)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route, !!geo, !!prog])
 
   // 단속카메라 위치는 길안내 음성으로 먼저 알려요 (코칭 음성보다 위에 있어야 같은 순간에 먼저 읽어요)
   const cameraSaid = useCameraVoice(upcoming, live.speedKmh, voice.guideOn, voice.guideVol)
@@ -499,16 +507,21 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   }, [guide, Math.round(guideDist / 10)])
 
   // 긴 직진: 안내 지점을 지났는데 다음 안내가 1.5km 넘게 멀면 "망향휴게소 방면 3.2킬로미터 직진입니다."
+  //   주행 시작할 때(첫 번째)는 '안내를 시작합니다' 뒤에 "15킬로미터 앞 망향휴게소 방면 직진입니다."
   const passedKey = rawGuide ? `${rawGuide.x},${rawGuide.y}` : ''
+  const firstStraight = useRef(true)
   useEffect(() => {
     if (!passedKey || !route || !geo || !prog || routeLoading || !voice.guideOn) return
     const ahead = geo.guides.find((g) => g.alongM > myAlong + 3 && (g.type !== 0 || g.turn === 'rest'))
     const distM = (ahead?.alongM ?? geo.total) - myAlong
+    const first = firstStraight.current
+    firstStraight.current = false
     if (distM < STRAIGHT_VOICE_M) return
     const key = `straight:${passedKey}`
     if (spoken.current.has(key)) return
     spoken.current.add(key)
-    speak(straightVoice(distM, roadNameAt(route.roads ?? [], geo.cum, myAlong), straightTarget(ahead)), voice.guideVol)
+    const road = roadNameAt(route.roads ?? [], geo.cum, myAlong)
+    speak(first ? startStraightVoice(distM, road, straightTarget(ahead)) : straightVoice(distM, road, straightTarget(ahead)), voice.guideVol)
     // 다음 안내 지점이 바뀔 때(= 안내 지점을 지났을 때)만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passedKey, !!prog, routeLoading])
@@ -605,7 +618,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   useEffect(() => {
     if (!geo || !prog || lineLeftM > ARRIVE_M) return
     finish(true)
-    if (voice.guideOn) speak('목적지에 도착했어요. 안내를 마칠게요', voice.guideVol, true)
+    if (voice.guideOn) speak('안내를 종료합니다', voice.guideVol, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lineLeftM <= ARRIVE_M && !!prog])
 
@@ -778,33 +791,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     [gasIds, gasShort],
   )
 
-  /* ---------- 음성 명령 (마이크 버튼) — 브라우저 음성 인식이 되는 기기에서만 ---------- */
-  const handleVoiceCommand = (text: string) => {
-    const t = text.replace(/\s+/g, '')
-    const say = (msg: string) => {
-      showToast(msg)
-      speak(msg, voice.guideVol || 70, true)
-    }
-    if (/주유소|기름/.test(t)) {
-      const g = gasAhead[0]
-      say(g ? `앞 ${formatDistance((g.alongM ?? 0) - myAlong)}, ${g.name}이 리터당 ${g.price!.toLocaleString('ko-KR')}원으로 가장 싸요.` : '앞 3킬로미터 안에 가격을 아는 주유소가 없어요.')
-    } else if (/도착|얼마나|남았|언제/.test(t)) {
-      say(route ? `${formatArrival(remainingS)} 도착 예정이에요. ${(remainingM / 1000).toFixed(1)}킬로미터 남았어요.` : '아직 경로가 없어요.')
-    } else if (/코칭(꺼|끄|그만)|조용|음소거/.test(t)) {
-      coach.mute()
-      say('코칭 음성을 껐어요.')
-    } else if (/코칭(켜|다시)/.test(t)) {
-      coach.unmute()
-      say('코칭 음성을 켰어요.')
-    } else if (/다시|재탐색|새로/.test(t)) {
-      say('경로를 다시 찾을게요.')
-      handleRefresh()
-    } else if (/목적지|가자|바꿔|검색/.test(t)) {
-      setPicker('dest')
-    } else {
-      say('잘 못 알아들었어요. 주유소, 도착 시간, 코칭 꺼, 경로 다시 같은 말을 해 보세요.')
-    }
-  }
 
   return (
     <main className="screen screen--map">
@@ -924,7 +910,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       )}
 
       <SearchFab onClick={() => setPicker('dest')} style={{ left: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
-      <VoiceCommandButton onText={handleVoiceCommand} onError={showToast} style={{ right: 10, bottom: 'calc(140px + env(safe-area-inset-bottom))' }} />
       <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
       {sim && (
         <>
