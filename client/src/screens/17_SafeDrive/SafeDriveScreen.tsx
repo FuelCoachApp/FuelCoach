@@ -20,7 +20,7 @@ import { liveStatusText, simSpeed, useLivePosition } from '../../hooks/useLivePo
 import { useNearbyCoaching } from '../../hooks/useNearbyCoaching'
 import { angleDiff, bearingDeg, distanceM } from '../../lib/geo'
 import { alertText, nextHint, pickAlerts, upcomingCamera } from '../../lib/coaching'
-import { ding, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
+import { stopSpeaking, voiceSettings } from '../../lib/voice'
 import { mockTrip } from '../../mocks/data'
 import { MIN_TRIP_M, type NewTrip } from '../../lib/trips'
 import { useTripRecorder } from '../../lib/activeTrip'
@@ -33,6 +33,7 @@ import { useMotionSensors } from '../../hooks/useMotionSensors'
 import { useSlopeCoach } from '../../hooks/useSlopeCoach'
 import { useCameraFlash } from '../../hooks/useCameraFlash'
 import { useCameraVoice } from '../../hooks/useCameraVoice'
+import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
 import '../12_Drive/DriveScreen.css'
 import './SafeDriveScreen.css'
 
@@ -87,6 +88,30 @@ export function SafeDriveScreen() {
         ? slopeAlert
         : null
   const aheadCamera = upcomingCamera(upcoming)
+  // 지금 안내 중인 단속카메라 (주행 화면과 같은 기준: 진행 방향 앞 1km 안 가장 가까운 것) — 지도에는 이것만 제한속도 표지로
+  const shownCam = upcoming.filter((u) => u.point.type === 'CAMERA' && u.distM > -15 && u.distM < 1000).sort((a, b) => a.distM - b.distM)[0]?.point ?? null
+  // 제한속도가 공공데이터에 비어 있으면 OSM 도로 제한속도로 채워요 (주행 화면과 같아요 · 과속 깜빡임에도 쓰여요)
+  const [limitTick, setLimitTick] = useState(0)
+  const fillId = shownCam && !shownCam.attrs?.limitKmh && !shownCam.attrs?.limitTried ? shownCam.id : null
+  useEffect(() => {
+    if (!fillId || !shownCam || live.heading === null) return
+    const cam = shownCam
+    cam.attrs = { ...cam.attrs, limitTried: true }
+    fetchOsmMaxspeed([cam.x, cam.y], live.heading).then((v) => {
+      if (!v) return
+      cam.attrs = { ...cam.attrs, limitKmh: v, limitSrc: 'osm' }
+      setLimitTick((t) => t + 1)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fillId])
+  const mapMarkers = useMemo(
+    () =>
+      nearby.points
+        .filter((p) => p.type !== 'CAMERA' || p.id === shownCam?.id)
+        .map((p) => ({ x: p.x, y: p.y, type: p.type, limitKmh: Number(p.attrs?.limitKmh) || null })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [nearby.points, shownCam?.id, limitTick],
+  )
 
   // '안심주행 끝'을 안 누르고 끝내도(앱 닫기 · 뒤로 가기 · 화면 꺼짐) 여기까지의 기록이 남아요 (lib/activeTrip.ts)
   const snapshotTrip = (endedAt = Date.now()): NewTrip => ({
@@ -104,8 +129,9 @@ export function SafeDriveScreen() {
   const recorder = useTripRecorder(!sim, () => snapshotTrip())
 
   /* ---------- 강조 · 음성 (주행 화면과 같아요) ---------- */
-  // 단속카메라 위치는 길안내 음성으로 먼저 알려요
-  const cameraSaid = useCameraVoice(upcoming, live.speedKmh, voice.guideOn, voice.guideVol)
+  // 안심주행은 안내 음성을 모두 꺼요 (단속카메라 음성 · 코칭 음성 · 띵 소리) — 화면 표시와 깜빡임만
+  useEffect(() => stopSpeaking(), []) // 길안내에서 넘어올 때 읽던 음성도 멈춰요
+  useCameraVoice(upcoming, live.speedKmh, false, voice.guideVol)
   const [pulse, setPulse] = useState<Emphasis>('none')
   const [pulseKey, setPulseKey] = useState(0)
   // 단속카메라 빨간 깜빡임 (주행 화면과 같아요: 카메라 600m 안에서 제한속도를 넘을 때만)
@@ -118,21 +144,13 @@ export function SafeDriveScreen() {
     const now = Date.now()
     if (now - (announced.current.get(coachAlert.id) ?? -Infinity) < 60_000) return
     announced.current.set(coachAlert.id, now)
-    if (coachAlert.style === 'chip') {
-      if (voice.coachOn) ding(voice.coachVol)
-      return
-    }
+    if (coachAlert.style === 'chip') return
     // 단속카메라는 제한속도를 넘을 때만 빨갛게 깜빡여요 (아래 overspeed). 나머지 코칭은 초록으로 한 번
     if (active?.point.type !== 'CAMERA') {
       setPulse('coach')
       setPulseKey((k) => k + 1)
     }
     const t = setTimeout(() => setPulse('none'), 2600)
-    if (voice.coachOn) {
-      // 방금 길안내 음성으로 카메라 위치를 알렸으면, 코칭 문장만 이어서 읽어요 (끊지 않고)
-      if (active?.point.type === 'CAMERA' && cameraSaid(active.point.id)) speak(coachAlert.message, voice.coachVol)
-      else speak(coachAlert.voice, voice.coachVol, true)
-    }
     return () => {
       clearTimeout(t)
       setPulse('none')
@@ -219,7 +237,7 @@ export function SafeDriveScreen() {
       <DriveMap
         emphasis={overspeed ? 'camera' : cardShown && active?.point.type !== 'CAMERA' ? 'coach-hold' : pulse}
         emphasisKey={pulseKey}
-        markers={nearby.points}
+        markers={mapMarkers}
         fitRoute={false}
         follow={camera !== 'free' && live.pos ? { center: live.pos, level: camera === 'intro' ? 5 : 2 } : null}
         driveView={camera === 'intro' ? null : { anchorY: 0.64, bearing: camera === 'follow' ? (live.heading ?? 0) : null }}
