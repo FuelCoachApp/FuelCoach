@@ -8,6 +8,7 @@
 //   42~44 도시고속도로 출구 · 45~49 도시고속도로 입구 · 61·62 페리 항로 진입·진출
 //   82 오른쪽 직진 · 83 왼쪽 직진 · 84 요금소 진입 · 85 원톨링 구간 · 86 분기 후 합류
 //   100 출발지 · 101 목적지 · 1000 경유지 · 300 톨게이트 · 301 휴게소
+import { hipassLaneVoice } from './hipassLanes'
 import { formatDistance, projectOnPath, type LngLat } from './geo'
 import type { RouteGuide, RouteResult } from '../hooks/useRoute'
 
@@ -271,6 +272,8 @@ export function guideVoice(g: GuideOnPath, distM: number, opts: VoiceOptions = {
 
 export type VoiceOptions = {
   hipass?: boolean
+  /** 이 톨게이트의 하이패스 차로 번호 (한국도로공사 데이터, 모르면 null) */
+  hipassLanes?: number[] | null
   /** 차로 안내 (laneHint) */
   lane?: LaneHint | null
   /** 이 안내 바로 뒤에 이어지는 안내와 그 사이 거리 */
@@ -306,7 +309,7 @@ function guideVoiceMain(g: GuideOnPath, distM: number, opts: VoiceOptions) {
     case 'facility': {
       const title = guideTitle(g)
       if (g.turn === 'toll') {
-        const tip = opts.hipass ? ' 하이패스 차로를 이용하세요.' : ''
+        const tip = opts.hipass ? ` ${hipassLaneVoice(opts.hipassLanes ?? null)}` : ''
         return `${ahead} ${title}입니다.${tip}`
       }
       return `${ahead} ${title}입니다.`
