@@ -271,11 +271,15 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camsNoLimitKey])
-  // 지도 위 코칭 지점: 단속카메라는 제한속도 표지로 (OSM 으로 채운 값도)
+  // 지도 위 코칭 지점: 단속카메라는 지금 안내 중인 것(앞 1km 안 가장 가까운 것, 위 제한속도 표지와 같은 카메라)만 제한속도 표지로
+  const shownCamId = upcoming.filter((u) => u.point.type === 'CAMERA' && u.distM > -15 && u.distM < 1000).sort((a, b) => a.distM - b.distM)[0]?.point.id ?? null
   const mapMarkers = useMemo(
-    () => geo?.points.map((p) => ({ x: p.x, y: p.y, type: p.type, limitKmh: Number(p.attrs?.limitKmh) || null })),
+    () =>
+      geo?.points
+        .filter((p) => p.type !== 'CAMERA' || p.id === shownCamId)
+        .map((p) => ({ x: p.x, y: p.y, type: p.type, limitKmh: Number(p.attrs?.limitKmh) || null })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [geo, limitTick],
+    [geo, limitTick, shownCamId],
   )
   const coachingLog = useCoachingLog(upcoming, live.speedKmh)
   const latchedCoach = useRef(new Map<string, number>()).current
