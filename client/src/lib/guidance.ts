@@ -319,7 +319,7 @@ function guideVoiceMain(g: GuideOnPath, distM: number, opts: VoiceOptions) {
       // 카드 윗줄과 같게 '○○ 방면 고가도로 옆길' (예전엔 방면을 빼고 읽어서 카드와 달랐어요)
       return `${ahead} ${dir}${g.word}입니다.`
     default:
-      if (!dir && placeName(g)) return `${ahead} ${placeName(g)} ${g.word}입니다.`
+      if (!dir && placeName(g)) return `${ahead} ${placeName(g)} 방면 ${g.word}입니다.`
       return `${ahead} ${dir}${g.word}입니다.`
   }
 }
