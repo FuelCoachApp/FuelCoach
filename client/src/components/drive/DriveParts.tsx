@@ -387,7 +387,7 @@ export function NavCard({ maneuver, title, toll, distance, followers = [], lanes
                   )}
                 </span>
                 <span className="nc__row-glyph">
-                  <GuideGlyph glyph={f.glyph} size={18} />
+                  <GuideGlyph glyph={f.glyph} size={22} />
                 </span>
                 <b>{f.distance}</b>
               </div>
