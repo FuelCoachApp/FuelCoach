@@ -67,6 +67,8 @@ export type MapMarker = {
   /** 코칭 지점 종류: CAMERA, BUMP, DROWSY_REST, CURVE, SIGNAL, SCHOOL_ZONE, DOWNHILL, UPHILL */
   type?: string
   label?: string
+  /** 단속카메라 제한속도 — 지도에 제한속도 표지(빨간 원 + 숫자)로 그려요 */
+  limitKmh?: number | null
 }
 
 export type MapRoutePoint = {
@@ -237,6 +239,18 @@ export const MARKER_LABEL: Record<string, string> = {
   SCHOOL_ZONE: '스쿨존',
   DOWNHILL: '내리막',
   UPHILL: '오르막',
+}
+/** 코칭 지점 표시물 HTML: 단속카메라는 제한속도 표지(빨간 원 + 숫자, 모르면 카메라 그림), 나머지는 이름표 */
+export function markerHTML(m: MapMarker) {
+  if (m.type === 'CAMERA') {
+    const n = Number(m.limitKmh) || null
+    const inner = n
+      ? `<b class="map-limit__num${String(n).length >= 3 ? ' map-limit__num--3' : ''}">${n}</b>`
+      : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>'
+    return `<div class="map-limit" role="img" aria-label="${n ? `단속카메라 제한속도 ${n}` : '단속카메라'}">${inner}</div>`
+  }
+  const text = (m.label ?? MARKER_LABEL[m.type ?? ''] ?? '코칭').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+  return `<div class="map-marker map-marker--${(m.type ?? 'etc').toLowerCase().replace(/[^a-z_]/g, '')}">${text}</div>`
 }
 // 화면 위·아래 카드에 경로가 가리지 않도록 여백(px): 위, 오른쪽, 아래, 왼쪽
 export const ROUTE_PADDING: [number, number, number, number] = [190, 48, 230, 48]
@@ -547,9 +561,9 @@ export function MapView({
       drawn.push(overlay)
     }
     for (const m of markers ?? []) {
-      const el = document.createElement('div')
-      el.className = `map-marker map-marker--${(m.type ?? 'etc').toLowerCase()}`
-      el.textContent = m.label ?? MARKER_LABEL[m.type ?? ''] ?? '코칭'
+      const wrap = document.createElement('div')
+      wrap.innerHTML = markerHTML(m)
+      const el = wrap.firstElementChild as HTMLElement
       const overlay = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(m.y, m.x),
         content: el,

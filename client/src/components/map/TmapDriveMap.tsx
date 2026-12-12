@@ -17,7 +17,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
 import { distanceM } from '../../lib/geo'
 import { latOf, lngOf, loadTmapVector } from '../../lib/tmapVector'
-import { DEFAULT_CENTER, MARKER_LABEL, ROUTE_PADDING, getLastKnownLocation, routeColor, routeEndOf, routePointHtml, trafficColor, type LngLat } from './MapView'
+import { DEFAULT_CENTER, ROUTE_PADDING, markerHTML, getLastKnownLocation, routeColor, routeEndOf, routePointHtml, trafficColor, type LngLat } from './MapView'
 import { MapEmphasis } from './MapEmphasis'
 import { appSettings } from '../../lib/appSettings'
 import type { DriveMapProps } from './DriveMap'
@@ -549,7 +549,7 @@ export default function TmapDriveMap({
       (m) =>
         new T.Marker({
           position: new T.LatLng(m.y, m.x),
-          iconHTML: `<div class="map-marker map-marker--${escapeHtml((m.type ?? 'etc').toLowerCase())}">${escapeHtml(m.label ?? MARKER_LABEL[m.type ?? ''] ?? '코칭')}</div>`,
+          iconHTML: markerHTML(m),
           anchor: 'center',
           zIndex: 50,
           map,

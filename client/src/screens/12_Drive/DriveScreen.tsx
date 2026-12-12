@@ -255,7 +255,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 감속해야 하는 모든 곳: 서버 지점(카메라 · 어린이보호구역 · 급커브 · 신호등 …) + 경로에서 만든 지점(회전 · 회전교차로 · 출구 · 톨게이트 · 목적지 · 정체 시작)
   const upcoming = geo && prog ? geo.coachPoints.map((p) => ({ point: p, distM: p.alongM - myAlong })) : []
   // 단속카메라 제한속도가 공공데이터에 비어 있으면 1.5km 앞에서 OSM 도로 제한속도로 채워요 (OSM 에도 없으면 '단속' 그대로)
-  const [, setLimitTick] = useState(0)
+  const [limitTick, setLimitTick] = useState(0)
   const camsNoLimit = upcoming.filter((u) => u.point.type === 'CAMERA' && !u.point.attrs?.limitKmh && !u.point.attrs?.limitTried && u.distM > 0 && u.distM < 1500)
   const camsNoLimitKey = camsNoLimit.map((u) => u.point.id).join(',')
   useEffect(() => {
@@ -271,6 +271,12 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camsNoLimitKey])
+  // 지도 위 코칭 지점: 단속카메라는 제한속도 표지로 (OSM 으로 채운 값도)
+  const mapMarkers = useMemo(
+    () => geo?.points.map((p) => ({ x: p.x, y: p.y, type: p.type, limitKmh: Number(p.attrs?.limitKmh) || null })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [geo, limitTick],
+  )
   const coachingLog = useCoachingLog(upcoming, live.speedKmh)
   const latchedCoach = useRef(new Map<string, number>()).current
   const { active, next } = pickAlerts(upcoming, live.speedKmh, latchedCoach)
@@ -837,7 +843,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         emphasisKey={pulseKey}
         path={route?.path}
         routePoints={routePoints}
-        markers={geo?.points}
+        markers={mapMarkers}
         fitRoute={camera === 'overview'}
         follow={camera === 'follow' && shownPos ? { center: shownPos, level: FOLLOW_LEVEL } : null}
         vehicle={shownPos ? { pos: shownPos, heading: shownHeading } : null}
