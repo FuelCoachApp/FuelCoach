@@ -450,7 +450,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   //   - 길안내는 코칭 음성 뒤에서 기다리지 않고 먼저 읽어요. 기다리는 사이 이미 지나갔으면 건너뛰어요
   //   - 안내 문장은 그 안내가 다음 차례가 되자마자 미리 받아 둬요 (서버 음성을 기다리느라 늦지 않게)
   //   예) "300미터 앞, 천안대로 방면 우회전입니다. 이어서 100미터 앞 좌회전입니다. 오른쪽 차로로 이동하세요."
-  //       "1킬로미터 앞, 천안 톨게이트입니다. 하이패스 차로를 이용하세요."   "잠시 후 목적지에 도착합니다. 목적지는 오른쪽에 있습니다."
+  //       "1킬로미터 앞, 천안 톨게이트입니다. 하이패스 차로를 이용하세요."   "잠시 후 목적지 부근입니다. 목적지는 오른쪽에 있습니다."
   const spoken = useRef(new Set<string>())
   const guideKey = guide ? `${guide.x},${guide.y}` : ''
   const guideNow = useRef({ key: '', distM: Infinity, speedKmh: 0 })

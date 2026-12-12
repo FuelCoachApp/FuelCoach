@@ -254,7 +254,7 @@ function spokenAhead(distM: number) {
  * 소리로 읽을 문장 (티맵·카카오내비 말투)
  *   300미터 앞, 천안대로 방면 좌회전입니다.
  *   1킬로미터 앞, 천안 톨게이트입니다. 하이패스 차로를 이용하세요.
- *   잠시 후 목적지에 도착합니다.
+ *   잠시 후 목적지 부근입니다.
  */
 export function guideVoice(g: GuideOnPath, distM: number, opts: VoiceOptions = {}) {
   const main = guideVoiceMain(g, distM, opts)
@@ -302,7 +302,7 @@ function guideVoiceMain(g: GuideOnPath, distM: number, opts: VoiceOptions) {
   if (opts.arriveName && g.group !== 'end') return `${ahead} ${g.word}, ${opts.arriveName}입니다.`
   switch (g.group) {
     case 'end':
-      if (g.turn === 'arrive') return near ? '잠시 후 목적지에 도착합니다.' : `${ahead} 목적지입니다.`
+      if (g.turn === 'arrive') return near ? '잠시 후 목적지 부근입니다.' : `${ahead} 목적지입니다.`
       return near ? '잠시 후 경유지에 도착합니다.' : `${ahead} 경유지입니다.`
     case 'facility': {
       const title = guideTitle(g)
