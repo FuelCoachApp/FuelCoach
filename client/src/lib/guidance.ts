@@ -309,7 +309,7 @@ function guideVoiceMain(g: GuideOnPath, distM: number, opts: VoiceOptions) {
     case 'facility': {
       const title = guideTitle(g)
       if (g.turn === 'toll') {
-        const tip = opts.hipass ? ` ${hipassLaneVoice(opts.hipassLanes ?? null)}` : ''
+        const tip = ` ${hipassLaneVoice(opts.hipassLanes ?? null)}` // 하이패스 차량이 아니어도 안내해요
         return `${ahead} ${title}입니다.${tip}`
       }
       return `${ahead} ${title}입니다.`

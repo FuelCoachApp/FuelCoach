@@ -469,7 +469,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   // 톨게이트 하이패스 차로 번호: 고속도로로 들어가는지(입구) 나오는지(출구) 앞뒤 도로 이름으로 정해요
   const hipassLanes = useMemo(() => {
-    if (!guide || guide.turn !== 'toll' || !vehicle?.hipass || !route || !geo) return null
+    if (!guide || guide.turn !== 'toll' || !route || !geo) return null
     const roads = route.roads ?? []
     const before = isExpressway(roadNameAt(roads, geo.cum, Math.max(0, guide.alongM - 80)))
     const after = isExpressway(roadNameAt(roads, geo.cum, guide.alongM + 80))
@@ -478,7 +478,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     const hints = [guide.guidance ?? '', guide.direction ?? '', ...later.flatMap((g) => [g.name ?? '', g.direction ?? '', g.guidance ?? '']), dest.name ?? '']
     return hipassLanesFor(guide.name, way, hints)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [guide?.x, guide?.y, guide?.turn, vehicle?.hipass, route, geo])
+  }, [guide?.x, guide?.y, guide?.turn, route, geo])
   const voiceOpts = guide ? { hipass: vehicle?.hipass, hipassLanes, lane: laneFor, then: chained, destSide, guideLine: guideLine?.name ?? null, arriveName: arriveRightAfter ? dest.name : null } : null
   useEffect(() => {
     if (!guide || !voiceOpts || guide.type === 0 || !voice.guideOn) return
