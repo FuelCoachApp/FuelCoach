@@ -167,7 +167,7 @@ function directionFromText(text: string) {
   return words.join(' ') || null
 }
 
-/** 교차로·지점 이름 (서초역사거리 …) — 방면을 모를 때 '○○에서 좌회전' 으로 써요 */
+/** 교차로·지점 이름 (서초역사거리 …) — 방면을 모를 때 카드는 '○○ 방면 좌회전', 음성은 '○○ 좌회전' */
 const placeName = (g: GuideOnPath) => {
   const n = g.name?.trim() ?? ''
   return n && n !== g.word && !/^(출발|목적지|경유지)/.test(n) ? n : ''
@@ -229,7 +229,7 @@ export function guideTitle(g: GuideOnPath) {
   }
   if (g.group === 'highway' && facilityName(g)) return `${facilityName(g)} · ${g.direction ? `${g.direction} 방면` : g.word}`
   if (g.direction) return `${g.direction} 방면 ${g.word}`
-  return placeName(g) ? `${placeName(g)}에서 ${g.word}` : g.word
+  return placeName(g) ? `${placeName(g)} 방면 ${g.word}` : g.word
 }
 
 /** '다음' 칸: 우회전 1.2km, 톨게이트 3km */
