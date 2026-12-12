@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { apiFetch } from '../../lib/auth'
 import { guideLineFor } from '../../lib/colorGuide'
 import { hipassLanesFor } from '../../lib/hipassLanes'
+import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
 import { fetchOsmLanes } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -253,6 +254,23 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   /* ---------- 코칭 알림 (그 지점에 가까워졌을 때만) ---------- */
   // 감속해야 하는 모든 곳: 서버 지점(카메라 · 어린이보호구역 · 급커브 · 신호등 …) + 경로에서 만든 지점(회전 · 회전교차로 · 출구 · 톨게이트 · 목적지 · 정체 시작)
   const upcoming = geo && prog ? geo.coachPoints.map((p) => ({ point: p, distM: p.alongM - myAlong })) : []
+  // 단속카메라 제한속도가 공공데이터에 비어 있으면 1.5km 앞에서 OSM 도로 제한속도로 채워요 (OSM 에도 없으면 '단속' 그대로)
+  const [, setLimitTick] = useState(0)
+  const camsNoLimit = upcoming.filter((u) => u.point.type === 'CAMERA' && !u.point.attrs?.limitKmh && !u.point.attrs?.limitTried && u.distM > 0 && u.distM < 1500)
+  const camsNoLimitKey = camsNoLimit.map((u) => u.point.id).join(',')
+  useEffect(() => {
+    if (!camsNoLimit.length || !route || !geo) return
+    for (const { point } of camsNoLimit) {
+      point.attrs = { ...point.attrs, limitTried: true }
+      const { heading } = pointAlong(route.path, geo.cum, point.alongM)
+      fetchOsmMaxspeed([point.x, point.y], heading).then((v) => {
+        if (!v) return
+        point.attrs = { ...point.attrs, limitKmh: v, limitSrc: 'osm' }
+        setLimitTick((t) => t + 1)
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [camsNoLimitKey])
   const coachingLog = useCoachingLog(upcoming, live.speedKmh)
   const latchedCoach = useRef(new Map<string, number>()).current
   const { active, next } = pickAlerts(upcoming, live.speedKmh, latchedCoach)
