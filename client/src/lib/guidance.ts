@@ -426,10 +426,21 @@ export function roadNameAt(roads: RouteResult['roads'], cum: number[], alongM: n
   return name
 }
 
-/** '천안대로를 따라 2.4킬로미터 직진입니다.' / '다음 안내까지 3킬로미터 직진입니다.' */
-export function straightVoice(distM: number, roadName: string) {
+/** 직진 음성에서 '○○ 방면' 으로 부를 다음 안내 지점 이름 (망향휴게소, 천안IC, 천안대로, 서초역사거리) */
+export function straightTarget(g: GuideOnPath | null | undefined) {
+  if (!g) return null
+  if (g.turn === 'arrive') return '목적지'
+  if (g.turn === 'waypoint') return '경유지'
+  if (g.group === 'facility' || g.group === 'highway') return facilityName(g) || g.direction || null
+  return g.direction || placeName(g) || null
+}
+
+/** '망향휴게소 방면 13킬로미터 직진입니다.' / 이름을 모르면 '천안대로를 따라 …' / '다음 안내까지 …' */
+export function straightVoice(distM: number, roadName: string, target?: string | null) {
   const km = Math.round(distM / 100) / 10
   const d = `${Number.isInteger(km) ? km : km.toFixed(1)}킬로미터`
+  if (target === '목적지' || target === '경유지') return `${target}까지 ${d} 직진입니다.`
+  if (target) return `${target} 방면 ${d} 직진입니다.`
   return roadName ? `${roadName}${eulReul(roadName)} 따라 ${d} 직진입니다.` : `다음 안내까지 ${d} 직진입니다.`
 }
 

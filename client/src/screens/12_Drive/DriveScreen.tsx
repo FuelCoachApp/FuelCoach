@@ -24,7 +24,7 @@ import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, point
 import { alertDistance, alertText, cameraOnRoute, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
 import {
-  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, type LaneHint, roadNameAt, straightVoice, tripVoice,
+  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, type LaneHint, roadNameAt, straightTarget, straightVoice, tripVoice,
   nearM, stageSayM, voiceStages, voiceTrigger, withDirection, type GuideOnPath,
 } from '../../lib/guidance'
 import { useGuideRegions, useHereName } from '../../lib/guideDirection'
@@ -509,17 +509,17 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guide, Math.round(guideDist / 10)])
 
-  // 긴 직진: 안내 지점을 지났는데 다음 안내가 1.5km 넘게 멀면 "천안대로를 따라 3.2킬로미터 직진입니다."
+  // 긴 직진: 안내 지점을 지났는데 다음 안내가 1.5km 넘게 멀면 "망향휴게소 방면 3.2킬로미터 직진입니다."
   const passedKey = rawGuide ? `${rawGuide.x},${rawGuide.y}` : ''
   useEffect(() => {
     if (!passedKey || !route || !geo || !prog || routeLoading || !voice.guideOn) return
-    const ahead = geo.guides.find((g) => g.alongM > myAlong + 3 && g.type !== 0)
+    const ahead = geo.guides.find((g) => g.alongM > myAlong + 3 && (g.type !== 0 || g.turn === 'rest'))
     const distM = (ahead?.alongM ?? geo.total) - myAlong
     if (distM < STRAIGHT_VOICE_M) return
     const key = `straight:${passedKey}`
     if (spoken.current.has(key)) return
     spoken.current.add(key)
-    speak(straightVoice(distM, roadNameAt(route.roads ?? [], geo.cum, myAlong)), voice.guideVol)
+    speak(straightVoice(distM, roadNameAt(route.roads ?? [], geo.cum, myAlong), straightTarget(ahead)), voice.guideVol)
     // 다음 안내 지점이 바뀔 때(= 안내 지점을 지났을 때)만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passedKey, !!prog, routeLoading])
