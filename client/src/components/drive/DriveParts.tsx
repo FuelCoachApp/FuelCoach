@@ -434,10 +434,10 @@ export function LaneBar({ lanes, active, distance }: { lanes: readonly Lane[]; a
 const STOP_BADGE: Record<HighwayStop['kind'], string> = { ic: 'IC', jc: 'JC', toll: '요금', rest: '휴' }
 export function HighwayStops({ stops }: { stops: HighwayStop[] }) {
   if (!stops.length) return null
-  // 먼 것이 위, 가까운 것이 아래 (티맵처럼 앞길을 아래에서 위로 읽어요)
+  // 가까운 것이 위, 먼 것이 아래 (위에서부터 만나는 순서대로)
   return (
     <section className="hw-stops" aria-label="앞으로 나올 고속도로 시설">
-      {[...stops].reverse().map((s) => (
+      {stops.map((s) => (
         <div key={s.key} className={`hw-stop hw-stop--${s.kind}`}>
           <span className="hw-stop__badge">{s.kind === 'rest' ? <Icon name="rest" size={14} strokeWidth={2.4} /> : STOP_BADGE[s.kind]}</span>
           <span className="hw-stop__name">{s.name}</span>
