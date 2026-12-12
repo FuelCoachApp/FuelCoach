@@ -472,7 +472,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (voice.coachOn) {
       // 방금 길안내 음성으로 카메라 위치를 알렸으면, 위치는 빼고 코칭 문장만 이어서 읽어요 (끊지 않고)
       if (active?.point.type === 'CAMERA' && cameraSaid(active.point.id)) speak(coachAlert.message, voice.coachVol)
-      else speak(coachAlert.voice, voice.coachVol, true)
+      else speak(coachAlert.voice, voice.coachVol)
     }
     // 알림이 새로 뜰 때만
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -535,7 +535,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (!voice.guideOn) return
     const myKey = guideKey
     const near = hit.stage === 'near'
-    speak(guideVoice(guide, hit.sayM, voiceOpts), voice.guideVol, near, {
+    speak(guideVoice(guide, hit.sayM, voiceOpts), voice.guideVol, false, {
       front: true,
       // 차례가 왔을 때 아직 이 안내가 다음 안내이고, 미리 안내라면 '잠시 후' 거리까지 오지 않았을 때만 읽어요
       valid: () => {
@@ -589,7 +589,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     offCount.current = 0
     lastReroute.current = Date.now()
     rerouting.current = true
-    if (voice.guideOn) speak('경로를 벗어나 새 경로를 찾습니다', voice.guideVol, true)
+    if (voice.guideOn) speak('경로를 벗어나 새 경로를 찾습니다', voice.guideVol)
     reroute(live.pos, live.speedKmh >= 5 ? live.heading : null)
     // GPS 위치를 새로 받을 때마다
     // eslint-disable-next-line react-hooks/exhaustive-deps
