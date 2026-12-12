@@ -1079,9 +1079,10 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-left: 13px;
+  padding-left: 10px; /* 점선 바로 옆에서 시작 (잎은 점선 위에 올라가요) */
 }
 .nc__row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -1095,18 +1096,27 @@
   font-weight: 500;
 }
 .nc__leaf {
-  width: 11px;
+  /* 코칭 지점 잎: 자리를 차지하지 않고 점선 위에 얹어요 (점선을 잠깐 끊고) — 왼쪽 빈칸이 생기지 않게 */
+  position: absolute;
+  left: calc(-10px - 8.7px); /* 점선(.nc__body::before) 가운데 */
+  top: 50%;
+  transform: translateY(-50%);
+  width: 17px;
+  height: 19px;
   display: grid;
   place-items: center;
+  background: var(--nav-bg);
+}
+.nc__leaf:empty {
+  display: none;
 }
 .nc__leaf svg {
-  width: 11px;
-  height: 11px;
+  width: 15px;
+  height: 15px;
 }
 .nc__row-glyph {
   display: inline-grid;
   place-items: center;
-  margin-left: 6px;
 }
 .nc__row-glyph .guide-glyph__label {
   display: none;
