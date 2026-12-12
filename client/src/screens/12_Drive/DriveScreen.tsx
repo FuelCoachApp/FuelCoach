@@ -24,7 +24,7 @@ import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, point
 import { alertDistance, alertText, cameraOnRoute, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
 import {
-  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, type LaneHint, roadNameAt, straightTarget, straightVoice, tripVoice,
+  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, type LaneHint, roadNameAt, straightTarget, straightVoice,
   nearM, stageSayM, voiceStages, voiceTrigger, withDirection, type GuideOnPath,
 } from '../../lib/guidance'
 import { useGuideRegions, useHereName } from '../../lib/guideDirection'
@@ -412,18 +412,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (pulseTimer.current) clearTimeout(pulseTimer.current)
   }, [])
 
-  // 첫 경로를 받으면 "안내를 시작합니다" (재탐색 · 경로 변경 때는 다시 말하지 않아요)
-  //   ⚠ 음성은 이 화면의 효과(useEffect)가 적힌 순서대로 차례에 들어가요. 회전 · 단속카메라 · 코칭 안내보다 먼저 나오도록 이 자리(그 효과들보다 위)에 둬요
-  const startSaid = useRef(false)
-  useEffect(() => {
-    if (!route || startSaid.current) return
-    startSaid.current = true
-    if (!voice.guideOn) return
-    speak('안내를 시작합니다', voice.guideVol)
-    // 이어서 전체 거리 · 걸리는 시간 (티맵처럼)
-    speak(tripVoice(route.distance, route.duration), voice.guideVol)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route])
+  // 주행을 시작할 때는 따로 안내 음성을 내지 않아요 (예전 '안내를 시작합니다 · 목적지까지 ○킬로미터, 약 ○분')
 
   // 단속카메라 위치는 길안내 음성으로 먼저 알려요 (코칭 음성보다 위에 있어야 같은 순간에 먼저 읽어요)
   const cameraSaid = useCameraVoice(upcoming, live.speedKmh, voice.guideOn, voice.guideVol)
