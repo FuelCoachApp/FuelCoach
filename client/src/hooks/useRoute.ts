@@ -33,6 +33,8 @@ export type RouteResult = {
   coachingPoints: CoachingPoint[]
   /** 경사를 잰 고도 출처 ('dem' · 'open-meteo' …). null 이면 고도를 못 받아서 경사 코칭이 없어요 → 폰 센서로 내리막을 재요 */
   slopeSource?: string | null
+  /** 경로 고도 (경로 위 거리 s[m] · 높이 e[m]) — 코칭 지점 앞길이 오르막인지 재요. 고도를 못 받았으면 null */
+  elevation?: { s: number[]; e: number[] } | null
 }
 
 /** 길찾기 옵션 (서버 /api/directions 쿼리) */

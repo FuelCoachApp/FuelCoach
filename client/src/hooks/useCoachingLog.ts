@@ -11,6 +11,8 @@ export function useCoachingLog(upcoming: { point: CoachPoint; distM: number }[],
   const alertSpeed = useRef(new Map<string, number>())
   useEffect(() => {
     for (const { point, distM } of upcoming) {
+      // 막힘 없는 길(정속 주행)은 '줄였는지'로 볼 수 없어서 기록 · 점수에 넣지 않아요
+      if (point.type === 'CRUISE') continue
       const prev = lastDist.current.get(point.id)
       lastDist.current.set(point.id, distM)
       // 300m 안에 들어올 때 속도를 기억

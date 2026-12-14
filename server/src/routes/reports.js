@@ -4,7 +4,7 @@
 //        → { month, prevMonth, nextMonth, hasNext, today, totals, prevMonthSavedWon, days, trips }
 //          days: { "3": { savedWon, trips } } — 달력 칸 아래 숫자 (키는 날짜)
 //   GET /api/reports/summary                 지금까지 누적 (나의 정보 화면, 레포트 위쪽 카드)
-//        → { totals: { trips, distanceM, savedWon, savedL, avgKmL, officialKmL, realWorldFactor }, byVehicle: { 차id: { distanceM, savedWon } }, latestTrip, ecoScore, ecoStart }
+//        → { totals: { trips, distanceM, savedWon, savedL, avgKmL, officialKmL, realWorldFactor }, byVehicle: { 차id: { distanceM, savedWon } }, latestTrip, ecoScore, ecoChange, ecoStart }
 //          avgKmL 은 계기판처럼 잰 값이 아니라 '공인연비 × 실제 도로 보정 + 코칭 절감'으로 계산한 추정 연비예요
 const router = require('express').Router();
 const mongoose = require('mongoose');
@@ -33,6 +33,11 @@ function shiftMonth(month, delta) {
   return new Date(Date.UTC(y, m - 1 + delta, 1)).toISOString().slice(0, 7);
 }
 const round = (n, digits) => Math.round(n * 10 ** digits) / 10 ** digits;
+/** 한국 시간으로 그 달 1일 0시 ~ 다음 달 1일 0시 */
+function monthRange(month) {
+  const start = (m) => new Date(Date.parse(`${m}-01T00:00:00Z`) - KST_MS);
+  return { $gte: start(month), $lt: start(shiftMonth(month, 1)) };
+}
 
 function sumTrips(trips) {
   const t = { trips: trips.length, distanceM: 0, savedWon: 0, savedL: 0, estimatedL: 0, baselineL: 0 };
@@ -54,9 +59,10 @@ router.get('/monthly', async (req, res) => {
 
   const userId = req.user.id;
   const prevMonth = shiftMonth(month, -1);
+  // 달은 시작 시각(한국 시간)으로 골라요 — month 칸이 비어 있는 기록(12월 10일 ~ 이번 수정 전 저장분)도 빠지지 않게
   const [trips, prevTrips] = await Promise.all([
-    Trip.find({ userId, month, ...MOVED }).sort({ startedAt: -1 }).lean(),
-    Trip.find({ userId, month: prevMonth, ...MOVED }).lean(),
+    Trip.find({ userId, startedAt: monthRange(month), ...MOVED }).sort({ startedAt: -1 }).lean(),
+    Trip.find({ userId, startedAt: monthRange(prevMonth), ...MOVED }).lean(),
   ]);
 
   const sum = sumTrips(trips);
@@ -81,6 +87,14 @@ router.get('/monthly', async (req, res) => {
     trips: trips.map((t) => ({ ...tripView(t), day: kstDay(t.startedAt) })),
   });
 });
+
+/** 내 에코 점수와 이번 주행으로 실제로 바뀐 점수 (100점 · 0점에 닿으면 ecoDelta 보다 적게 바뀌어요: 98점에서 +4 → 100점 = +2) */
+function ecoView(trips) {
+  const { score, after } = ecoScoreOf(trips);
+  const [latest, prev] = trips; // 최근 것부터
+  const ecoChange = latest ? after.get(String(latest._id)) - (prev ? after.get(String(prev._id)) : ECO_START) : null;
+  return { ecoScore: score, ecoChange };
+}
 
 /* ---------- 누적 (나의 정보, 레포트 위쪽) ---------- */
 router.get('/summary', async (req, res) => {
@@ -113,7 +127,7 @@ router.get('/summary', async (req, res) => {
     },
     latestTrip: trips[0] ? tripView(trips[0]) : null, // 레포트 위쪽 에코 점수 카드 (latestTrip.ecoDelta = 이번 주행으로 바뀐 점수)
     // 에코 점수 = 내 점수(누적): 처음 50점 → 주행마다 코칭을 잘 지키면 오르고 안 지키면 내려가요 (0 ~ 100)
-    ecoScore: ecoScoreOf(trips).score,
+    ...ecoView(trips),
     ecoStart: ECO_START,
   });
 });

@@ -38,12 +38,17 @@ function fillGaps(values) {
   return out;
 }
 
-function smooth(values, step) {
-  // 튀는 한 점은 가운데 값으로 (median 3) → 이동 평균
-  const med = values.map((v, i) => {
+/** 튀는 한 점은 가운데 값으로 (median 3) */
+function median3(values) {
+  return values.map((v, i) => {
     if (i === 0 || i === values.length - 1) return v;
     return [values[i - 1], v, values[i + 1]].sort((a, b) => a - b)[1];
   });
+}
+
+function smooth(values, step) {
+  // 튀는 한 점은 가운데 값으로 (median 3) → 이동 평균
+  const med = median3(values);
   const h = Math.max(1, Math.round(SMOOTH_M / 2 / step));
   return med.map((_, i) => {
     let sum = 0;
@@ -89,15 +94,37 @@ function findRuns(profile, { minGrade, minLen, minDiff }) {
     .filter((r) => r.lengthM >= minLen && Math.abs(r.grade) >= minGrade && Math.abs(r.diffM) >= minDiff && Math.sign(r.grade) === r.dir);
 }
 
+/**
+ * 구간이 실제로 시작되는 점: 내리막은 고개 마루(가장 높은 곳), 오르막은 골짜기(가장 낮은 곳)
+ *   고르게 만든 높이로 찾은 시작점은 120m 범위 평균 때문에 조금 앞(아직 오르막인 곳)에 잡혀요.
+ *   그 자리에서 '발을 떼세요'가 나와서 오르막에서 발을 떼라고 하는 것처럼 들렸어요 → 앞 200m · 뒤 80m 안에서 진짜 마루를 찾아요
+ */
+function crestIndex(run, profile) {
+  // 마루는 평균 내기 전 높이(r)로 찾아요 — 평균을 내면 마루가 앞뒤로 80m쯤 번져요
+  const { s, r: e } = profile;
+  const sign = run.dir < 0 ? 1 : -1; // 내리막: 가장 높은 곳 · 오르막: 가장 낮은 곳
+  let from = run.a;
+  let to = run.a;
+  while (from > 0 && s[run.a] - s[from - 1] <= 200) from -= 1;
+  while (to < s.length - 1 && s[to + 1] - s[run.a] <= 80) to += 1;
+  let peak = -Infinity;
+  for (let i = from; i <= to; i += 1) peak = Math.max(peak, sign * e[i]);
+  // 평평한 마루가 길면 그중 내리막에 가장 가까운(뒤쪽) 점 — 높이 차 1m 안은 같은 마루로 봐요 (고도 자료의 흔들림)
+  let best = run.a;
+  for (let i = from; i <= to; i += 1) if (sign * e[i] >= peak - 1) best = i;
+  return best;
+}
+
 function toPoint(run, profile, source, extra = {}) {
   const down = run.dir < 0;
-  const at = profile.p[run.a];
+  const i = crestIndex(run, profile);
+  const at = profile.p[i];
   return {
-    id: `slope:${down ? 'down' : 'up'}:${Math.round(profile.s[run.a])}`,
+    id: `slope:${down ? 'down' : 'up'}:${Math.round(profile.s[i])}`,
     type: down ? 'DOWNHILL' : 'UPHILL',
     x: at[0],
     y: at[1],
-    alongM: Math.round(profile.s[run.a]),
+    alongM: Math.round(profile.s[i]),
     offsetM: 0,
     attrs: {
       gradePct: round1(run.grade * 100), // 내리막은 음수 (예: -5.2)
@@ -128,7 +155,7 @@ async function analyzeSlopes(path) {
   if (!source || known < samples.length * 0.8) return none;
 
   const filled = fillGaps(elevations);
-  const profile = { s: samples.map((x) => x.s), p: samples.map((x) => x.p), e: smooth(filled, step), step };
+  const profile = { s: samples.map((x) => x.s), p: samples.map((x) => x.p), e: smooth(filled, step), r: median3(filled), step };
   const points = findRuns(profile, STRICT)
     .filter((r) => profile.s[r.a] >= START_SKIP_M && total - profile.s[r.a] >= END_SKIP_M)
     .map((r) => toPoint(r, profile, source));
@@ -147,4 +174,13 @@ function slopeNear(analysis, alongM, type) {
   return analysis.loose.find((r) => r.dir === dir && s[r.b] >= alongM - 60 && s[r.a] <= alongM + 400) ?? null;
 }
 
-module.exports = { analyzeSlopes, slopeNear, findRuns, toPoint, STRICT, LOOSE };
+/**
+ * 앱에 보낼 고도 프로필 (작게): 경로 위 거리(m) · 높이(m, 0.1 단위)
+ *   앱이 코칭 지점마다 '다가가는 길이 오르막인지'를 재서 발 떼는 거리를 맞춰요 (오르막이면 더 빨리 느려져요)
+ */
+function profileForApp(analysis) {
+  if (!analysis.profile) return null;
+  return { s: analysis.profile.s.map((v) => Math.round(v)), e: analysis.profile.e.map((v) => Math.round(v * 10) / 10) };
+}
+
+module.exports = { analyzeSlopes, slopeNear, findRuns, toPoint, profileForApp, STRICT, LOOSE };

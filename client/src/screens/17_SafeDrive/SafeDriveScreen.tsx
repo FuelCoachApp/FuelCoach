@@ -264,6 +264,7 @@ export function SafeDriveScreen() {
           distance={coachAlert.distance}
           target={coachAlert.target}
           message={coachAlert.message}
+          badge={'badge' in coachAlert ? coachAlert.badge : undefined}
           nextHint={next ? nextHint(next.point, next.distM) : null}
           onSwipeUp={() => {
             coach.mute()

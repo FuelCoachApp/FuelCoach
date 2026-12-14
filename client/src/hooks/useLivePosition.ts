@@ -49,6 +49,11 @@ function clearPendingFix(timer: { current: ReturnType<typeof setTimeout> | null 
   fix.current = null
 }
 
+/** 이보다 느리면 GPS 가 주는 진행 방향을 안 써요 (천천히 갈 때 좌우로 크게 흔들려요) */
+const SLOW_HEADING_KMH = 8
+/** 이만큼 움직였을 때만 방향을 새로 계산해요 (멈춰 있거나 천천히 갈 때 화살표가 흔들리지 않게) */
+const HEADING_MOVE_M = 10
+
 export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = true, simRestart = 0 }: Options): LivePosition {
   const [pos, setPos] = useState<LngLat | null>(null)
   const [heading, setHeading] = useState<number | null>(null)
@@ -104,10 +109,11 @@ export function useLivePosition({ mode, simPath, simSpeedKmh = 40, enabled = tru
       const moved = distanceM(prev.pos, here)
       const dt = (now - prev.t) / 1000
       if (Number.isNaN(kmh) && dt > 0) kmh = (moved / dt) * 3.6
-      // 5m 넘게 움직였을 때만 방향을 새로 계산해요 (멈춰 있을 때 화살표가 흔들리지 않게)
-      if (Number.isNaN(dir) && moved > 5) dir = bearingDeg(prev.pos, here)
+      // 아주 천천히 갈 때(시속 8km 아래)는 GPS 가 주는 방향이 크게 흔들려요 → 버리고, 충분히(10m) 움직였을 때만 직접 계산해요
+      if (!Number.isNaN(kmh) && kmh < SLOW_HEADING_KMH) dir = NaN
+      if (Number.isNaN(dir) && moved > HEADING_MOVE_M) dir = bearingDeg(prev.pos, here)
     }
-    if (!prev || distanceM(prev.pos, here) > 5) last.current = { pos: here, t: now }
+    if (!prev || distanceM(prev.pos, here) > HEADING_MOVE_M) last.current = { pos: here, t: now }
     posRef.current = here
     setPos(here)
     setMeasured(p.coords.speed != null && p.coords.speed >= 0 ? { kmh: p.coords.speed * 3.6, t: now } : null)

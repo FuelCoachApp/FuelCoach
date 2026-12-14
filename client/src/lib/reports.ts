@@ -58,6 +58,8 @@ export type ReportSummary = {
   latestTrip: TripItem | null
   /** 에코 점수 = 내 점수(누적, 0 ~ 100): 처음 50점 → 주행마다 코칭을 잘 지키면 오르고 안 지키면 내려가요 */
   ecoScore?: number
+  /** 이번(최근) 주행으로 실제로 바뀐 점수 — 100점 · 0점에 닿으면 latestTrip.ecoDelta 보다 작아요 */
+  ecoChange?: number | null
   /** 처음 점수 (50) */
   ecoStart?: number
 }

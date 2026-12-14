@@ -43,7 +43,7 @@ export function ReportScreen() {
 
   // 에코 점수 = 내 점수(누적): 처음 50점 → 주행마다 오르내려요. 이번 주행으로 몇 점 바뀌었는지
   const ecoScore = s ? s.ecoScore ?? s.ecoStart ?? 50 : null
-  const scoreDiff = latest?.ecoDelta ?? null
+  const scoreDiff = s?.ecoChange ?? latest?.ecoDelta ?? null
   // 지난달보다 얼마나 더 아꼈는지
   const monthDiff = m ? m.totals.savedWon - m.prevMonthSavedWon : 0
 
@@ -77,12 +77,13 @@ export function ReportScreen() {
 
         <div className="rp-tiles">
           <div className="rp-tile">
-            <span>절감 금액</span>
+            {/* 위 두 칸은 '이번(최근) 주행' 하나의 값이에요 — 달력 · 이번 달 합계와 다른 게 맞아요 */}
+            <span>이번 주행 절감 금액</span>
             <b className="rp-mint">약 {won(latest?.savedWon ?? 0)}<small>원</small></b>
             <p>평균 운전 대비 추정</p>
           </div>
           <div className="rp-tile">
-            <span>절감 연료</span>
+            <span>이번 주행 절감 연료</span>
             <b className="rp-mint">{liters(latest?.savedL ?? 0)}<small>L</small></b>
             <p>{latest?.pricePerL ? `${won(latest.pricePerL)}원/L 기준` : '기준 유가로 계산'}</p>
           </div>

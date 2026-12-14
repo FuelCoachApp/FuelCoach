@@ -56,12 +56,15 @@ const tripSchema = new Schema(
   { timestamps: true, collection: 'trips' },
 );
 
+/** 한국 시간 기준 달 "2026-12" */
+function monthOf(startedAt) {
+  return new Date(new Date(startedAt).getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 7);
+}
+
 // month를 비워 두면 startedAt으로 자동 계산 (UTC가 아니라 한국 시간 기준)
+//   ※ findOneAndUpdate 는 이 훅을 안 거쳐요 → 그때는 routes/trips.js 에서 monthOf 로 직접 넣어요
 tripSchema.pre('validate', function setMonth() {
-  if (!this.month && this.startedAt) {
-    const kst = new Date(this.startedAt.getTime() + 9 * 60 * 60 * 1000);
-    this.month = kst.toISOString().slice(0, 7);
-  }
+  if (!this.month && this.startedAt) this.month = monthOf(this.startedAt);
 });
 
 tripSchema.index({ userId: 1, startedAt: -1 });
@@ -69,3 +72,4 @@ tripSchema.index({ userId: 1, month: 1 });
 tripSchema.index({ userId: 1, clientKey: 1 }, { unique: true, partialFilterExpression: { clientKey: { $type: 'string' } } });
 
 module.exports = model('Trip', tripSchema);
+module.exports.monthOf = monthOf;

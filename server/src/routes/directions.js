@@ -79,9 +79,10 @@ router.get('/', async (req, res) => {
   // 코칭 지점: 공공데이터(DB) + 경로 모양으로 찾은 급커브 + 고도로 찾은 내리막 · 오르막 (경로 여러 개는 동시에)
   await Promise.all(
     routes.map(async (route) => {
-      const { points, slopeSource } = await routeCoachingPoints(route);
+      const { points, slopeSource, elevation } = await routeCoachingPoints(route);
       route.coachingPoints = points;
       route.slopeSource = slopeSource;
+      route.elevation = elevation;
     }),
   );
 

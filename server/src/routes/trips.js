@@ -174,7 +174,8 @@ router.post('/', async (req, res) => {
     if (old && (old.measured?.distanceM || 0) > measured.distanceM) return res.json({ trip: tripView(old) });
     const trip = await Trip.findOneAndUpdate(
       { userId, clientKey },
-      { $set: doc, $setOnInsert: { clientKey } },
+      // month(달력 · 월별 합계용)는 저장 훅이 안 돌아서 직접 넣어요 — 예전엔 빠져서 달력에 안 나왔어요
+      { $set: { ...doc, month: Trip.monthOf(startedAt) }, $setOnInsert: { clientKey } },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
     return res.status(old ? 200 : 201).json({ trip: tripView(trip) });

@@ -23,7 +23,7 @@ import { DriveMap } from '../../components/map/DriveMap'
 import { useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
-import { alertDistance, alertText, cameraOnRoute, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
+import { alertDistance, alertText, approachGradePct, cameraOnRoute, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
 import {
   CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, type LaneHint, roadNameAt, startStraightVoice, straightTarget, straightVoice,
@@ -71,6 +71,9 @@ const OFF_HEADING_DEG = 50 // '다른 방향'으로 볼 각도 차이
 const OFF_FIXES = 3 // 이런 GPS 위치가 연달아 몇 번 오면 재탐색
 const REROUTE_GAP_MS = 6000 // 재탐색끼리 최소 간격 (새 경로를 받은 뒤부터)
 const TURN_WINDOW_M = 10 // 지도를 돌릴 방향을 내 차 앞뒤 몇 m 사이로 볼지 (작을수록 모퉁이에 딱 맞춰 돌아요)
+const STRAIGHT_WINDOW_M = 25 // 근처(40m)에 회전 안내가 없으면 더 넓게 봐요 — 경로선의 자잘한 꺾임에 화살표가 좌우로 흔들리지 않게
+const TURN_NEAR_M = 40
+const HEADING_BACK_RESET_M = 30 // 방향 재는 위치가 이보다 크게 뒤로 가면(재탐색 · 새 경로) 그 위치로 다시 잡아요
 const STRAIGHT_VOICE_M = 1500 // 다음 안내가 이만큼 넘게 멀면 '○○로를 따라 몇 킬로미터 직진입니다'
 const END_COUNTDOWN_S = 5 // 주행 종료를 누르고 실제로 끝나기까지
 const START_CONGESTION_SKIP_M = 100 // 경로 처음 이만큼 안에서 시작하는 서행 · 정체 구간은 코칭하지 않아요
@@ -206,7 +209,14 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         alongM: proj?.alongM ?? p.alongM,
       })
     }
-    return { cum, total: cum[cum.length - 1], guides, stopGuides, points, coachPoints: [...points, ...slowdownPoints(guides, route, cum)].sort((a, b) => a.alongM - b.alongM) }
+    // 지점마다 다가가는 길(앞 250m)의 경사 → 오르막이면 발 떼는 거리를 짧게 (lib/coaching.ts coastDistanceM)
+    const coachPoints = [...points, ...slowdownPoints(guides, route, cum)]
+      .map((p) => {
+        const g = approachGradePct(route.elevation, p.alongM)
+        return g === undefined ? p : { ...p, attrs: { ...p.attrs, approachGradePct: g } }
+      })
+      .sort((a, b) => a.alongM - b.alongM)
+    return { cum, total: cum[cum.length - 1], guides, stopGuides, points, coachPoints }
   }, [route])
 
   // 출발 · 도착 표시 (아이콘 + 글자) — 처음 출발한 곳과 목적지
@@ -227,14 +237,23 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   }, [route, start.at, dest.lngLat])
 
   const prog = geo && route && live.pos ? projectOnPath(route.path, geo.cum, live.pos) : null
+  // 방향을 잴 '경로 위 위치'는 앞으로만 가요
+  //   천천히 갈 때 GPS 가 앞뒤로 몇 m씩 흔들리면, 경로선 꺾이는 점을 넘나들며 지도 · 화살표가 좌우로 왔다 갔다 했어요
+  const headingAlong = useRef(0)
+  if (prog && (prog.alongM > headingAlong.current || headingAlong.current - prog.alongM > HEADING_BACK_RESET_M)) {
+    headingAlong.current = prog.alongM
+  }
   // 지도를 돌릴 방향: 경로 위에 있으면 경로 방향(GPS 흔들림 없이 부드럽게), 아니면 GPS 진행 방향
-  //   내 차 '앞뒤 TURN_WINDOW_M' 사이의 방향이라 모퉁이에 닿을 때 돌기 시작해서 모퉁이 한가운데서 반쯤, 지나면서 다 돌아요
-  //   (예전엔 25m 앞 지점을 봐서 모퉁이 25m 전부터 돌기 시작해 너무 일찍 꺾었어요)
+  //   회전 안내 40m 안: 내 차 '앞뒤 10m' 사이 방향 → 모퉁이에 닿을 때 돌기 시작해서 지나면서 다 돌아요
+  //   그 밖(직진 구간): 앞뒤 25m 사이 방향 → 경로선의 자잘한 꺾임(차로 · 교차로 근처)에 흔들리지 않아요
+  const hAlong = headingAlong.current
+  const nearTurn = !!geo && geo.guides.some((g) => g.turn !== 'straight' && g.turn !== 'rest' && Math.abs(g.alongM - hAlong) < TURN_NEAR_M)
+  const headingWin = nearTurn ? TURN_WINDOW_M : STRAIGHT_WINDOW_M
   const mapBearing =
-    prog && route && geo && prog.offsetM < 30 && geo.total - prog.alongM > 5
+    prog && route && geo && prog.offsetM < 30 && geo.total - hAlong > 5
       ? bearingDeg(
-          pointAlong(route.path, geo.cum, Math.max(0, prog.alongM - TURN_WINDOW_M)).point,
-          pointAlong(route.path, geo.cum, Math.min(geo.total, prog.alongM + TURN_WINDOW_M)).point,
+          pointAlong(route.path, geo.cum, Math.max(0, hAlong - headingWin)).point,
+          pointAlong(route.path, geo.cum, Math.min(geo.total, hAlong + headingWin)).point,
         )
       : live.heading
   // 화면에 보일 내 차 위치: 경로선에서 SNAP_M 안쪽이면 경로선 위로 붙여요 (내비처럼 — GPS가 몇 m 흔들려도 차가 도로 위에 있어요)
@@ -288,7 +307,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 폰 센서: 지금 내리막이면 '발을 떼고 관성으로' (지도 고도로 찾은 내리막이 근처에 있으면 그 코칭으로 충분해서 안 해요) · 급회전 횟수
   const motion = useMotionSensors(live, !sim)
   const mapDownhillNear = !!geo && geo.coachPoints.some((p) => p.type === 'DOWNHILL' && Math.abs(p.alongM - myAlong) < 800)
-  const slopeAlert = useSlopeCoach(motion.gradePct, live.speedKmh, !mapDownhillNear)
+  // 경로 고도를 받았으면 내리막은 지도(고도) 코칭으로 해요 — 폰 센서는 고도를 못 받은 길에서만 (센서가 오르막을 내리막으로 잘못 잴 수 있어서)
+  const slopeAlert = useSlopeCoach(motion.gradePct, live.speedKmh, !mapDownhillNear && !route?.slopeSource)
   const coachAlert =
     active && active.point.id !== dismissedId
       ? { ...alertText(active.point, active.distM), id: active.point.id }
@@ -913,6 +933,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
                 distance={coachAlert.distance}
                 target={coachAlert.target}
                 message={coachAlert.message}
+                badge={'badge' in coachAlert ? coachAlert.badge : undefined}
                 nextHint={next ? nextHint(next.point, next.distM) : null}
                 onSwipeUp={() => {
                   coach.mute()

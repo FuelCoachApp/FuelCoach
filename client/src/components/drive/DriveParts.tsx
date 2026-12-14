@@ -457,13 +457,15 @@ type CoachingCardProps = {
   /** 위로 스와이프했을 때 호출 → 코칭 음성 끄기 */
   onSwipeUp?: () => void
   style?: CSSProperties
+  /** 왼쪽 위 이름표 (기본 '탄력주행 코칭', 막힘 없는 길은 '정속 주행 코칭') */
+  badge?: string
 }
-export function CoachingCard({ distance, target, message, nextHint, onSwipeUp, style }: CoachingCardProps) {
+export function CoachingCard({ distance, target, message, nextHint, onSwipeUp, style, badge = '탄력주행 코칭' }: CoachingCardProps) {
   const swipe = useVerticalSwipe('up', 40, onSwipeUp)
   return (
-    <section className="coach-card" aria-label="탄력주행 코칭 (위로 밀면 음성 끄기)" aria-live="polite" style={style} {...swipe}>
+    <section className="coach-card" aria-label={`${badge} (위로 밀면 음성 끄기)`} aria-live="polite" style={style} {...swipe}>
       <div className="coach-card__top">
-        <span className="coach-card__badge">탄력주행 코칭</span>
+        <span className="coach-card__badge">{badge}</span>
         {nextHint && (
           <span className="coach-card__badge">
             {/^다음/.test(nextHint) ? (

@@ -301,7 +301,9 @@ export function MainScreen() {
   }
 
   const placeSub = (address: string, x?: number, y?: number, extra?: string) => {
-    const dist = formatDistanceLabel(myCoords, x, y)
+    // 지금 위치에서 직선거리예요 (실제 길 거리는 경로 추천 화면에서 나와요 — 그래서 숫자가 달라요)
+    const line = formatDistanceLabel(myCoords, x, y)
+    const dist = line ? `직선 ${line}` : ''
     const addr = shortAddress(address)
     return [dist, addr, extra].filter(Boolean).join(' · ') || '천안'
   }

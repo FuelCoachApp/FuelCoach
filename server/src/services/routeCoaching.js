@@ -8,7 +8,8 @@
 //     고도로 이미 찾은 같은 구간이면 표지는 빼요
 const { findCoachingPoints } = require('./coaching');
 const { findCurves } = require('./curves');
-const { analyzeSlopes, slopeNear } = require('./slope');
+const { analyzeSlopes, slopeNear, profileForApp } = require('./slope');
+const { findCruise } = require('./cruise');
 
 const NO_SLOPES = { source: null, points: [], profile: null, loose: [] };
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -44,9 +45,19 @@ async function routeCoachingPoints(route) {
     kept.push(p);
   }
 
+  const points = [...kept, ...curves, ...slopes.points];
+  // 막힘 없이 2km 넘게 이어지는 길: '일정한 속도로 가세요' (다른 코칭 · 회전 안내가 없는 곳만)
+  let cruise = [];
+  try {
+    cruise = findCruise(route, points);
+  } catch (err) {
+    console.warn(`[정속] 계산 실패 — ${err.message}`);
+  }
+
   return {
-    points: [...kept, ...curves, ...slopes.points].sort((a, b) => a.alongM - b.alongM),
+    points: [...points, ...cruise].sort((a, b) => a.alongM - b.alongM),
     slopeSource: slopes.source, // 고도를 어디서 받았는지 (null 이면 경사 코칭 없음 → 앱이 폰 센서로 내리막을 재요)
+    elevation: profileForApp(slopes), // { s: [경로 위 m], e: [높이 m] } — 앱이 코칭 지점 앞길의 경사를 재요 (없으면 null)
   };
 }
 
