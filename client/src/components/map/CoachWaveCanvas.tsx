@@ -21,6 +21,7 @@ export function CoachWaveCanvas({
   color,
   traveledM,
   carAt,
+  carPos,
   avoidPoints,
   style,
 }: {
@@ -35,6 +36,8 @@ export function CoachWaveCanvas({
   traveledM?: number | null
   /** 화면에 고정된 내 차 자리 (캔버스 안 비율, 따라가기 중일 때) — 회색을 매 프레임 이 자리에서 딱 끊어요 */
   carAt?: { fx: number; fy: number } | null
+  /** 따라가기 중 내 차 실제 위치 (프레임마다) — 있으면 carAt 대신 이 위치를 화면에 옮겨서 써요 */
+  carPos?: (() => LngLat | null) | null
   /** 카메라·출발/도착 등 지도 위 아이콘 좌표 — 이 근처에서는 진행 방향 화살표를 건너뛰어요 */
   avoidPoints?: LngLat[] | null
   style?: CSSProperties
@@ -45,7 +48,9 @@ export function CoachWaveCanvas({
   const traveledRef = useRef(traveledM ?? 0)
   traveledRef.current = traveledM ?? 0
   const carAtRef = useRef(carAt)
-  carAtRef.current = carAt // 화살표 간격 단계 (2^level 개마다 하나)
+  carAtRef.current = carAt
+  const carPosRef = useRef(carPos)
+  carPosRef.current = carPos // 화살표 간격 단계 (2^level 개마다 하나)
   const avoidRef = useRef<LngLat[]>(avoidPoints ?? [])
   avoidRef.current = avoidPoints ?? []
   projectRef.current = project
@@ -115,7 +120,9 @@ export function CoachWaveCanvas({
       //   위치는 1초에 한 번쯤 들어오고 지도는 그 사이 부드럽게 따라가서, 받은 위치로 자르면 내 차보다 조금 앞에서 뚝뚝 바뀌었어요.
       //   따라가기 중에는 매 프레임 화면의 내 차 자리에서 가장 가까운 경로 지점을 찾아 거기서 끊어요
       let tm = traveledRef.current
-      const car = carAtRef.current
+      const carLL = carPosRef.current?.() ?? null
+      const carScr = carLL ? projectRef.current(carLL) : null
+      const car = carScr ? { fx: carScr.x / w, fy: carScr.y / h } : carAtRef.current
       if (car && routePath && routeCum.length > 1 && tm > 0) {
         const cx = car.fx * w
         const cy = car.fy * h

@@ -15,7 +15,7 @@ import { MapTurnSign } from './MapTurnSign'
 import { MapCarOverlay } from './MapCarOverlay'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
-import { distanceM } from '../../lib/geo'
+import { cumulative, distanceM, pointAlong, projectOnPath } from '../../lib/geo'
 import { latOf, lngOf, loadTmapVector } from '../../lib/tmapVector'
 import { DEFAULT_CENTER, ROUTE_PADDING, markerHTML, getLastKnownLocation, routeColor, routeEndOf, routePointHtml, trafficColor, type LngLat } from './MapView'
 import { MapEmphasis } from './MapEmphasis'
@@ -653,13 +653,14 @@ export default function TmapDriveMap({
   // driveView 가 없으면 북쪽 위. bearing 이 null 이면 지금 각도 그대로 (손으로 둘러보는 중)
   const targetBearing = driveView ? driveView.bearing : 0
   const shownCarRef = useRef<LngLat | null>(null) // 따라가는 동안 화면에 보이는 내 차 위치 (애니메이션 중간값)
+  const pathCum = useMemo(() => (path && path.length >= 2 ? cumulative(path) : null), [path])
   useEffect(() => {
     userZoomRef.current = null
   }, [fLevel])
   // 주행 중(따라가기)에만 지도를 눕혀요. 경로 전체 보기 · 둘러보기는 위에서 똑바로
   const pitchRef = useRef(0)
   const drivePitch = appSettings.useValue().drivePitch ?? DRIVE_PITCH_DEG
-  const aheadCache = useRef<{ zoom: number; pitch: number; m: number } | null>(null)
+  const aheadCache = useRef<{ zoom: number; pitch: number; m: number; base: number } | null>(null)
   useEffect(() => {
     const map = mapRef.current
     if (!ready || !map) return
@@ -708,7 +709,7 @@ export default function TmapDriveMap({
         const g = map.screenToReal(new window.Tmapv3.Point(box.clientWidth / 2, anchorY * h))
         const m = distanceM(currentCenter(), [lngOf(g), latOf(g)])
         if (Number.isFinite(m) && m > 0) {
-          aheadCache.current = { zoom, pitch: pitchRef.current, m }
+          aheadCache.current = { zoom, pitch: pitchRef.current, m, base: m }
           return m
         }
       } catch {
@@ -723,7 +724,34 @@ export default function TmapDriveMap({
     // 짐작한 자리가 실제 내 차와 멀면(지도를 다른 곳에서 열었을 때 · 첫 GPS) 미끄러지지 말고 바로 내 차로 가요
     const far = !shownCarRef.current && distanceM(guessed, toCar) > JUMP_IF_FARTHER_M
     const fromCar = far ? toCar : guessed
-    const lerpCar = (t: number): LngLat => [fromCar[0] + (toCar[0] - fromCar[0]) * t, fromCar[1] + (toCar[1] - fromCar[1]) * t]
+    // 두 위치가 다 경로선 위면 '경로선을 따라' 미끄러져요 — 직선으로 이으면 모퉁이에서 내 차가 경로 밖(안쪽)을 가로질렀어요
+    const alongOf = (p: LngLat) => {
+      if (!path || !pathCum) return null
+      const pr = projectOnPath(path, pathCum, p)
+      return pr && pr.offsetM < 3 ? pr.alongM : null
+    }
+    const a0 = far ? null : alongOf(fromCar)
+    const a1 = far ? null : alongOf(toCar)
+    const onPath = a0 !== null && a1 !== null && a1 >= a0 && a1 - a0 < 400
+    const lerpCar = (t: number): LngLat =>
+      onPath && path && pathCum
+        ? pointAlong(path, pathCum, a0! + (a1! - a0!) * t).point
+        : [fromCar[0] + (toCar[0] - fromCar[0]) * t, fromCar[1] + (toCar[1] - fromCar[1]) * t]
+    // 지도 가운데를 내 차 앞 ahead(m)에 두면 내 차가 화면 anchorY 높이에 와야 하는데, 눕힌 지도에서 잰 ahead 가 어긋나면
+    //   내 차 그림(화면 고정)이 실제 위치보다 앞 · 뒤로 밀려 보였어요 — 직진 중엔 경로선 위라 티가 안 나다가
+    //   모퉁이를 돌면 경로 밖(뒤쪽 길 위)에 서 있는 것처럼 보였어요. 매 프레임 '지난 프레임의 내 차가 실제로 화면 어디에 보이는지' 재서 고쳐요
+    const correctAhead = () => {
+      const c = aheadCache.current
+      const prev = shownCarRef.current
+      if (!c || !prev || !canProject) return
+      const p = projectWave(prev)
+      if (!p) return
+      const want = (anchorY - 0.5) * h
+      const got = p.y - h / 2
+      if (want < 20 || got < 5 || Math.abs(p.x - box.clientWidth / 2) > 60) return // 크게 도는 중이면 건드리지 않아요
+      const r = Math.min(1.15, Math.max(0.87, Math.sqrt(want / got)))
+      c.m = Math.min(c.base * 1.8, Math.max(c.base * 0.55, c.m * r))
+    }
     const dB = shortest(toB - fromB)
     const engine = engineRef.current
     const duration = far ? 0 : streaming ? Math.min(1200, Math.max(250, gap)) : 800
@@ -735,6 +763,7 @@ export default function TmapDriveMap({
         else map.setZoom(toZ)
       }
       animate(duration, streaming, (t) => {
+        correctAhead()
         const car = lerpCar(t)
         const b = fromB + dB * t
         // 앞쪽 거리는 실제 확대 수준으로 (티맵 함수로 확대 중이면 아직 덜 바뀌었을 수 있어서)
@@ -834,6 +863,7 @@ export default function TmapDriveMap({
           color={routeColor()}
           traveledM={traveledM}
           carAt={following && vehicle ? { fx: 0.5, fy: anchorY } : null}
+          carPos={following && vehicle ? () => shownCarRef.current : null}
           avoidPoints={[
             ...(markers ?? []).filter((m) => m.type !== 'UPHILL').map((m): LngLat => [m.x, m.y]),
             ...(routePoints ?? []).map((rp) => routeEndOf(rp, path)),
@@ -843,10 +873,19 @@ export default function TmapDriveMap({
       ) : null}
       {canProject && mapLane ? <MapLaneChip lane={mapLane} project={projectWave} /> : null}
       {canProject && mapTurn ? <MapTurnSign turn={mapTurn} project={projectWave} /> : null}
-      {!following && canProject && vehicle ? (
-        <MapCarOverlay at={vehicle.pos} heading={vHeading - currentBearing()} tone={vTone} project={projectWave} />
+      {canProject && vehicle ? (
+        // 지도 위 실제 위치에 그려요 (따라가기 중엔 지도가 미끄러지는 동안의 위치 · 각도를 프레임마다) — 화면 고정 자리에 두면
+        //   지도 계산이 조금만 어긋나도 경로 밖에 서 있는 것처럼 보였어요
+        <MapCarOverlay
+          at={vehicle.pos}
+          heading={vHeading - currentBearing()}
+          tone={vTone}
+          project={projectWave}
+          getAt={following ? () => shownCarRef.current ?? vehicle.pos : undefined}
+          getHeading={following ? () => headingRef.current - currentBearing() : undefined}
+        />
       ) : null}
-      {following && vehicle && <span className={`map-car map-car--fixed map-car--${vTone}`} style={{ top: `${anchorY * 100}%` }} aria-label="내 차 위치" />}
+      {following && !canProject && vehicle && <span className={`map-car map-car--fixed map-car--${vTone}`} style={{ top: `${anchorY * 100}%` }} aria-label="내 차 위치" />}
       {children}
       <MapEmphasis emphasis={emphasis} emphasisKey={emphasisKey} />
       {dimmed && <div className="map__dim" />}

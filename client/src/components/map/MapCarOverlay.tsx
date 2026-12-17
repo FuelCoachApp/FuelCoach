@@ -8,31 +8,41 @@ export function MapCarOverlay({
   heading,
   tone,
   project,
+  getAt,
+  getHeading,
 }: {
   at: LngLat
   /** 화면에서 화살표가 가리킬 각도(도) */
   heading: number
   tone: string
   project: (p: LngLat) => { x: number; y: number } | null
+  /** 따라가기 중: 지도가 미끄러지는 동안의 내 차 위치를 프레임마다 (없으면 at) */
+  getAt?: () => LngLat | null
+  /** 따라가기 중: 지도가 도는 동안의 화살표 각도를 프레임마다 (없으면 heading) */
+  getHeading?: () => number
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const projectRef = useRef(project)
   projectRef.current = project
   const atRef = useRef(at)
   atRef.current = at
+  const getRef = useRef({ getAt, getHeading })
+  getRef.current = { getAt, getHeading }
   useEffect(() => {
     let raf = 0
     const tick = () => {
       raf = requestAnimationFrame(tick)
       const el = ref.current
       if (!el) return
-      const p = projectRef.current(atRef.current)
+      const p = projectRef.current(getRef.current.getAt?.() ?? atRef.current)
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) {
         el.style.visibility = 'hidden'
         return
       }
       el.style.visibility = 'visible'
       el.style.transform = `translate(${p.x}px, ${p.y}px)`
+      const hd = getRef.current.getHeading?.()
+      if (hd !== undefined && Number.isFinite(hd)) (el.firstElementChild as HTMLElement | null)?.style.setProperty('--heading', `${hd}deg`)
     }
     tick()
     return () => cancelAnimationFrame(raf)
