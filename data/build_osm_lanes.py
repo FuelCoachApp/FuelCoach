@@ -11,12 +11,18 @@
   전국 OSM(Geofabrik) → 이 스크립트 → 릴리스 'lane-data' 의 lanes.jsonl.gz 로 올라가고,
   화면(client)을 빌드할 때 그걸 받아서 펼쳐요 (client/scripts/laneData.mjs). 타일은 깃에 안 올라가요.
 
+차로 수는 두 군데서 와요
+  - 오픈스트리트맵: 차로 수(lanes) + 차로별 화살표(turn:lanes) — 봉사자가 채운 거라 빈 길이 많아요
+  - 국토교통부 표준노드링크(공공데이터포털, 이용허락범위 제한 없음): 링크(한 방향)마다 공식 차로수(LANES)
+    → 릴리스 'lane-data' 에 zip 을 올려 두면 Actions 가 같이 넣어요 (--nodelink). 앱은 차로 수를 이걸 먼저 봐요
+
 직접 돌릴 때 (입력은 둘 중 하나)
   1) osmium export 결과 (GeoJSON 한 줄에 길 하나, .github/workflows/lane-data.yml 참고)
        python build_osm_lanes.py lanes.geojsonseq --osm-base 2026-12-17T21:00:00Z
   2) Overpass 에서 받은 JSON (out tags geom) — 좁은 지역 시험용
        python build_osm_lanes.py raw/osm_lanes.json
   옵션: --out 타일 폴더 (기본 client/public/data/lanes) · --pack 한 파일로 묶기 (예: lanes.jsonl.gz)
+        --nodelink 표준노드링크 zip (pip install pyshp pyproj 필요)
 
 데이터 © OpenStreetMap contributors, Open Database License(ODbL) 1.0 — 이 타일도 ODbL 이에요 (앱 설정 > 오픈소스 라이선스에 표시)
 """
@@ -34,7 +40,7 @@ OUT = ROOT / "client" / "public" / "data" / "lanes"
 # 칸 크기: 1° 를 10칸 (앱 lib/osmLanes.ts TILE_PER_DEG 과 같아야 해요)
 TILE_PER_DEG = 10
 KEEP = ("highway", "oneway", "junction", "lanes", "lanes:forward", "lanes:backward",
-        "turn:lanes", "turn:lanes:forward", "turn:lanes:backward", "name")
+        "turn:lanes", "turn:lanes:forward", "turn:lanes:backward", "name", "src")
 LANE_KEYS = ("lanes", "lanes:forward", "lanes:backward", "turn:lanes", "turn:lanes:forward", "turn:lanes:backward")
 # 차가 다니는 길만 (인도 · 자전거길 · 공사 중 · 계획 도로는 빼요)
 DRIVE = {
@@ -78,6 +84,90 @@ def read_ways(src: str):
             yield int(fid[1:]), ft.get("properties") or {}, g["coordinates"]
 
 
+# 표준노드링크 도로등급(ROAD_RANK) → 비슷한 OSM 도로 종류 (차가 다니는 길 거르기용)
+MOCT_RANK = {"101": "motorway", "102": "motorway", "103": "trunk", "104": "primary", "105": "secondary",
+             "106": "secondary", "107": "tertiary", "108": "road"}
+
+
+def simplify(pts, tol_m=2.0):
+    """더글라스-포커: tol_m 미터 안으로 꺾이는 점은 빼요 (파일 크기 줄이기)"""
+    if len(pts) < 3:
+        return pts
+    lat0 = math.radians(pts[0][1])
+    kx, ky = 111320 * math.cos(lat0), 110540
+
+    def dist(p, a, b):
+        ax, ay = (a[0] - p[0]) * kx, (a[1] - p[1]) * ky
+        bx, by = (b[0] - p[0]) * kx, (b[1] - p[1]) * ky
+        dx, dy = bx - ax, by - ay
+        L = dx * dx + dy * dy
+        t = 0 if L == 0 else max(0, min(1, -(ax * dx + ay * dy) / L))
+        return math.hypot(ax + t * dx, ay + t * dy)
+
+    keep = [False] * len(pts)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        i, j = stack.pop()
+        best, bi = 0, -1
+        for k in range(i + 1, j):
+            d = dist(pts[k], pts[i], pts[j])
+            if d > best:
+                best, bi = d, k
+        if best > tol_m:
+            keep[bi] = True
+            stack += [(i, bi), (bi, j)]
+    return [p for p, k in zip(pts, keep) if k]
+
+
+def read_nodelink(zpath: str):
+    """국토교통부 표준노드링크 zip 의 MOCT_LINK → (id, tags, [[lon, lat], ...])
+    링크는 한 방향 (그려진 순서 = 달리는 방향), LANES = 그 방향 차로 수. id 는 OSM 과 안 겹치게 음수"""
+    import io
+    import zipfile
+    try:
+        import shapefile
+        from pyproj import CRS, Transformer
+    except ImportError:
+        sys.exit("[오류] 표준노드링크를 읽으려면: pip install pyshp pyproj")
+    z = zipfile.ZipFile(zpath)
+    names = z.namelist()
+    shp = next((n for n in names if n.upper().endswith("MOCT_LINK.SHP")), None)
+    if not shp:
+        sys.exit(f"[오류] {zpath} 안에 MOCT_LINK.shp 가 없어요 (들어 있는 것: {names[:10]})")
+    base = shp[:-4]
+
+    def part(ext):
+        n = next((n for n in names if n[:-4] == base and n.lower().endswith(ext)), None)
+        return z.read(n) if n else None
+
+    prj = part(".prj")
+    crs = CRS.from_wkt(prj.decode("utf-8", "replace")) if prj else CRS.from_epsg(5186)
+    tf = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+    r = shapefile.Reader(shp=io.BytesIO(part(".shp")), shx=io.BytesIO(part(".shx")), dbf=io.BytesIO(part(".dbf")),
+                         encoding="cp949", encodingErrors="replace")
+    fields = [f[0].upper() for f in r.fields[1:]]
+    if "LANES" not in fields or "LINK_ID" not in fields:
+        sys.exit(f"[오류] MOCT_LINK 에 LANES · LINK_ID 칸이 없어요 (칸: {fields})")
+    iL, iID = fields.index("LANES"), fields.index("LINK_ID")
+    iR = fields.index("ROAD_RANK") if "ROAD_RANK" in fields else None
+    for sr in r.iterShapeRecords():
+        rec = sr.record
+        try:
+            lanes = int(rec[iL] or 0)
+            lid = int(str(rec[iID]).strip())
+        except ValueError:
+            continue
+        pts = sr.shape.points
+        if lanes < 1 or lanes > 12 or len(pts) < 2:
+            continue
+        xs, ys = zip(*pts)
+        lon, lat = tf.transform(xs, ys)
+        coords = simplify([[a, b] for a, b in zip(lon, lat)])
+        rank = str(rec[iR]).strip() if iR is not None else ""
+        yield -lid, {"highway": MOCT_RANK.get(rank, "road"), "oneway": "yes", "lanes": str(lanes), "src": "moct"}, coords
+
+
 def osm_base_of(src: str):
     if src.endswith(".json"):
         try:
@@ -93,11 +183,13 @@ def main():
     ap.add_argument("--out", default=str(OUT), help="타일 폴더 (안에 있던 타일은 지우고 새로 써요)")
     ap.add_argument("--pack", help="타일을 한 파일로 묶어서도 저장 (예: lanes.jsonl.gz) — 릴리스에 올리는 것")
     ap.add_argument("--osm-base", help="OSM 데이터 기준 시각 (osmium fileinfo 의 replication timestamp)")
+    ap.add_argument("--nodelink", help="국토교통부 표준노드링크 zip (MOCT_LINK.shp 가 들어 있는 것) — 공식 차로 수")
     args = ap.parse_args()
 
     tiles: dict[str, list] = {}
-    n_ways = n_turn = 0
-    for wid, tags, coords in read_ways(args.src):
+    n_ways = n_turn = n_moct = 0
+    sources = [read_ways(args.src)] + ([read_nodelink(args.nodelink)] if args.nodelink else [])
+    for wid, tags, coords in (w for src in sources for w in src):
         if tags.get("highway") not in DRIVE or len(coords) < 2:
             continue
         if not any(tags.get(k) for k in LANE_KEYS):
@@ -113,6 +205,7 @@ def main():
             tiles.setdefault(k, []).append(way)
         n_ways += 1
         n_turn += any(k.startswith("turn:lanes") for k in t)
+        n_moct += t.get("src") == "moct"
     if not n_ways:
         sys.exit("[오류] 차로 정보가 있는 길이 하나도 없어요. 입력 파일을 확인해 주세요.")
 
@@ -124,6 +217,8 @@ def main():
         "tilePerDeg": TILE_PER_DEG,
         "ways": n_ways,
         "turnWays": n_turn,
+        "moctLinks": n_moct,
+        "moctSource": Path(args.nodelink).name if args.nodelink else None,
     }
     index = {**meta, "tiles": sorted(tiles)}
 
@@ -138,7 +233,7 @@ def main():
         (out / f"{k}.json").write_text(body, encoding="utf-8")
         total += len(body.encode("utf-8"))
     (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"[저장] {out} — 길 {n_ways:,}개 (차로 화살표 있는 길 {n_turn:,}개), 칸 {len(tiles):,}개, {total / 1024 / 1024:.1f}MB")
+    print(f"[저장] {out} — 길 {n_ways:,}개 (차로 화살표 있는 길 {n_turn:,}개, 표준노드링크 {n_moct:,}개), 칸 {len(tiles):,}개, {total / 1024 / 1024:.1f}MB")
 
     if args.pack:
         # 첫 줄: 목록, 그다음 줄마다 칸 하나 — client/scripts/laneData.mjs 가 펼쳐요

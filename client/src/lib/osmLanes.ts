@@ -1,6 +1,7 @@
 // 차로 정보 — OpenStreetMap(OSM) 데이터
 //   turn:lanes 태그 (예: left|through;right = [좌회전][직진+우회전]) 가 있으면 그대로 그려요 (정확)
 //   없고 차로 수(lanes)만 있으면 티맵처럼 칸마다 화살표를 채워요 — 도는 쪽 끝 차로(법규상 늘 맞는 차로)에 회전, 나머지 직진
+// 차로 수는 국토교통부 표준노드링크(공식, 릴리스에 zip 을 올려 두면 같이 들어가요)를 먼저, 없으면 오픈스트리트맵
 // 데이터는 전국 차로 타일(public/data/lanes — GitHub Actions 가 전국 OSM 으로 만들고 빌드 때 받아요, data/build_osm_lanes.py)에서
 //   지금 위치 · 다음 교차로 근처 칸만 받아 써요. 타일이 없을 때만 교차로마다 OSM 서버(overpass-api.de)에 물어봐요
 //   (무료 서버라 자주 거절 — 502 · 406). 2026-12 천안 시내: 도로 1,194개 중 화살표(turn:lanes)가 있는 건 10개뿐 → 대부분 '추정' 그림
@@ -136,6 +137,18 @@ function pickWay(ways: OsmWay[], p: LngLat, heading: number, maxD: number, endNe
   return best
 }
 
+/** 국토교통부 표준노드링크(공식 차로 수, 한 방향 링크)에서 온 길 — data/build_osm_lanes.py --nodelink */
+const isOfficial = (w: OsmWay) => w.tags?.src === 'moct'
+const hasTurnTag = (w: OsmWay) => !!(w.tags && (w.tags['turn:lanes'] || w.tags['turn:lanes:forward'] || w.tags['turn:lanes:backward']))
+
+/**
+ * 차로 수를 볼 길: 표준노드링크(공식)가 근처(20m — 길 가운데 선이라 넓은 길은 경로선과 조금 떨어져요)에 있으면 그것,
+ * 없으면 오픈스트리트맵(15m)
+ */
+function pickRoad(ways: OsmWay[], p: LngLat, heading: number) {
+  return pickWay(ways.filter(isOfficial), p, heading, 20) ?? pickWay(ways.filter((w) => !isOfficial(w)), p, heading, 15)
+}
+
 /**
  * 교차로로 들어가는 도로의 차로 화살표 태그 (예전 이름 그대로 — 테스트 · 다른 곳에서 써요)
  * 교차로 25m 앞 경로 위 점에서 12m 안, 진행 방향과 40° 안으로 나란한 도로 — 교차로 근처(35m 안)에서 끝나야 해요.
@@ -145,7 +158,7 @@ export function pickIncomingTag(ways: OsmWay[], before: LngLat, heading: number,
   return hit ? turnTagOf(hit.way.tags ?? {}, hit.dir) ?? null : null
 }
 function pickWayWithTag(ways: OsmWay[], before: LngLat, heading: number, junction: LngLat) {
-  return pickWay(ways.filter((w) => w.tags && (w.tags['turn:lanes'] || w.tags['turn:lanes:forward'] || w.tags['turn:lanes:backward'])), before, heading, 12, junction)
+  return pickWay(ways.filter(hasTurnTag), before, heading, 12, junction)
 }
 
 /**
@@ -304,14 +317,16 @@ export function currentRoadLanes(pos: LngLat, heading: number | null): { count: 
   const missing = keys.filter((k) => !tiles.has(k))
   missing.forEach((k) => void loadTile(k))
   if (!keys.length || missing.includes(tileKeyOf(pos))) return null
-  const hit = pickWay(localWaysNear(pos), pos, heading, 15)
-  if (!hit) return null
-  const tags = hit.way.tags ?? {}
-  // 이 길에 차로 화살표 데이터가 있으면 그대로 (번영로처럼), 없으면 차로 수만
-  const tag = turnTagOf(tags, hit.dir)
+  const ways = localWaysNear(pos)
+  // 차로 수: 표준노드링크(공식) → 오픈스트리트맵
+  const road = pickRoad(ways, pos, heading)
+  // 화살표: 이 길에 오픈스트리트맵 차로 화살표 데이터가 있으면 (번영로처럼)
+  const marked = pickWay(ways.filter(hasTurnTag), pos, heading, 15)
+  const tag = marked ? turnTagOf(marked.way.tags ?? {}, marked.dir) : undefined
   const arrows = tag ? parseTurnLanes(tag).map(laneArrow) : undefined
-  const count = arrows && arrows.length >= 2 ? arrows.length : laneCountOf(tags, hit.dir)
-  return count ? { count, name: tags.name, arrows: arrows && arrows.length === count ? arrows : undefined } : null
+  const count = (road && laneCountOf(road.way.tags ?? {}, road.dir)) || (arrows && arrows.length >= 2 ? arrows.length : null)
+  if (!count) return null
+  return { count, name: road?.way.tags?.name ?? marked?.way.tags?.name, arrows: arrows && arrows.length === count ? arrows : undefined }
 }
 
 /* ---------- 교차로 차로 안내 ---------- */
@@ -354,8 +369,8 @@ export function fetchOsmLanes(guide: GuideOnPath, path: LngLat[], cum: number[])
         const exact = osmLaneHint(tag, guide.turn)
         if (exact) return exact
       }
-      // 2) 차로 수만: 교차로 25m 앞에서 달리는 도로의 이 방향 차로 수
-      const road = pickWay(ways, before, heading, 15)
+      // 2) 차로 수만: 교차로 25m 앞에서 달리는 도로의 이 방향 차로 수 (표준노드링크 → 오픈스트리트맵)
+      const road = pickRoad(ways, before, heading)
       const count = road ? laneCountOf(road.way.tags ?? {}, road.dir) : null
       return count ? estimatedLaneHint(count, guide.turn) : null
     } catch {
