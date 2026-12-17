@@ -209,14 +209,15 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       // 단속카메라는 내 경로를 달리는 차를 찍는 것만 (좌회전할 때 직진 차 카메라 · 옆길 카메라는 빼요)
       if (p.type === 'CAMERA') {
         // 내 경로 카메라인지: 데이터의 도로 이름(도로노선명)과 그 자리 길안내 도로 이름을 맞춰 봐요
-        //   - 이름이 같으면: 공공데이터 좌표가 교차로 모퉁이 · 분리도로 건너편에 찍혀 있어도(60m 안) 내 길 카메라
+        //   - 이름이 같으면: 공공데이터 좌표가 교차로 모퉁이 · 분리도로 건너편에 찍혀 있어도(100m 안) 내 길 카메라
+        //     (예: 천안대로 두정역 부근 카메라는 데이터 좌표가 경로선에서 66m)
         //   - 이름이 둘 다 있는데 다르면: 25m 안이어도 옆길(교차로 다른 방향 · 골목) 카메라 → 빼요
         //   - 이름을 모르면(번호 국도 · 이름 없는 길): 예전처럼 25m 안만
         const camRoad = roadKey(p.attrs?.road as string | undefined)
         let max = 25
         if (camRoad && proj) {
           const near = [-40, -20, 0, 20, 40].map((d) => roadKey(roadNameAt(roadsAll, cum, Math.max(0, proj.alongM + d)))).filter(Boolean)
-          if (near.includes(camRoad)) max = 60
+          if (near.includes(camRoad)) max = 100
           else if (near.length && roadKey(roadNameAt(roadsAll, cum, proj.alongM))) continue
         }
         if (!cameraOnRoute([p.x, p.y], proj, turns, route.path, cum, max)) continue
