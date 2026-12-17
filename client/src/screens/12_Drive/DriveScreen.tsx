@@ -415,21 +415,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       : null
   // 고속도로 출구 · 분기점 노면 색깔 유도선 (2km 앞부터, 한국도로공사 데이터에 있을 때만)
   const guideLine = guide && guideDist <= 2000 ? guideLineFor(guide) : null
-  // 지도 위 도는 지점 옆 차로 그림 (티맵처럼)
-  const mapLane = useMemo(
-    () =>
-      lane && guide && route && geo
-        ? {
-            at: pointAlong(route.path, geo.cum, guide.alongM).point,
-            lanes: lane.lanes.map((l) => (l === 'none' ? 'up' : l)),
-            active: lane.active,
-            turnSide: (/left|uturn/.test(guide.turn) ? 'left' : 'right') as 'left' | 'right',
-            lineColor: guideLine?.color ?? null,
-          }
-        : null,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lane, guide?.alongM, guide?.turn, route, guideLine?.color],
-  )
+  // 차로 그림은 길안내 카드 아래 차로 띠 하나만 (지도 위 교차로 옆 차로 그림은 겹쳐서 뺐어요)
   // 바로 뒤에 이어지는 안내 (200m 안) — '이어서 100미터 앞 좌회전입니다.'
   const chained =
     guide && afterGuide && afterGuide.type !== 0 && afterGuide.alongM - guide.alongM <= CHAIN_M
@@ -947,7 +933,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         onUserMove={overview || camera === 'free' ? lookAround : undefined}
         driveView={overview ? null : { anchorY: CAR_ANCHOR_Y, bearing: camera === 'follow' ? (mapBearing ?? 0) : null }}
         coachSections={voice.coachOn ? coachSections : null} // 메인 화면 · 세부설정에서 코칭을 끄면 물결도 꺼요
-        mapLane={mapLane}
         roads={route?.roads}
         traffic
         traveledM={prog ? myAlong : null}
