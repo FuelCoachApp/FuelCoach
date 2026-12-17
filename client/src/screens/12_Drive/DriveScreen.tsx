@@ -7,13 +7,13 @@
 //   4) 경로에서 벗어나면 지금 위치에서 다시 찾아요
 //
 // 이 화면을 바탕으로 쓰는 프레임: 코칭 강조(13) · 길안내 강조(14) · 다른 경로(15) · 세부설정(16)
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { apiFetch } from '../../lib/auth'
 import { guideLineFor } from '../../lib/colorGuide'
 import { hipassLanesFor } from '../../lib/hipassLanes'
 import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
 import { cheonanCameras, roadKey } from '../../lib/cameras'
-import { currentRoadLanes, fetchOsmLanes, loadLocalLanes } from '../../lib/osmLanes'
+import { currentRoadLanes, fetchOsmLanes, laneDataVersion, subscribeLaneData } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, HazardSign, RouteProgress, ExitPanel, CarDistance, type HazardKind, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
@@ -389,16 +389,13 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 차로 정보가 없는 곳은 차로 안내(카드 차로 줄 · 차로 음성)를 하지 않고 위 회전 안내만 해요
   const laneFor = guide && osmLane?.key === laneKey ? osmLane.hint : null
   const lane = guide && guideDist <= laneShowM(guide) ? laneFor : null
-  // 지금 달리는 도로의 차로 수 (약 10m · 10° 움직일 때마다 다시 찾아요)
-  const [lanesReady, setLanesReady] = useState(false)
-  useEffect(() => {
-    loadLocalLanes().then((d) => setLanesReady(!!d))
-  }, [])
+  // 지금 달리는 도로의 차로 수 (약 10m · 10° 움직일 때마다, 근처 차로 타일을 새로 받았을 때 다시 찾아요)
+  const lanesVer = useSyncExternalStore(subscribeLaneData, laneDataVersion)
   const laneRoadKey = shownPos && shownHeading !== null && shownHeading !== undefined ? `${shownPos[0].toFixed(4)},${shownPos[1].toFixed(4)},${Math.round(shownHeading / 10)}` : ''
   const roadLanes = useMemo(
-    () => (lanesReady && laneRoadKey && shownPos ? currentRoadLanes(shownPos, shownHeading ?? null) : null),
+    () => (laneRoadKey && shownPos ? currentRoadLanes(shownPos, shownHeading ?? null) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lanesReady, laneRoadKey],
+    [lanesVer, laneRoadKey],
   )
   // 카드 차로 줄: 갈 차로 안내가 있으면 그것, 없으면 지금 도로의 차로 수 (빈 칸 — 차로별 화살표는 모르니까 그리지 않아요)
   const cardLanes = lane

@@ -1,9 +1,9 @@
 // 차로 정보 — OpenStreetMap(OSM) 데이터
 //   turn:lanes 태그 (예: left|through;right = [좌회전][직진+우회전]) 가 있으면 그대로 그려요 (정확)
 //   없고 차로 수(lanes)만 있으면 '맨 왼쪽 차로(좌회전 · 유턴) / 맨 오른쪽 차로(우회전 · 출구)'로 그려요 (추정 — 법규상 늘 맞는 차로)
-// 데이터는 천안 시내를 미리 받아 앱에 넣어 둔 파일(public/data/osm-lanes.json, data/build_osm_lanes.py)을 먼저 쓰고,
-//   그 범위 밖에서만 OSM 서버(overpass-api.de)에 물어봐요 — 무료 서버라 자주 거절(502 · 406)해서 차로 그림이 안 나오던 것
-// 2026-12 천안 시내: 도로 1,194개 중 화살표(turn:lanes)가 있는 건 10개뿐 → 대부분 '추정' 그림이에요
+// 데이터는 전국 차로 타일(public/data/lanes — GitHub Actions 가 전국 OSM 으로 만들고 빌드 때 받아요, data/build_osm_lanes.py)에서
+//   지금 위치 · 다음 교차로 근처 칸만 받아 써요. 타일이 없을 때만 교차로마다 OSM 서버(overpass-api.de)에 물어봐요
+//   (무료 서버라 자주 거절 — 502 · 406). 2026-12 천안 시내: 도로 1,194개 중 화살표(turn:lanes)가 있는 건 10개뿐 → 대부분 '추정' 그림
 import { angleDiff, bearingDeg, distanceM, pointAlong, type LngLat } from './geo'
 import type { GuideOnPath, LaneArrow, LaneHint } from './guidance'
 
@@ -168,52 +168,139 @@ export function estimatedLaneHint(count: number, turn: GuideOnPath['turn']): Lan
   }
 }
 
-/* ---------- 앱에 넣어 둔 천안 차로 데이터 ---------- */
-type LocalData = { area: [number, number, number, number]; ways: OsmWay[]; grid: Map<string, OsmWay[]> }
-const CELL = 0.004 // 약 400m 칸으로 나눠 가까운 도로만 봐요
+/* ---------- 차로 타일 (전국, public/data/lanes) ----------
+   전국을 0.1° 칸으로 나눈 파일 — 지금 위치 · 다음 교차로 근처 칸만 받아요 (data/build_osm_lanes.py, scripts/laneData.mjs) */
+const TILE_PER_DEG = 10 // data/build_osm_lanes.py 와 같아야 해요
+const BASE = '/data/lanes'
+const MAX_TILES = 24 // 기억해 둘 칸 수 (먼 길을 가도 메모리가 계속 늘지 않게)
+const CELL = 0.004 // 칸 안에서 다시 약 400m 칸으로 나눠 가까운 도로만 봐요
 const cellKey = (x: number, y: number) => `${Math.floor(x / CELL)}:${Math.floor(y / CELL)}`
-let localJob: Promise<LocalData | null> | null = null
-let localData: LocalData | null = null
+export const tileKeyOf = (p: LngLat) => `${Math.floor(p[1] * TILE_PER_DEG)}_${Math.floor(p[0] * TILE_PER_DEG)}`
 
-/** 앱에 넣어 둔 차로 데이터 (한 번만 받아요). 없으면 null */
-export function loadLocalLanes(): Promise<LocalData | null> {
-  localJob ??= (async () => {
+type Tile = { grid: Map<string, OsmWay[]>; used: number }
+let indexJob: Promise<Set<string> | null> | null = null
+let tileIndex: Set<string> | null | undefined // undefined: 아직, null: 목록 없음 (예전 방식)
+const tiles = new Map<string, Tile>()
+const tileJobs = new Map<string, Promise<Tile | null>>()
+
+// 칸을 새로 받으면 화면에 알려요 (주행 화면이 지금 도로 차로 수를 다시 찾게)
+let dataVersion = 0
+const listeners = new Set<() => void>()
+export function subscribeLaneData(fn: () => void) {
+  listeners.add(fn)
+  return () => void listeners.delete(fn)
+}
+export const laneDataVersion = () => dataVersion
+
+/** 차로 타일 목록 (한 번만 받아요). 목록이 없으면(빌드 때 못 받음) null → 교차로마다 OSM 서버에 물어봐요 */
+export function loadLaneIndex(): Promise<Set<string> | null> {
+  indexJob ??= (async () => {
     try {
-      const res = await fetch('/data/osm-lanes.json')
+      const res = await fetch(`${BASE}/index.json`)
+      // 파일이 없으면 Vercel 이 index.html 을 200 으로 줘요 → JSON 이 아니면 없는 것
+      const json = res.ok ? ((await res.json()) as { tiles?: string[] }) : null
+      tileIndex = json?.tiles?.length ? new Set(json.tiles) : null
+    } catch {
+      tileIndex = null
+    }
+    dataVersion++
+    listeners.forEach((fn) => fn())
+    return tileIndex
+  })()
+  return indexJob
+}
+
+function loadTile(key: string): Promise<Tile | null> {
+  const have = tiles.get(key)
+  if (have) {
+    have.used = Date.now()
+    return Promise.resolve(have)
+  }
+  if (!tileIndex?.has(key)) return Promise.resolve(null) // 이 칸엔 차로 정보가 없어요
+  const running = tileJobs.get(key)
+  if (running) return running
+  const job = (async () => {
+    try {
+      const res = await fetch(`${BASE}/${key}.json`)
       if (!res.ok) return null
-      const raw = (await res.json()) as { area: [number, number, number, number]; ways: { id: number; t: Record<string, string>; g: number[] }[] }
+      const raw = (await res.json()) as { ways: { id: number; t: Record<string, string>; g: number[] }[] }
       const grid = new Map<string, OsmWay[]>()
-      const ways: OsmWay[] = raw.ways.map((w) => {
+      for (const w of raw.ways) {
         const geometry = []
         for (let i = 0; i + 1 < w.g.length; i += 2) geometry.push({ lon: w.g[i], lat: w.g[i + 1] })
-        const way = { id: w.id, tags: w.t, geometry }
-        const keys = new Set(geometry.map((n) => cellKey(n.lon, n.lat)))
-        keys.forEach((k) => grid.set(k, [...(grid.get(k) ?? []), way]))
-        return way
-      })
-      localData = { area: raw.area, ways, grid }
-      return localData
+        const way: OsmWay = { id: w.id, tags: w.t, geometry }
+        new Set(geometry.map((n) => cellKey(n.lon, n.lat))).forEach((k) => {
+          const list = grid.get(k)
+          if (list) list.push(way)
+          else grid.set(k, [way])
+        })
+      }
+      const tile = { grid, used: Date.now() }
+      tiles.set(key, tile)
+      // 오래 안 쓴 칸부터 잊어요
+      if (tiles.size > MAX_TILES) {
+        const old = [...tiles.entries()].sort((a, b) => a[1].used - b[1].used)[0]
+        if (old) tiles.delete(old[0])
+      }
+      dataVersion++
+      listeners.forEach((fn) => fn())
+      return tile
     } catch {
-      localJob = null // 다음에 다시
-      return null
+      return null // 네트워크 실패: 다음에 다시
+    } finally {
+      tileJobs.delete(key)
     }
   })()
-  return localJob
+  tileJobs.set(key, job)
+  return job
 }
 
-const inArea = (d: LocalData, p: LngLat) => p[0] >= d.area[0] && p[0] <= d.area[2] && p[1] >= d.area[1] && p[1] <= d.area[3]
-function localWaysNear(d: LocalData, p: LngLat) {
+/** p 에서 약 450m 안이 걸치는 칸들 (칸 경계 근처면 옆 칸까지) */
+function tileKeysNear(p: LngLat) {
+  const dLat = 0.0045
+  const dLon = 0.0045 / Math.cos((p[1] * Math.PI) / 180)
+  const keys = new Set<string>()
+  for (const ax of [-dLon, 0, dLon]) for (const ay of [-dLat, 0, dLat]) keys.add(tileKeyOf([p[0] + ax, p[1] + ay]))
+  return [...keys]
+}
+
+/** 받아 둔 칸에서 p 근처(약 400m) 도로들 — 칸 경계를 넘는 길은 한 번만 */
+function localWaysNear(p: LngLat) {
   const cx = Math.floor(p[0] / CELL)
   const cy = Math.floor(p[1] / CELL)
-  const out = new Set<OsmWay>()
-  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) (d.grid.get(`${cx + dx}:${cy + dy}`) ?? []).forEach((w) => out.add(w))
-  return [...out]
+  const seen = new Set<number>()
+  const out: OsmWay[] = []
+  for (const key of tileKeysNear(p)) {
+    const tile = tiles.get(key)
+    if (!tile) continue
+    tile.used = Date.now()
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (const w of tile.grid.get(`${cx + dx}:${cy + dy}`) ?? []) {
+          if (seen.has(w.id)) continue
+          seen.add(w.id)
+          out.push(w)
+        }
+  }
+  return out
 }
 
-/** 지금 달리는 도로의 이 방향 차로 수 (앱에 넣어 둔 데이터 범위 안에서만, 모르면 null) — 회전 안내가 없을 때도 차로 수를 계속 보여 줘요 */
+/**
+ * 지금 달리는 도로의 이 방향 차로 수 (모르면 null) — 회전 안내가 없을 때도 차로 수를 계속 보여 줘요.
+ * 근처 칸을 아직 안 받았으면 받기 시작하고 null (다 받으면 subscribeLaneData 로 알려요)
+ */
 export function currentRoadLanes(pos: LngLat, heading: number | null): { count: number; name?: string } | null {
-  if (!localData || heading === null || !inArea(localData, pos)) return null
-  const hit = pickWay(localWaysNear(localData, pos), pos, heading, 15)
+  if (heading === null) return null
+  if (tileIndex === undefined) {
+    void loadLaneIndex() // 다 받으면 subscribeLaneData 로 알려요
+    return null
+  }
+  if (!tileIndex) return null
+  const keys = tileKeysNear(pos).filter((k) => tileIndex!.has(k))
+  const missing = keys.filter((k) => !tiles.has(k))
+  missing.forEach((k) => void loadTile(k))
+  if (!keys.length || missing.includes(tileKeyOf(pos))) return null
+  const hit = pickWay(localWaysNear(pos), pos, heading, 15)
   if (!hit) return null
   const count = laneCountOf(hit.way.tags ?? {}, hit.dir)
   return count ? { count, name: hit.way.tags?.name } : null
@@ -223,9 +310,12 @@ export function currentRoadLanes(pos: LngLat, heading: number | null): { count: 
 const cache = new Map<string, Promise<LaneHint | null>>()
 
 async function waysAround(junction: LngLat): Promise<OsmWay[]> {
-  const local = await loadLocalLanes()
-  if (local && inArea(local, junction)) return localWaysNear(local, junction)
-  // 범위 밖: OSM 서버에 물어봐요 (차로 화살표 · 차로 수가 있는 도로)
+  const index = await loadLaneIndex()
+  if (index) {
+    await Promise.all(tileKeysNear(junction).map(loadTile))
+    return localWaysNear(junction)
+  }
+  // 차로 타일이 없을 때(빌드 때 못 받음)만: OSM 서버에 물어봐요 (차로 화살표 · 차로 수가 있는 도로)
   const q = `[out:json][timeout:8];way(around:80,${junction[1]},${junction[0]})[highway][~"^(lanes|turn:lanes)"~"."];out tags geom;`
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 9000)

@@ -145,16 +145,24 @@ python load_car_models.py discontinued_cars.csv                                 
 그래서 경사는 전 세계 공개 자료인 Copernicus DEM(Open-Meteo)만 써요.
 **국토정보플랫폼에서 받은 지도 · DEM · 항공사진 파일은 저장소에 올리지 말아 주세요** (`data/raw/` 는 GitHub 에 안 올라가요).
 
-## 차로 정보 (오픈스트리트맵) — `build_osm_lanes.py`
+## 차로 정보 (오픈스트리트맵, 전국) — `build_osm_lanes.py`
 
-주행 화면의 차로 그림은 오픈스트리트맵(OSM) 차로 정보로 그려요. 예전엔 교차로마다 OSM 서버에 물어봤는데 무료 서버라 자주 거절(502 · 406)해서,
-**천안 시내 차로 정보를 미리 받아 `client/public/data/osm-lanes.json` 으로 앱에 넣어 뒀어요** (범위 밖만 서버에 물어봐요).
+주행 화면의 차로 그림은 오픈스트리트맵(OSM) 차로 정보로 그려요. **전국**을 0.1° 칸(약 11km × 9km)으로 나눈 차로 타일을 쓰고,
+앱은 지금 위치 · 다음 교차로 근처 칸만 받아요 (전국을 한 번에 받지 않아요).
 
-- 차로별 화살표(`turn:lanes`)가 있는 도로: 그대로 그려요 → `1차로로` (정확)
-- 차로 수(`lanes`)만 있는 도로: 좌회전 · 유턴은 맨 왼쪽, 우회전은 맨 오른쪽 차로만 칠해요 → `맨 왼쪽 차로 · 추정`
-- 회전 안내가 멀 때: 지금 달리는 도로의 이 방향 차로 수를 계속 보여 줘요 → `4차로`
-- 2026-12-17 기준 천안 시내 도로 1,194개 중 화살표가 있는 건 10개(번영로 · 두정로 · 노태산로 · 천안대로 일부)뿐이라 대부분 '추정' 그림이에요.
+- 차로별 화살표(`turn:lanes`)가 있는 길: 그대로 그려요 → `1차로로` (정확)
+- 차로 수(`lanes`)만 있는 길: 좌회전 · 유턴은 맨 왼쪽, 우회전은 맨 오른쪽 차로만 칠해요 → `맨 왼쪽 차로 · 추정`
+- 회전 안내가 멀 때: 지금 달리는 길의 이 방향 차로 수를 계속 보여 줘요 → `4차로` (한 방향 1차로인 길은 안 띄워요)
+- 2026-12-17 천안 시내 기준: 차로 수가 있는 길 1,194개 중 화살표가 있는 건 10개뿐이라 대부분 '추정' 그림이에요
 
-다시 받기 · 범위 넓히기는 `build_osm_lanes.py` 맨 위 설명대로 하면 돼요 (받은 원본은 `data/raw/`, 깃에 안 올라가요).
-실제 도로와 다른 곳은 openstreetmap.org 에서 직접 고칠 수 있어요 (누구나 편집 가능). 고친 뒤 다시 받아서 변환하면 앱에 반영돼요.
-데이터 © OpenStreetMap contributors, ODbL — 앱 설정 > 오픈소스 라이선스에 표시.
+### 데이터 만들기 · 새로 고치기 (누르기만 하면 돼요)
+1. GitHub 저장소 > **Actions** > **차로 데이터 만들기 (전국 OSM)** > **Run workflow**
+2. 5~15분쯤 걸려요: 전국 OSM(Geofabrik) 받기 → 차로 태그 있는 길만 → 타일 → 릴리스 `lane-data` 에 `lanes.jsonl.gz` 로 올림
+   → `data/lanes-version.json` 커밋 → Vercel 이 다시 배포하면서 타일을 받아요 (`client/scripts/laneData.mjs`)
+3. 차로 정보는 잘 안 바뀌어서 몇 달에 한 번이면 충분해요
+
+- 타일은 깃에 안 올라가요 (`client/public/data/lanes/`, .gitignore). 내 컴퓨터에서는 `npm run dev` 때 없으면 한 번 받고, 새로 받으려면 `client` 폴더에서 `npm run lanes`
+- 릴리스가 아직 없거나 못 받으면 빌드는 그대로 되고, 앱은 교차로마다 OSM 서버에 물어보는 예전 방식으로 동작해요
+- 좁은 지역만 시험할 땐 Overpass 결과(JSON)로도 돼요: `python build_osm_lanes.py raw/osm_lanes.json` (`client/public/data/lanes/` 에 바로 써요)
+- 실제 도로와 다른 곳은 openstreetmap.org 에서 누구나 고칠 수 있어요. 고친 뒤 위 1번을 다시 누르면 반영돼요 (Geofabrik 은 하루 한 번 갱신)
+- 데이터 © OpenStreetMap contributors, ODbL 1.0 — 이 차로 타일도 ODbL 이에요. 앱 설정 > 오픈소스 라이선스에 표시
