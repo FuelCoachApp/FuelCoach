@@ -16,7 +16,7 @@ import { cheonanCameras, roadKey } from '../../lib/cameras'
 import { currentRoadLanes, fetchOsmLanes, laneDataVersion, subscribeLaneData } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, HazardSign, RouteProgress, ExitPanel, CarDistance, type HazardKind, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, HazardSign, RouteProgress, ExitPanel, CarDistance, type HazardKind, LaneStrip, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { trafficColor, type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
@@ -405,7 +405,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lanesVer, laneRoadKey],
   )
-  // 카드 차로 줄: 갈 차로 안내가 있으면 그것, 없으면 지금 도로의 차로 수 (빈 칸 — 차로별 화살표는 모르니까 그리지 않아요)
+  // 카드 아래 차로 띠: 갈 차로 안내가 있으면 그것, 없으면 지금 도로의 차로 수 (빈 칸 — 차로별 화살표는 모르니까 그리지 않아요)
   const cardLanes = lane
     ? { lanes: lane.lanes, active: lane.active, text: lane.text, note: lane.estimated ? '추정' : null }
     : roadLanes && roadLanes.count >= 2 && roadLanes.count <= 10
@@ -984,12 +984,11 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
             distance={formatDistance(guideDist)}
             followers={followers}
             glyph={guide.glyph}
-            lanes={cardLanes?.lanes}
-            activeLanes={cardLanes?.active}
-            laneText={cardLanes?.text}
-            laneNote={cardLanes?.note}
             guideLine={guideLine}
           />
+        )}
+        {guide && cardLanes && (
+          <LaneStrip lanes={cardLanes.lanes} active={cardLanes.active} text={cardLanes.text} note={cardLanes.note} color={guideLine?.color} />
         )}
         <div className="drive-stack__row">
         <div className="drive-stack__side">

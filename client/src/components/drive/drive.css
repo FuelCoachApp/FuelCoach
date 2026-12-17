@@ -1121,57 +1121,6 @@
 .nc__row-glyph .guide-glyph__label {
   display: none;
 }
-.nc__lanes {
-  display: flex;
-  gap: 3px;
-}
-.nc__lane {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  display: grid;
-  place-items: center;
-  color: #f5f4ee;
-  background: #8a8d90;
-}
-.nc__lane--on {
-  /* 가야 할 차로: 초록 (노면 색깔 유도선이 있는 출구면 그 색) */
-  background: var(--lane-on, #4cb260);
-  color: #fff;
-}
-/* 차로 그림 + 아래 작은 글자 ('1차로로 · 추정', '4차로') */
-.nc__lanebox {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
-}
-/* 지금 도로 차로 수만 (갈 차로 안내 전): 낮은 빈 칸 */
-.nc__lanes--road .nc__lane {
-  height: 14px;
-  width: 18px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.28);
-}
-.nc__lane-note {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  font-size: 12px;
-  line-height: 1.2;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.85);
-}
-.nc__lane-note b {
-  font-weight: 800;
-  color: #fff;
-}
-.nc__lane-est {
-  padding: 0 5px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  font-size: 11px;
-}
 
 /* 코칭 카드: 길안내 카드에 바로 붙어서 아래로 — 민트 #9FE1CB + 짙은 초록 테두리, 칩 두 개 + 큰 거리 · 대상 */
 .drive-stack__row {
@@ -1247,4 +1196,76 @@
   font-size: 6.5px;
   font-weight: 500;
   opacity: 0.85;
+}
+
+/* 차로 띠: 길안내 카드 바로 아래 따로 (티맵처럼) — [↰][ ][ ]  1차로로 (추정) */
+.lane-strip {
+  position: relative;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -3px; /* 카드에 가깝게 (묶음 간격 8px → 5px) */
+  padding: 5px 10px 5px 6px;
+  border-radius: 11px;
+  background: rgba(17, 26, 21, 0.92);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+.lane-strip__lanes {
+  display: flex;
+  gap: 3px;
+}
+.lane-strip__lane {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: #f5f4ee;
+  background: #6f7376;
+}
+.lane-strip__lane--on {
+  /* 가야 할 차로: 초록 (노면 색깔 유도선이 있는 출구면 그 색) */
+  background: var(--lane-on, #4cb260);
+  color: #fff;
+}
+.lane-strip__text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.85);
+}
+.lane-strip__text b {
+  font-weight: 800;
+  color: #fff;
+}
+.lane-strip__est {
+  padding: 0 5px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  font-size: 11px;
+}
+/* 지금 도로 차로 수만 (회전이 멀 때): 낮은 빈 칸 + '4차로' — 작게 */
+.lane-strip--road {
+  gap: 6px;
+  padding: 5px 9px 5px 7px;
+}
+.lane-strip--road .lane-strip__lane {
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.lane-strip--road .lane-strip__text {
+  font-size: 12px;
+}
+/* 차로 띠가 있으면 코칭 카드는 띠 아래 살짝 띄워서 (겹치지 않게) */
+.drive-stack .lane-strip + .drive-stack__row {
+  margin-top: -3px;
 }

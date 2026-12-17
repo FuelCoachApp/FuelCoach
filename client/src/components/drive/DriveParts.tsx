@@ -319,13 +319,6 @@ type NavCardProps = {
   distance: string
   /** 아래 줄: 그다음 안내들 */
   followers?: NavFollower[]
-  /** 차로 안내 — 길찾기가 실제 차로 정보를 주지 않아서, 지어낸 차로 없이 도는 방향 화살표 하나 + '오른쪽 차로로' (lib/guidance laneHint) */
-  lanes?: readonly Lane[]
-  activeLanes?: number[]
-  /** 그림 옆 글자: '오른쪽 차로로' */
-  laneText?: string | null
-  /** 차로 그림 아래 작은 글자: '추정'(차로 수로만 짐작) · '4차로'(지금 도로 차로 수) */
-  laneNote?: string | null
   /** 안내 종류별 그림 (없으면 maneuver 의 기본 화살표) */
   glyph?: Glyph
   /** 따라갈 노면 색깔 유도선 — 카드에 색 띠 + 가야 할 차로 칸을 이 색으로 */
@@ -349,8 +342,7 @@ const TURN_ICON: Record<Exclude<Maneuver | Turn, 'ic'>, IconName> = {
 /** 길안내 카드 아래 줄: 그다음 안내들 (그림 + 앞 안내에서 몇 m), 코칭 지점이면 잎 표시 */
 export type NavFollower = { glyph: Glyph; distance: string; leaf?: boolean }
 
-export function NavCard({ maneuver, title, toll, distance, followers = [], lanes = [], activeLanes = [], laneText, laneNote, glyph, variant, guideLine }: NavCardProps) {
-  const hasLanes = lanes.length > 0
+export function NavCard({ maneuver, title, toll, distance, followers = [], glyph, variant, guideLine }: NavCardProps) {
   return (
     <section
       className={`nav-card nc nav-card--${maneuver} ${variant ? `nav-card--v-${variant}` : ''}`}
@@ -375,7 +367,7 @@ export function NavCard({ maneuver, title, toll, distance, followers = [], lanes
           </div>
         </div>
       </div>
-      {(followers.length > 0 || hasLanes) && (
+      {followers.length > 0 && (
         <div className="nc__body">
           <div className="nc__rows">
             {followers.map((f, i) => (
@@ -395,27 +387,6 @@ export function NavCard({ maneuver, title, toll, distance, followers = [], lanes
               </div>
             ))}
           </div>
-          {hasLanes && (
-            <div className="nc__lanebox">
-              <div
-                className={`nc__lanes ${activeLanes.length ? '' : 'nc__lanes--road'}`}
-                role="img"
-                aria-label={laneText ? `차로 안내: ${laneText} 이동${laneNote === '추정' ? ' (추정)' : ''}` : laneNote ? `지금 도로 ${laneNote}` : '차로 안내'}
-              >
-                {lanes.map((l, i) => (
-                  <span key={i} className={`nc__lane ${activeLanes.includes(i) ? 'nc__lane--on' : ''}`}>
-                    {l !== 'none' && <SheetIcon name={LANE_SHEET[l]} size={22} tight />}
-                  </span>
-                ))}
-              </div>
-              {(laneText || laneNote) && (
-                <div className="nc__lane-note">
-                  {laneText && <b>{laneText}</b>}
-                  {laneNote && <span className={laneNote === '추정' ? 'nc__lane-est' : undefined}>{laneNote}</span>}
-                </div>
-              )}
-            </div>
-          )}
         </div>
       )}
       {guideLine && (
@@ -425,6 +396,39 @@ export function NavCard({ maneuver, title, toll, distance, followers = [], lanes
         </div>
       )}
     </section>
+  )
+}
+
+/* ---------------- 차로 띠 (길안내 카드 바로 아래, 티맵처럼) ---------------- */
+/**
+ * 길안내 카드는 깔끔하게 두고, 차로 그림은 그 아래 따로 띠로 보여 줘요 (lib/osmLanes)
+ *   회전 600m(고속도로 1.2km) 앞부터: 갈 차로를 초록으로 + '1차로로' (차로 수로만 짐작했으면 '추정')
+ *   그 밖에는: 지금 달리는 길의 이 방향 차로 수 — 낮은 빈 칸 + '4차로' (차로별 화살표는 모르니까 그리지 않아요)
+ */
+export function LaneStrip({ lanes, active, text, note, color }: { lanes: readonly Lane[]; active: number[]; text?: string | null; note?: string | null; color?: string | null }) {
+  if (!lanes.length) return null
+  const road = !active.length
+  return (
+    <div
+      className={`lane-strip ${road ? 'lane-strip--road' : ''}`}
+      style={color ? ({ '--lane-on': color } as CSSProperties) : undefined}
+      role="img"
+      aria-label={text ? `차로 안내: ${text} 이동${note === '추정' ? ' (추정)' : ''}` : note ? `지금 도로 ${note}` : '차로 안내'}
+    >
+      <span className="lane-strip__lanes">
+        {lanes.map((l, i) => (
+          <span key={i} className={`lane-strip__lane ${active.includes(i) ? 'lane-strip__lane--on' : ''}`}>
+            {l !== 'none' && <SheetIcon name={LANE_SHEET[l]} size={20} tight />}
+          </span>
+        ))}
+      </span>
+      {(text || note) && (
+        <span className="lane-strip__text">
+          {text && <b>{text}</b>}
+          {note && <span className={note === '추정' ? 'lane-strip__est' : undefined}>{note}</span>}
+        </span>
+      )}
+    </div>
   )
 }
 
