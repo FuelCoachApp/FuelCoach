@@ -14,6 +14,7 @@ import { loadKakaoMap } from '../../lib/kakaoMap'
 import { Icon } from '../ui/Icon'
 import { MapEmphasis, type Emphasis } from './MapEmphasis'
 import { createPositionFilter } from '../../lib/positionFilter'
+import { continuousDeg } from '../../lib/geo'
 import './map.css'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -625,6 +626,7 @@ export function MapView({
 
   // 3-2) 내 차 화살표 — 한 번 만들고 위치·방향만 바꿔요
   const vehicleRef = useRef<{ overlay: any; el: HTMLDivElement } | null>(null)
+  const vehicleDeg = useRef<number | null>(null) // 화면에 돌려 둔 내 차 각도 (이어지게 — continuousDeg)
   const vx = vehicle?.pos[0]
   const vy = vehicle?.pos[1]
   const vHeading = vehicle?.heading ?? 0
@@ -644,7 +646,8 @@ export function MapView({
     }
     const { overlay, el } = vehicleRef.current
     el.className = `map-car map-car--${vTone}`
-    el.style.setProperty('--heading', `${vHeading}deg`)
+    vehicleDeg.current = continuousDeg(vehicleDeg.current, vHeading) // 350° → 10° 를 한 바퀴 거꾸로 돌지 않게
+    el.style.setProperty('--heading', `${vehicleDeg.current}deg`)
     overlay.setPosition(here)
   }, [state, vx, vy, vHeading, vTone])
   useEffect(

@@ -15,7 +15,7 @@ import { MapTurnSign } from './MapTurnSign'
 import { MapCarOverlay } from './MapCarOverlay'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
-import { cumulative, distanceM, pointAlong, projectOnPath } from '../../lib/geo'
+import { continuousDeg, cumulative, distanceM, pointAlong, projectOnPath } from '../../lib/geo'
 import { latOf, lngOf, loadTmapVector } from '../../lib/tmapVector'
 import { DEFAULT_CENTER, ROUTE_PADDING, markerHTML, getLastKnownLocation, routeColor, routeEndOf, routePointHtml, trafficColor, type LngLat } from './MapView'
 import { MapEmphasis } from './MapEmphasis'
@@ -802,11 +802,15 @@ export default function TmapDriveMap({
   const headingRef = useRef(vHeading)
   headingRef.current = vHeading
   // 지도 위 화살표는 지도가 돌아간 만큼 빼서 진짜 진행 방향을 가리키게 (CSS 변수 --heading 으로 넘겨요)
+  const rootDeg = useRef<number | null>(null)
   function updateCarRotation() {
     const root = rootRef.current
     const map = mapRef.current
     if (!root || !map) return
-    root.style.setProperty('--heading', `${headingRef.current - currentBearing()}deg`)
+    const deg = continuousDeg(rootDeg.current, headingRef.current - currentBearing())
+    if (deg === rootDeg.current) return
+    rootDeg.current = deg
+    root.style.setProperty('--heading', `${deg}deg`)
   }
   const carRef = useRef<{ marker: any; tone: string } | null>(null)
   useEffect(() => {
@@ -882,7 +886,7 @@ export default function TmapDriveMap({
           tone={vTone}
           project={projectWave}
           getAt={following ? () => shownCarRef.current ?? vehicle.pos : undefined}
-          getHeading={following ? () => headingRef.current - currentBearing() : undefined}
+          getHeading={following ? () => 0 : undefined}
         />
       ) : null}
       {following && !canProject && vehicle && <span className={`map-car map-car--fixed map-car--${vTone}`} style={{ top: `${anchorY * 100}%` }} aria-label="내 차 위치" />}
