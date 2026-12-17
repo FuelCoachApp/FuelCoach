@@ -2,7 +2,9 @@
    카드가 차로 줄 · 유도선 줄로 길어지거나 코칭 카드가 떠도 이 자리는 그대로예요 */
 .drive-signs {
   position: absolute;
-  top: calc(var(--safe-top) + 222px);
+  /* 평소 자리, 왼쪽 묶음이 더 길면 그 아래 (--signs-push: DriveScreen useSignsBelowStack) */
+  top: max(calc(var(--safe-top) + 222px), var(--signs-push, 0px));
+  transition: top 0.25s ease-out;
   left: 8px;
   z-index: 12;
   display: flex;

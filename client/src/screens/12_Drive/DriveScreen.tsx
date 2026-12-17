@@ -798,6 +798,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
      카드가 생기거나 길어지면 아래 것들이 그만큼 내려가서 서로 겹치지 않아요 (움직일 때는 부드럽게) */
   const stackRef = useRef<HTMLDivElement>(null)
   useStackSlide(stackRef)
+  const signsRef = useRef<HTMLDivElement>(null)
+  useSignsBelowStack(stackRef, signsRef)
   const cardShown = coachAlert && coachAlert.style === 'card'
   const chipShown = coachAlert && coachAlert.style === 'chip'
   const mutedShown = !coach.on && !coachAlert
@@ -946,8 +948,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       </DriveMap>
       </div>
 
-      {/* 속도 · 단속카메라 · 주의 표지: 화면 왼쪽 위 한 자리에 아예 고정 (카드 길이 · 코칭 카드와 상관없이) */}
-        <div className="drive-signs">
+      {/* 속도 · 단속카메라 · 주의 표지: 화면 왼쪽 위 한 자리에 고정 — 왼쪽 묶음(길안내 카드 · 차로 띠 · 코칭 카드)이 그보다 길면 그 아래로만 내려가요 */}
+        <div className="drive-signs" ref={signsRef}>
           {hazard && (
             <div data-flip="hazard">
               <HazardSign kind={hazard.point.type as HazardKind} distM={hazard.distM} />
@@ -1116,6 +1118,26 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
 /** 묶음 안에서 자리가 바뀐 [data-flip] 요소를 원래 자리에서 새 자리로 미끄러지게 해요 (FLIP).
     코칭 카드가 생기거나 길어져서 속도계가 내려갈 때 툭 튀지 않게 */
+/**
+ * 왼쪽 표지(현재 속도 · 단속카메라 · 주의 표지)가 왼쪽 묶음(길안내 카드 · 차로 띠 · 코칭 카드 · 칩)과 겹치지 않게
+ *   평소엔 정해진 자리(CSS) 그대로, 묶음이 그 자리까지 길어졌을 때만 묶음 바로 아래로 내려가요 (--signs-push)
+ *   차로 띠가 생기면서 길안내 카드가 두 줄일 때 코칭 카드가 표지를 덮었어요
+ */
+function useSignsBelowStack(stackRef: RefObject<HTMLElement | null>, signsRef: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const stack = stackRef.current
+    const signs = signsRef.current
+    if (!stack || !signs) return
+    let bottom = 0
+    // offsetTop 은 움직이는 중(transform)이어도 실제 자리라서 흔들리지 않아요
+    stack.querySelectorAll<HTMLElement>(':scope > .nav-card, :scope > .lane-strip, .drive-stack__side > *').forEach((el) => {
+      bottom = Math.max(bottom, el.offsetTop + el.offsetHeight)
+    })
+    const push = bottom > 0 ? `${Math.round(stack.offsetTop + bottom + 10)}px` : '0px'
+    if (signs.style.getPropertyValue('--signs-push') !== push) signs.style.setProperty('--signs-push', push)
+  })
+}
+
 function useStackSlide(ref: RefObject<HTMLElement | null>) {
   const last = useRef(new Map<string, number>())
   useLayoutEffect(() => {
