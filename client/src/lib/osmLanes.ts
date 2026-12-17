@@ -168,7 +168,7 @@ function pickWayWithTag(ways: OsmWay[], before: LngLat, heading: number, junctio
  *   차로 수는 실제 데이터, 나머지 칸 화살표는 흔한 모양으로 채운 것 (estimated: true — 화면에는 따로 표시하지 않아요)
  */
 export function estimatedLaneHint(count: number, turn: GuideOnPath['turn']): LaneHint | null {
-  if (count < 2 || count > 10) return null
+  if (count < 1 || count > 10) return null
   const left = turn === 'left' || turn === 'uturn' || turn === 'bear-left'
   const right = turn === 'right' || turn === 'bear-right'
   if (!left && !right) return null
@@ -179,8 +179,9 @@ export function estimatedLaneHint(count: number, turn: GuideOnPath['turn']): Lan
     side: left ? 'left' : 'right',
     lanes: Array.from({ length: count }, (_, i) => (i === idx ? arrow : 'up')),
     active: [idx],
-    text: `${idx + 1}차로로`,
-    voice: `${where}로 이동하세요.`,
+    // 1차로 길은 고를 차로가 없어서 글자 · 음성 없이 회전 화살표만 켜요
+    text: count > 1 ? `${idx + 1}차로로` : '',
+    voice: count > 1 ? `${where}로 이동하세요.` : '',
     estimated: true,
     count,
   }
@@ -321,7 +322,14 @@ function localWaysNear(p: LngLat) {
  * 지금 달리는 도로의 이 방향 차로 수 (모르면 null) — 회전 안내가 없을 때도 차로 수를 계속 보여 줘요.
  * 근처 칸을 아직 안 받았으면 받기 시작하고 null (다 받으면 subscribeLaneData 로 알려요)
  */
-export function currentRoadLanes(pos: LngLat, heading: number | null): { count: number; name?: string; arrows?: LaneArrow[] } | null {
+/**
+ * 지금 달리는 도로의 이 방향 차로 (어느 길이든 늘)
+ *   - 표준노드링크(공식, 2차로 이상) → 오픈스트리트맵 순서로 차로 수, 오픈스트리트맵 화살표가 있으면 그 화살표
+ *   - 근처에 2차로 이상 데이터가 없으면 1차로 (assumed) — 표준노드링크엔 2차로 이상 길이 전국 다 들어 있어서,
+ *     없으면 1차로 길(용량 때문에 1차로 링크는 안 넣었어요)이거나 공식 도로망에 없는 작은 길이에요
+ *   - 근처 칸을 아직 안 받았으면 받기 시작하고 null (다 받으면 subscribeLaneData 로 알려요)
+ */
+export function currentRoadLanes(pos: LngLat, heading: number | null): { count: number; name?: string; arrows?: LaneArrow[]; assumed?: boolean } | null {
   if (heading === null) return null
   if (tileIndex === undefined) {
     void loadLaneIndex() // 다 받으면 subscribeLaneData 로 알려요
@@ -331,7 +339,7 @@ export function currentRoadLanes(pos: LngLat, heading: number | null): { count: 
   const keys = tileKeysNear(pos).filter((k) => tileIndex!.has(k))
   const missing = keys.filter((k) => !tiles.has(k))
   missing.forEach((k) => void loadTile(k))
-  if (!keys.length || missing.includes(tileKeyOf(pos))) return null
+  if (missing.includes(tileKeyOf(pos))) return null
   const ways = localWaysNear(pos)
   // 차로 수: 표준노드링크(공식) → 오픈스트리트맵
   const road = pickRoad(ways, pos, heading)
@@ -340,7 +348,7 @@ export function currentRoadLanes(pos: LngLat, heading: number | null): { count: 
   const tag = marked ? turnTagOf(marked.way.tags ?? {}, marked.dir) : undefined
   const arrows = tag ? parseTurnLanes(tag).map(laneArrow) : undefined
   const count = (road && laneCountOf(road.way.tags ?? {}, road.dir)) || (arrows && arrows.length >= 2 ? arrows.length : null)
-  if (!count) return null
+  if (!count) return { count: 1, assumed: true }
   return { count, name: road?.way.tags?.name ?? marked?.way.tags?.name, arrows: arrows && arrows.length === count ? arrows : undefined }
 }
 
@@ -386,7 +394,8 @@ export function fetchOsmLanes(guide: GuideOnPath, path: LngLat[], cum: number[])
       }
       // 2) 차로 수만: 교차로 25m 앞에서 달리는 도로의 이 방향 차로 수 (표준노드링크 → 오픈스트리트맵)
       const road = pickRoad(ways, before, heading)
-      const count = road ? laneCountOf(road.way.tags ?? {}, road.dir) : null
+      // 근처에 2차로 이상 데이터가 없으면 1차로 길 (차로 타일이 있을 때만 — currentRoadLanes 와 같은 이유)
+      const count = (road ? laneCountOf(road.way.tags ?? {}, road.dir) : null) ?? (tileIndex ? 1 : null)
       return count ? estimatedLaneHint(count, guide.turn) : null
     } catch {
       cache.delete(key) // 네트워크 실패는 다음에 다시

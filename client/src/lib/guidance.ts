@@ -261,7 +261,7 @@ export function guideVoice(g: GuideOnPath, distM: number, opts: VoiceOptions = {
   const main = guideVoiceMain(g, distM, opts)
   const extra: string[] = []
   // 차로: 300미터 · 500미터 · 1킬로미터 앞에서만 (바로 앞에서는 차로를 바꾸기엔 늦어요). 지금 안내의 차로라서 '이어서'보다 먼저
-  if (opts.lane && distM >= 80) extra.push(opts.lane.voice)
+  if (opts.lane?.voice && distM >= 80) extra.push(opts.lane.voice)
   // 고속도로 출구 · 분기점의 노면 색깔 유도선 (한국도로공사 데이터에 있을 때만)
   if (opts.guideLine && distM >= 80) extra.push(`${opts.guideLine} 유도선을 따라가세요.`)
   // 이어지는 안내: '이어서 100미터 앞 좌회전입니다.' (두 안내가 가까우면 미리 알려줘야 차로를 미리 잡아요)

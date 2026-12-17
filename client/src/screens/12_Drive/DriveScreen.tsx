@@ -400,17 +400,30 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 지금 달리는 도로의 차로 수 (약 10m · 10° 움직일 때마다, 근처 차로 타일을 새로 받았을 때 다시 찾아요)
   const lanesVer = useSyncExternalStore(subscribeLaneData, laneDataVersion)
   const laneRoadKey = shownPos && shownHeading !== null && shownHeading !== undefined ? `${shownPos[0].toFixed(4)},${shownPos[1].toFixed(4)},${Math.round(shownHeading / 10)}` : ''
-  const roadLanes = useMemo(
+  const roadLanesNow = useMemo(
     () => (laneRoadKey && shownPos ? currentRoadLanes(shownPos, shownHeading ?? null) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lanesVer, laneRoadKey],
   )
+  // 교차로 안 · 링크가 끊긴 곳에서 잠깐(30m) 데이터를 못 찾으면 바로 1차로로 바꾸지 않고 직전 차로를 이어서 보여 줘요
+  //   (방향이 30° 넘게 바뀌면 — 돌았으면 — 바로 새 길로)
+  const lastRoad = useRef<{ v: NonNullable<typeof roadLanesNow>; at: number; heading: number } | null>(null)
+  let roadLanes = roadLanesNow
+  if (roadLanesNow && !roadLanesNow.assumed) lastRoad.current = { v: roadLanesNow, at: myAlong, heading: shownHeading ?? 0 }
+  else if (
+    roadLanesNow &&
+    lastRoad.current &&
+    myAlong - lastRoad.current.at < 30 &&
+    myAlong >= lastRoad.current.at - 5 &&
+    angleDiff(shownHeading ?? 0, lastRoad.current.heading) < 30
+  )
+    roadLanes = lastRoad.current.v
   // 카드 아래 차로 띠 (티맵처럼 늘): 회전 앞이면 갈 차로 안내, 아니면 지금 달리는 길의 차로 (화살표 데이터가 없으면 직진 ↑)
   //   표시 없는 차로(데이터에서 빈 칸)도 직진 ↑ 으로 채워요
   const fillLanes = (ls: readonly LaneArrow[]) => ls.map((l) => (l === 'none' ? 'up' : l))
   const cardLanes = lane
     ? { lanes: fillLanes(lane.lanes), active: lane.active, text: lane.text }
-    : roadLanes && roadLanes.count >= 2 && roadLanes.count <= 10
+    : roadLanes && roadLanes.count >= 1 && roadLanes.count <= 10
       ? { lanes: fillLanes(roadLanes.arrows ?? Array.from({ length: roadLanes.count }, () => 'up' as const)), active: [] as number[], text: null }
       : null
   // 고속도로 출구 · 분기점 노면 색깔 유도선 (2km 앞부터, 한국도로공사 데이터에 있을 때만)
