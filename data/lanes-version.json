@@ -1,0 +1,9 @@
+{
+  "source": "© OpenStreetMap contributors",
+  "license": "ODbL 1.0 (https://www.openstreetmap.org/copyright)",
+  "osmBase": "2026-12-16T21:21:18Z",
+  "builtAt": "2026-12-17T12:42:59Z",
+  "tilePerDeg": 10,
+  "ways": 96360,
+  "turnWays": 1440
+}
