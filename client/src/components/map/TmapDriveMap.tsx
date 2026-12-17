@@ -832,7 +832,6 @@ export default function TmapDriveMap({
           routePath={path}
           project={projectWave}
           color={routeColor()}
-          corners={{ casing: darken(routeColor(), 0.38), casingW: 12, line: routeColor(), lineW: 8, segColors }}
           traveledM={traveledM}
           carAt={following && vehicle ? { fx: 0.5, fy: anchorY } : null}
           avoidPoints={[

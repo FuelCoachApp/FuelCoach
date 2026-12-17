@@ -3,7 +3,7 @@
 //   2) 진행 방향 화살표: 경로선 위에 흰 '^' 를 화면에서 일정 간격(약 70px)으로 — 티맵처럼 어느 쪽으로 가는지 보여요
 //   project(좌표) → 화면 위치: 지도가 움직이거나 돌거나 눕혀져도 매 프레임 새로 계산해서 경로선에 딱 붙어 있어요.
 import { useEffect, useRef, type CSSProperties } from 'react'
-import { darken, lighten, slicePath, waveBands, waveSection } from '../../lib/coachWave'
+import { lighten, slicePath, waveBands, waveSection } from '../../lib/coachWave'
 import { cumulative, type LngLat } from '../../lib/geo'
 
 type Pt = { x: number; y: number }
@@ -19,7 +19,6 @@ export function CoachWaveCanvas({
   routePath,
   project,
   color,
-  corners,
   traveledM,
   carAt,
   avoidPoints,
@@ -32,8 +31,6 @@ export function CoachWaveCanvas({
   project: (p: LngLat) => Pt | null
   /** 경로선 색 (#rrggbb) */
   color: string
-  /** 지도가 경로선 꺾이는 곳을 둥글게만 그릴 때(티맵): 꺾이는 곳 바깥을 각지게 메워 줘요 */
-  corners?: { casing: string; casingW: number; line: string; lineW: number; segColors?: string[] } | null
   /** 지나온 거리(m): 경로선 앞부분을 회색으로 덮어요 (티맵처럼) */
   traveledM?: number | null
   /** 화면에 고정된 내 차 자리 (캔버스 안 비율, 따라가기 중일 때) — 회색을 매 프레임 이 자리에서 딱 끊어요 */
@@ -75,20 +72,8 @@ export function CoachWaveCanvas({
         }
       }
     }
-    // 꺾이는 곳 후보: 경로에서 방향이 8° 넘게 바뀌는 점 (앞뒤 점과 함께)
-    const bends: [LngLat, LngLat, LngLat, number][] = []
-    if (corners && routePath && routePath.length > 2) {
-      const k = Math.cos((routePath[0][1] * Math.PI) / 180)
-      for (let i = 1; i < routePath.length - 1; i++) {
-        const [a, b, c] = [routePath[i - 1], routePath[i], routePath[i + 1]]
-        const h1 = Math.atan2(b[1] - a[1], (b[0] - a[0]) * k)
-        const h2 = Math.atan2(c[1] - b[1], (c[0] - b[0]) * k)
-        const turn = Math.abs(((h2 - h1 + 3 * Math.PI) % (2 * Math.PI)) - Math.PI)
-        if (turn > (8 * Math.PI) / 180) bends.push([a, b, c, i])
-      }
-    }
     const clear = () => ctx.clearRect(0, 0, canvas.width, canvas.height)
-    if (!secs.length && !marks.length && !bends.length && !(routePath && routePath.length > 1)) {
+    if (!secs.length && !marks.length && !(routePath && routePath.length > 1)) {
       clear()
       return
     }
@@ -125,48 +110,7 @@ export function CoachWaveCanvas({
       ctx.clearRect(0, 0, w, h)
       ctx.lineWidth = 8 // 지도 경로선(안쪽 선)과 같은 굵기로 그 위에 덮어요
       ctx.lineCap = 'round'
-      ctx.lineJoin = 'miter' // 꺾이는 곳은 둥글지 않고 각지게
-      ctx.miterLimit = 3
-      // 0) 경로선 꺾이는 곳 바깥 모서리를 각지게 메워요 (테두리 색 → 안쪽 선 색 순서)
-      if (corners && bends.length) {
-        for (const [pa, pb, pc, bi] of bends) {
-          const B = projectRef.current(pb)
-          if (!B || B.x < -40 || B.y < -40 || B.x > w + 40 || B.y > h + 40) continue
-          const A = projectRef.current(pa)
-          const C = projectRef.current(pc)
-          if (!A || !C) continue
-          const l1 = Math.hypot(B.x - A.x, B.y - A.y)
-          const l2 = Math.hypot(C.x - B.x, C.y - B.y)
-          if (l1 < 0.5 || l2 < 0.5) continue
-          const d1 = { x: (B.x - A.x) / l1, y: (B.y - A.y) / l1 }
-          const d2 = { x: (C.x - B.x) / l2, y: (C.y - B.y) / l2 }
-          const cross = d1.x * d2.y - d1.y * d2.x
-          const cos = d1.x * d2.x + d1.y * d2.y
-          const theta = Math.acos(Math.max(-1, Math.min(1, cos))) // 꺾인 각도
-          if (theta < 0.1 || theta > 2.1) continue // 거의 직진이거나 유턴처럼 너무 급하면 그대로
-          const side = cross > 0 ? -1 : 1 // 바깥쪽
-          const n1 = { x: -d1.y * side, y: d1.x * side }
-          const n2 = { x: -d2.y * side, y: d2.x * side }
-          const mx = n1.x + n2.x
-          const my = n1.y + n2.y
-          const ml = Math.hypot(mx, my) || 1
-          const miter = 1 / Math.cos(theta / 2)
-          const wedge = (half: number, fill: string) => {
-            ctx.fillStyle = fill
-            ctx.beginPath()
-            ctx.moveTo(B.x, B.y)
-            ctx.lineTo(B.x + n1.x * half, B.y + n1.y * half)
-            ctx.lineTo(B.x + (mx / ml) * half * miter, B.y + (my / ml) * half * miter)
-            ctx.lineTo(B.x + n2.x * half, B.y + n2.y * half)
-            ctx.closePath()
-            ctx.fill()
-          }
-          // 정체 색으로 칠한 구간이면 그 구간 색으로 (꺾이는 점 앞 구간)
-          const segC = corners.segColors?.[bi - 1]
-          wedge(corners.casingW / 2, segC ? darken(segC, 0.38) : corners.casing)
-          wedge(corners.lineW / 2, segC ?? corners.line)
-        }
-      }
+      ctx.lineJoin = 'round' // 티맵 경로선의 둥근 모서리와 자연스럽게 맞물리게
       // 0-1) 지나온 길: 회색 (테두리 + 안쪽 선)
       //   위치는 1초에 한 번쯤 들어오고 지도는 그 사이 부드럽게 따라가서, 받은 위치로 자르면 내 차보다 조금 앞에서 뚝뚝 바뀌었어요.
       //   따라가기 중에는 매 프레임 화면의 내 차 자리에서 가장 가까운 경로 지점을 찾아 거기서 끊어요
@@ -330,7 +274,7 @@ export function CoachWaveCanvas({
       clear()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, routeKey, color, corners?.casing, corners?.line])
+  }, [key, routeKey, color])
 
   return <canvas ref={ref} className="map__wave" style={style} aria-hidden="true" />
 }
