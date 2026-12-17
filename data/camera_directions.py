@@ -114,10 +114,19 @@ def arrow_dir(key, place, cam):
     return d_b if d_b is not None else d_a
 
 
+def num(v):
+    """'1' · '1.0' · ' 50 ' → '1' · '1' · '50'"""
+    try:
+        f = float(str(v).strip())
+        return str(int(f)) if f == int(f) else str(f)
+    except (TypeError, ValueError):
+        return str(v or "").strip()
+
+
 def row_key(r):
     place = r.get("설치장소") or ""
     se = "S" if "시점" in place else "E" if "종점" in place else ""
-    k = f"{float(r['위도']):.6f},{float(r['경도']):.6f},{r['단속구분']},{r['제한속도']}"
+    k = f"{float(r['위도']):.6f},{float(r['경도']):.6f},{num(r['단속구분'])},{num(r['제한속도'])}"
     return k + (f",{se}" if se else "")
 
 
@@ -133,10 +142,23 @@ def main():
         k = f"{c[0]:.6f},{c[1]:.6f},{c[2]},{c[3]}" + (f",{c[5]}" if len(c) > 5 and c[5] else "")
         keys.append(k)
 
-    rows = [r for r in read_csv(args.csv) if "천안" in (r.get("시군구명") or "") and r.get("단속구분") != "4"]
+    all_rows = [{(k or "").strip().lstrip("\ufeff"): v for k, v in r.items()} for r in read_csv(args.csv)]
+    rows = [r for r in all_rows if "천안" in (r.get("시군구명") or "") and num(r.get("단속구분")) != "4"]
     by_key = {}
     for r in rows:
-        by_key.setdefault(row_key(r), []).append(r)
+        try:
+            by_key.setdefault(row_key(r), []).append(r)
+        except (KeyError, ValueError):
+            continue
+    if not by_key:
+        # 파일이 다른 데이터일 때: 무엇이 들어 있는지 보여 주고 멈춰요
+        print(f"[오류] 이 CSV 에서 천안 과속 · 신호 카메라를 하나도 못 찾았어요. 전체 {len(all_rows)}줄")
+        if all_rows:
+            print("  컬럼:", list(all_rows[0].keys()))
+            from collections import Counter
+            print("  시군구명:", Counter(r.get("시군구명") for r in all_rows).most_common(5))
+            print("  단속구분:", Counter(r.get("단속구분") for r in all_rows).most_common(5))
+        sys.exit("  '충청남도_전국무인교통단속카메라 정보'(15118678) 파일이 맞는지 확인해 주세요. 천안시 구청 주정차 카메라 파일이면 안 돼요.")
     missing = [k for k in keys if k not in by_key]
     if missing:
         print(f"[주의] CSV 에서 못 찾은 카메라 {len(missing)}곳 (데이터가 바뀌었을 수 있어요) — 그 카메라는 null")
