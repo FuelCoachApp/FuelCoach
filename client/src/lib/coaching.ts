@@ -21,6 +21,8 @@ export type CoachPoint = {
   attrs?: {
     limitKmh?: number
     enforcement?: string
+    /** 단속카메라가 선 도로 이름 (공공데이터 '도로노선명') */
+    road?: string
     /** 경로에서 만든 지점: 카드 큰 글씨 옆 ('앞 우회전') */
     label?: string
     /** 이 지점에서 맞출 속도 (서행 · 정체 구간은 그 구간 속도, 급커브는 편하게 도는 속도) */
@@ -263,9 +265,10 @@ export function cameraOnRoute(
   turns: { alongM: number }[],
   path: LngLat[],
   cum: number[],
+  maxOffsetM = 25,
 ) {
   if (!proj) return false
-  if (proj.offsetM > 25) return false
+  if (proj.offsetM > maxOffsetM) return false
   for (const g of turns) {
     if (Math.abs(proj.alongM - g.alongM) > 50) continue
     const J = pointAlong(path, cum, g.alongM).point
