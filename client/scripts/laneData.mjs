@@ -4,11 +4,9 @@
 //   - Vercel 빌드: 매번 새로 받아요 (vite.config.ts 의 laneDataPlugin)
 //   - 내 컴퓨터: npm run dev / build 때 없으면 한 번 받아요. 새로 받기: npm run lanes
 //   - 못 받아도 빌드는 계속해요 (그땐 앱이 교차로마다 OSM 서버에 물어보는 예전 방식으로 동작)
-import { createGunzip } from 'node:zlib'
+import { gunzipSync } from 'node:zlib'
 import { existsSync } from 'node:fs'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
-import { Readable } from 'node:stream'
-import readline from 'node:readline'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -19,14 +17,15 @@ const TILE_NAME = /^-?\d{1,4}_-?\d{1,4}$/ // 칸 이름만 파일 이름으로 �
 export async function fetchLaneData({ dir, force = false }) {
   if (!force && existsSync(path.join(dir, 'index.json'))) return { kept: true }
   const res = await fetch(LANES_URL, { redirect: 'follow' })
-  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}${res.status === 404 ? ' — 아직 GitHub Actions 에서 차로 데이터를 안 만들었어요' : ''}`)
+  if (!res.ok) throw new Error(`HTTP ${res.status}${res.status === 404 ? ' — 아직 GitHub Actions 에서 차로 데이터를 안 만들었어요' : ''}`)
+  // 통째로 받은 뒤 풀어요 (전국 6MB 남짓 — 받으면서 풀면 Node fetch 가 가끔 멈춰요)
+  const text = gunzipSync(Buffer.from(await res.arrayBuffer())).toString('utf8')
   const tmp = `${dir}.tmp`
   await rm(tmp, { recursive: true, force: true })
   await mkdir(tmp, { recursive: true })
-  const lines = readline.createInterface({ input: Readable.fromWeb(res.body).pipe(createGunzip()), crlfDelay: Infinity })
   let index = null
   let tiles = 0
-  for await (const line of lines) {
+  for (const line of text.split('\n')) {
     if (!line.trim()) continue
     const o = JSON.parse(line)
     if (o.index) {
