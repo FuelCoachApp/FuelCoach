@@ -27,7 +27,7 @@ import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, point
 import { alertDistance, alertText, approachGradePct, cameraOnRoute, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
 import {
-  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, type LaneArrow, type LaneHint, roadNameAt, startStraightVoice, straightTarget, straightVoice,
+  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, onApproachRoad, type LaneArrow, type LaneHint, roadNameAt, startStraightVoice, straightTarget, straightVoice,
   nearM, stageSayM, voiceStages, voiceTrigger, withDirection, type GuideOnPath,
 } from '../../lib/guidance'
 import { useGuideRegions, useHereName } from '../../lib/guideDirection'
@@ -395,7 +395,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [laneKey, laneNear])
   // 차로 정보가 없는 곳은 차로 안내(카드 차로 줄 · 차로 음성)를 하지 않고 위 회전 안내만 해요
-  const laneFor = guide && osmLane?.key === laneKey ? osmLane.hint : null
+  // 그 교차로로 들어가는 길 위에 있을 때만 (안내 없이 꺾이는 길을 아직 안 지났으면 지금 길 차로를 보여 줘요 — onApproachRoad)
+  const approach = !!guide && !!geo && !!route && guideDist <= 1500 && onApproachRoad(route.path, geo.cum, myAlong, guide.alongM)
+  const laneFor = guide && approach && osmLane?.key === laneKey ? osmLane.hint : null
   const lane = guide && guideDist <= laneShowM(guide) ? laneFor : null
   // 지금 달리는 도로의 차로 수 (약 10m · 10° 움직일 때마다, 근처 차로 타일을 새로 받았을 때 다시 찾아요)
   const lanesVer = useSyncExternalStore(subscribeLaneData, laneDataVersion)

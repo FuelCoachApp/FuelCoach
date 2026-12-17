@@ -9,7 +9,7 @@
 //   82 오른쪽 직진 · 83 왼쪽 직진 · 84 요금소 진입 · 85 원톨링 구간 · 86 분기 후 합류
 //   100 출발지 · 101 목적지 · 1000 경유지 · 300 톨게이트 · 301 휴게소
 import { hipassLaneVoice } from './hipassLanes'
-import { formatDistance, projectOnPath, type LngLat } from './geo'
+import { angleDiff, bearingDeg, formatDistance, pointAlong, projectOnPath, type LngLat } from './geo'
 import type { RouteGuide, RouteResult } from '../hooks/useRoute'
 
 /** 길안내 카드 아이콘 모양 */
@@ -405,6 +405,21 @@ export type LaneHint = {
   estimated?: boolean
   /** 그 방향 차로 수 */
   count?: number
+}
+
+/**
+ * 지금 자리에서 안내 지점까지 같은 길(꺾임 없이)로 가는지 — 차로 안내는 그 교차로로 들어가는 길 위에서만 보여 줘요
+ *   안내 없이 꺾이는 길(카카오가 '직진'으로 보는 굽은 길 · 이름이 이어지는 길)을 지나야 하면, 지금 길에서 다음 교차로 차로를 보여 주면
+ *   지금 눈앞 길과 안 맞았어요 (예: 앞에서 오른쪽으로 꺾어 들어간 뒤 290m 앞 좌회전인데 지금 길에 좌회전 차로를 그림)
+ */
+export function onApproachRoad(path: LngLat[], cum: number[], fromM: number, toM: number, maxTurnDeg = 45) {
+  if (toM - fromM <= 35) return true
+  const ref = bearingDeg(pointAlong(path, cum, toM - 35).point, pointAlong(path, cum, toM - 5).point)
+  for (let m = fromM; m < toM - 35; m += 15) {
+    const b = bearingDeg(pointAlong(path, cum, m).point, pointAlong(path, cum, Math.min(m + 20, toM - 5)).point)
+    if (angleDiff(b, ref) > maxTurnDeg) return false
+  }
+  return true
 }
 
 /** 차로 그림을 보여 줄 거리 (고속도로 쪽은 더 멀리서부터) */
