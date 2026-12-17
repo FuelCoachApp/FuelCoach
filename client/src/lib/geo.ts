@@ -109,3 +109,13 @@ export function formatArrival(secondsFromNow: number, now = new Date()) {
   const m = String(t.getMinutes()).padStart(2, '0')
   return `${h < 12 ? '오전' : '오후'} ${h % 12 === 0 ? 12 : h % 12}:${m}`
 }
+
+/**
+ * 화살표를 CSS 로 돌릴 각도를 '이어지게' — 직전 각도에서 가까운 쪽(±180° 안)으로만 더해요.
+ * CSS 는 350° → 10° 를 거꾸로 340° 돌려서, 좌·우회전 때 내 차 화살표가 한 바퀴 돌았어요
+ */
+export function continuousDeg(prev: number | null | undefined, next: number) {
+  if (prev === null || prev === undefined || !Number.isFinite(prev)) return next
+  const d = ((((next - prev) % 360) + 540) % 360) - 180
+  return prev + d
+}
