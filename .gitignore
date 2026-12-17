@@ -21,6 +21,9 @@ __pycache__/
 data/raw/
 # 국토지리정보원 DEM 으로 만든 고도 파일 — 측량성과 국외 반출 제한 때문에 절대 올리지 않음 (data/README.md)
 server/src/data/dem/
+# 차로 타일 (전국 OSM) — 빌드할 때 GitHub 릴리스 'lane-data' 에서 받아요 (client/scripts/laneData.mjs)
+client/public/data/lanes/
+client/public/data/lanes.tmp/
 
 # OS / 에디터
 .DS_Store

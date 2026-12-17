@@ -1,0 +1,60 @@
+# 차로 데이터 만들기 (전국 OSM)
+#   GitHub > Actions > 이 작업 > Run workflow 를 누르면:
+#   전국 오픈스트리트맵(Geofabrik, 하루 한 번 갱신) → 차로 태그 있는 길만 → 앱용 차로 타일(data/build_osm_lanes.py)
+#   → 릴리스 'lane-data' 에 lanes.jsonl.gz 로 올리고 → data/lanes-version.json 을 커밋해서 Vercel 을 다시 배포해요.
+#   화면(client)은 빌드할 때 이 파일을 받아 펼쳐요 (client/scripts/laneData.mjs). 타일은 깃에 안 올라가요.
+#   몇 달에 한 번 눌러 주면 충분해요 (차로 정보는 잘 안 바뀌어요). 데이터 © OpenStreetMap contributors, ODbL.
+name: 차로 데이터 만들기 (전국 OSM)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lane-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: osmium 설치
+        run: sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+
+      - name: 전국 OSM 받기 (Geofabrik 대한민국)
+        run: |
+          curl -fsSL --retry 3 --retry-delay 20 -o kr.osm.pbf https://download.geofabrik.de/asia/south-korea-latest.osm.pbf
+          ls -lh kr.osm.pbf
+          echo "OSM_BASE=$(osmium fileinfo -g header.option.osmosis_replication_timestamp kr.osm.pbf)" >> "$GITHUB_ENV"
+
+      - name: 차로 태그가 있는 길만 뽑기
+        run: |
+          osmium tags-filter kr.osm.pbf w/lanes w/lanes:forward w/lanes:backward w/turn:lanes w/turn:lanes:forward w/turn:lanes:backward -o lanes.osm.pbf
+          echo '{"linear_tags": true, "area_tags": false}' > export.json
+          osmium export lanes.osm.pbf -c export.json -f geojsonseq --geometry-types=linestring --add-unique-id=type_id -x print_record_separator=false -o lanes.geojsonseq
+          ls -lh lanes.osm.pbf lanes.geojsonseq
+
+      - name: 앱용 차로 타일로 바꾸기
+        run: python3 data/build_osm_lanes.py lanes.geojsonseq --osm-base "$OSM_BASE" --out lanes-out --pack lanes.jsonl.gz
+
+      - name: 릴리스 'lane-data' 에 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view lane-data >/dev/null 2>&1 || gh release create lane-data --title "차로 데이터 (전국 OSM)" --latest=false --notes "앱이 빌드할 때 받는 차로 타일이에요 (client/scripts/laneData.mjs). Actions '차로 데이터 만들기' 가 새로 만들어요. 데이터 © OpenStreetMap contributors, ODbL 1.0."
+          gh release upload lane-data lanes.jsonl.gz --clobber
+
+      - name: 버전 기록 커밋 → Vercel 다시 배포
+        run: |
+          cp lanes-version.json data/lanes-version.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/lanes-version.json
+          git commit -m "차로 데이터 새로 만듦 (OSM ${OSM_BASE:-기준 시각 모름})" || exit 0
+          git pull --rebase -q origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
