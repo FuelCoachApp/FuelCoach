@@ -5,6 +5,7 @@
 //   카메라마다 데이터의 '도로노선명'(망향로 · 천안대로 …)도 넣어서, 길안내 도로 이름과 맞춰 내 경로 카메라인지 봐요
 //   서버 DB 의 카메라(예전에 넣은 데이터)는 쓰지 않고 이걸 써요 — 데이터를 바꾸려면 이 파일만 다시 만들면 돼요
 import raw from '../data/cheonanCameras.json'
+import userCams from '../data/userCameras.json'
 import type { CoachPoint } from './coaching'
 import { distanceM, type LngLat } from './geo'
 
@@ -30,7 +31,20 @@ for (const [i, r] of DATA.cams.entries()) {
   CAMS.push({ id: `cam-ca-${i}`, type: 'CAMERA', x: lng, y: lat, attrs: { limitKmh: limit, enforcement: kind(code, se), road } })
 }
 
-/** 앱에 넣은 천안 단속카메라 전부 */
+// 공공데이터에 없는 카메라: 사용자가 직접 알려 준 것 (data/userCameras.json)
+//   heading 이 있으면 그 방향(±60°)으로 달리는 차만 찍는 카메라예요
+type UserCam = { lat: number; lng: number; road?: string; enforcement?: string; limitKmh?: number; heading?: number; note?: string }
+for (const [i, u] of (userCams as UserCam[]).entries()) {
+  CAMS.push({
+    id: `cam-user-${i}`,
+    type: 'CAMERA',
+    x: u.lng,
+    y: u.lat,
+    attrs: { limitKmh: u.limitKmh, enforcement: u.enforcement ?? '과속', road: u.road ?? '', heading: u.heading },
+  })
+}
+
+/** 앱에 넣은 천안 단속카메라 전부 (공공데이터 + 직접 추가) */
 export function cheonanCameras() {
   return CAMS
 }

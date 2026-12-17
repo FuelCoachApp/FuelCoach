@@ -213,6 +213,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         //     (예: 천안대로 두정역 부근 카메라는 데이터 좌표가 경로선에서 66m)
         //   - 이름이 둘 다 있는데 다르면: 25m 안이어도 옆길(교차로 다른 방향 · 골목) 카메라 → 빼요
         //   - 이름을 모르면(번호 국도 · 이름 없는 길): 예전처럼 25m 안만
+        // 찍는 방향이 정해진 카메라(직접 추가한 것)는 그 방향으로 달릴 때만
+        const camHeading = (p.attrs as CoachPoint['attrs'])?.heading
+        if (camHeading !== undefined && proj && angleDiff(pointAlong(route.path, cum, proj.alongM).heading, camHeading) > 60) continue
         const camRoad = roadKey(p.attrs?.road as string | undefined)
         let max = 25
         if (camRoad && proj) {

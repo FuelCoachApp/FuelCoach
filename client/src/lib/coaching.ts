@@ -23,6 +23,8 @@ export type CoachPoint = {
     enforcement?: string
     /** 단속카메라가 선 도로 이름 (공공데이터 '도로노선명') */
     road?: string
+    /** 이 방향(도, 북=0)으로 달리는 차만 찍는 카메라 (직접 추가한 카메라) */
+    heading?: number
     /** 경로에서 만든 지점: 카드 큰 글씨 옆 ('앞 우회전') */
     label?: string
     /** 이 지점에서 맞출 속도 (서행 · 정체 구간은 그 구간 속도, 급커브는 편하게 도는 속도) */
