@@ -34,6 +34,7 @@ import { useSlopeCoach } from '../../hooks/useSlopeCoach'
 import { useCameraFlash } from '../../hooks/useCameraFlash'
 import { useCameraVoice } from '../../hooks/useCameraVoice'
 import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
+import { camerasNear } from '../../lib/cameras'
 import '../12_Drive/DriveScreen.css'
 import './SafeDriveScreen.css'
 
@@ -69,7 +70,8 @@ export function SafeDriveScreen() {
     if (!live.pos || live.heading === null) return []
     const here = live.pos
     const heading = live.heading
-    return nearby.points
+    // 단속카메라는 서버 DB 대신 앱에 넣은 천안시 공공데이터(lib/cameras.ts) — 반경 2km
+    return [...nearby.points.filter((p) => p.type !== 'CAMERA'), ...camerasNear(here, 2000)]
       .map((p) => ({ point: p, distM: distanceM(here, [p.x, p.y]), dir: bearingDeg(here, [p.x, p.y]) }))
       .filter((u) => angleDiff(u.dir, heading) <= AHEAD_DEG || u.distM < 25)
       .map(({ point, distM }) => ({ point, distM }))
@@ -106,8 +108,7 @@ export function SafeDriveScreen() {
   }, [fillId])
   const mapMarkers = useMemo(
     () =>
-      nearby.points
-        .filter((p) => p.type !== 'CAMERA' || p.id === shownCam?.id)
+      [...nearby.points.filter((p) => p.type !== 'CAMERA'), ...(shownCam ? [shownCam] : [])]
         .map((p) => ({ x: p.x, y: p.y, type: p.type, limitKmh: Number(p.attrs?.limitKmh) || null })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [nearby.points, shownCam?.id, limitTick],

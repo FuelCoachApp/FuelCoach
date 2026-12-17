@@ -12,6 +12,7 @@ import { apiFetch } from '../../lib/auth'
 import { guideLineFor } from '../../lib/colorGuide'
 import { hipassLanesFor } from '../../lib/hipassLanes'
 import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
+import { cheonanCameras } from '../../lib/cameras'
 import { fetchOsmLanes } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -197,7 +198,13 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     // 도는 교차로 (단속카메라가 직진 차 카메라인지 볼 때 써요)
     const turns = guides.filter((g) => ['left', 'right', 'uturn', 'bear-left', 'bear-right'].includes(g.turn))
     const points: (CoachPoint & { alongM: number })[] = []
-    for (const p of route.coachingPoints ?? []) {
+    // 단속카메라는 서버 DB 대신 앱에 넣은 천안시 공공데이터(lib/cameras.ts)를 써요. 경로 둘레(약 150m) 안의 것만 경로에 올려 봐요
+    const xs = route.path.map((q) => q[0])
+    const ys = route.path.map((q) => q[1])
+    const [x0, x1, y0, y1] = [Math.min(...xs) - 0.002, Math.max(...xs) + 0.002, Math.min(...ys) - 0.0015, Math.max(...ys) + 0.0015]
+    const cams = cheonanCameras().filter((c) => c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1)
+    const source = [...(route.coachingPoints ?? []).filter((p) => p.type !== 'CAMERA'), ...cams.map((c) => ({ ...c, alongM: 0 }))]
+    for (const p of source) {
       const proj = projectOnPath(route.path, cum, [p.x, p.y])
       // 단속카메라는 내 경로를 달리는 차를 찍는 것만 (좌회전할 때 직진 차 카메라 · 옆길 카메라는 빼요)
       if (p.type === 'CAMERA' && !cameraOnRoute([p.x, p.y], proj, turns, route.path, cum)) continue
