@@ -10,7 +10,22 @@ const TOKEN_KEY = 'soz.token'
 const USER_KEY = 'soz.user'
 const REMEMBER_KEY = 'soz.remember' // 자동 로그인 체크 상태 (다음에 로그인 화면을 열 때 그대로)
 
-export type AuthUser = { id: string; loginId: string; nickname: string; email?: string; fuelPriceWon?: number | null }
+export type SocialProvider = 'kakao' | 'naver' | 'google'
+export type AuthProvider = 'local' | SocialProvider
+export type AuthUser = {
+  id: string
+  loginId: string
+  nickname: string
+  email?: string
+  provider?: AuthProvider
+  hasPassword?: boolean
+  fuelPriceWon?: number | null
+}
+export const SOCIAL_LABEL: Record<SocialProvider, string> = {
+  kakao: '카카오',
+  naver: '네이버',
+  google: 'Google',
+}
 
 type Store = 'local' | 'session'
 const storeOf = (s: Store) => (s === 'local' ? localStorage : sessionStorage)
@@ -135,6 +150,27 @@ export async function login(loginId: string, password: string, remember = false)
   return saveSession(body, remember)
 }
 
+/** 간편 로그인(카카오 · 네이버 · 구글) 인가 URL 요청 */
+export async function getSocialLoginUrl(provider: SocialProvider, redirectUri: string, state: string): Promise<string> {
+  const qs = new URLSearchParams({ redirectUri, state })
+  const body = await request<{ url: string }>(`/api/auth/oauth/url/${provider}?${qs.toString()}`)
+  return body.url
+}
+
+/** 간편 로그인 콜백: 인가 코드를 서버에 넘겨 JWT 로그인 완료 */
+export async function completeSocialLogin(
+  provider: SocialProvider,
+  input: { code: string; state: string; redirectUri: string; remember: boolean },
+): Promise<{ user: AuthUser; isNew: boolean }> {
+  const body = await request<{ token: string; user: AuthUser; isNew?: boolean }>(`/api/auth/oauth/${provider}`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+  setRememberPref(input.remember)
+  const user = saveSession(body, input.remember)
+  return { user, isNew: Boolean(body.isNew) }
+}
+
 export type SignupInput = {
   nickname: string
   loginId: string
@@ -200,13 +236,13 @@ export async function refreshMe(): Promise<AuthUser | null> {
   return user
 }
 
-/** 회원 탈퇴: 비밀번호를 한 번 더 확인하고 계정과 내 데이터를 모두 지워요. */
-export async function withdraw(password: string) {
+/** 회원 탈퇴: 일반 계정은 비밀번호 확인, 비밀번호 없는 간편 로그인 계정은 confirm: true 로 탈퇴해요. */
+export async function withdraw(password?: string) {
   const token = getToken()
   await request<{ ok: boolean }>('/api/auth/me', {
     method: 'DELETE',
     headers: token ? { Authorization: `Bearer ${token}` } : {},
-    body: JSON.stringify({ password }),
+    body: JSON.stringify(password ? { password } : { confirm: true }),
   })
   clearAuth()
 }

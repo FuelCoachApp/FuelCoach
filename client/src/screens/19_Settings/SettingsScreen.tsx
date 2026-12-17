@@ -3,7 +3,7 @@
 import { useNavigate } from 'react-router-dom'
 import { Card, Header, ListRow, Screen, Segmented, Slider, Toggle } from '../../components/ui'
 import './SettingsScreen.css'
-import { logout } from '../../lib/auth'
+import { getUser, logout } from '../../lib/auth'
 import { ding, speak, stopSpeaking, updateVoice, voiceSettings } from '../../lib/voice'
 import { appSettings, updateAppSettings } from '../../lib/appSettings'
 import { themeStore, updateTheme, type ThemeMode } from '../../lib/theme'
@@ -23,6 +23,7 @@ function SettingRow({ title, sub, checked, onChange }: { title: string; sub?: st
 
 export function SettingsScreen() {
   const navigate = useNavigate()
+  const me = getUser()
   const v = voiceSettings.useValue()
   const s = appSettings.useValue()
   const theme = themeStore.useValue()
@@ -137,7 +138,9 @@ export function SettingsScreen() {
 
       <p className="section-label" style={{ margin: '24px 0 8px' }}>계정</p>
       <Card className="settings-list" style={{ padding: '0 16px' }}>
-        <ListRow title="비밀번호 변경" chevron onClick={() => navigate('/settings/password')} />
+        {me?.hasPassword !== false && (
+          <ListRow title="비밀번호 변경" chevron onClick={() => navigate('/settings/password')} />
+        )}
         <ListRow title="로그아웃" chevron onClick={handleLogout} />
         <ListRow title="회원 탈퇴" danger onClick={handleWithdraw} />
       </Card>

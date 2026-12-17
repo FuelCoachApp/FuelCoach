@@ -16,8 +16,19 @@ const userSchema = new Schema(
     // 팀원 계정은 이메일 없이 만들 수 있어요. 있으면 겹치면 안 돼요 (sparse: 없는 사람끼리는 안 겹침).
     email: { type: String, unique: true, sparse: true, trim: true, lowercase: true },
     emailVerified: { type: Boolean, default: false },
+    // 간편 로그인 출처 (local: 일반 아이디/비밀번호, kakao · naver · google: 소셜 로그인)
+    provider: { type: String, enum: ['local', 'kakao', 'naver', 'google'], default: 'local' },
+    providerId: { type: String, trim: true, default: undefined },
     // 비밀번호 원문은 절대 저장하지 않고 bcrypt 해시만 저장해요. 조회할 때 기본으로 빠져요.
-    passwordHash: { type: String, required: true, select: false },
+    // 간편 로그인으로 만든 계정은 비밀번호가 없어요 (hasPassword: false).
+    passwordHash: {
+      type: String,
+      required() {
+        return !this.provider || this.provider === 'local';
+      },
+      select: false,
+    },
+    hasPassword: { type: Boolean, default: true },
     // 닉네임은 겹치면 안 돼요 (회원가입 '중복 확인')
     nickname: { type: String, trim: true, minlength: 2, maxlength: 20, unique: true, sparse: true },
     lastLoginAt: Date,
@@ -37,6 +48,12 @@ const userSchema = new Schema(
     },
   },
   { timestamps: true, collection: 'users' },
+);
+
+// 같은 소셜 제공자 안에서 providerId 중복 방지 (일반 계정은 providerId 가 없어서 제외)
+userSchema.index(
+  { provider: 1, providerId: 1 },
+  { unique: true, partialFilterExpression: { providerId: { $type: 'string' } } },
 );
 
 module.exports = model('User', userSchema);

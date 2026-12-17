@@ -7,6 +7,7 @@ const { seedDiscontinuedCarModels } = require('./services/seedCarModels');
 const { checkTts } = require('./services/tts');
 const { startFuelPriceSync } = require('./services/opinet');
 const { describeElevation } = require('./services/elevation');
+const { describeMailer } = require('./services/mailer');
 
 async function main() {
   if (await connectDB(config.mongoUri)) {
@@ -24,6 +25,7 @@ async function main() {
   });
   // 경사(내리막 · 오르막) 코칭에 쓰는 고도를 어디서 받는지
   console.log(`[고도] ${describeElevation()}`);
+  console.log(`[메일] ${describeMailer()}`);
   // 음성 안내: Azure 키가 맞는지 확인만 해요 (글자 사용량은 안 써요)
   checkTts()
     .then((r) => console.log(r.ok ? `[음성] Azure 음성 준비됐어요 (${r.reason})` : `[음성] 서버 음성 꺼짐 — ${r.reason}`))

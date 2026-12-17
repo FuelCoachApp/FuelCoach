@@ -29,6 +29,7 @@ import { CoachingCatalogScreen } from './screens/20_CoachingCatalog/CoachingCata
 
 import { SplashScreen } from './screens/21_Splash/SplashScreen'
 import { LoginScreen } from './screens/22_Login/LoginScreen'
+import { OAuthCallbackScreen } from './screens/22_Login/OAuthCallbackScreen'
 import { Guide1Screen } from './screens/23_Guide1/Guide1Screen'
 import { Guide2Screen } from './screens/24_Guide2/Guide2Screen'
 import { Guide3Screen } from './screens/25_Guide3/Guide3Screen'
@@ -63,6 +64,7 @@ export default function App() {
         {/* 시작 · 계정 */}
         <Route path="/splash" element={<SplashScreen />} />
         <Route path="/login" element={<LoginScreen />} />
+        <Route path="/auth/callback/:provider" element={<OAuthCallbackScreen />} />
         <Route path="/signup" element={<SignupScreen />} />
         <Route path="/find-id" element={<FindIdScreen />} />
         <Route path="/find-password" element={<FindPasswordScreen />} />

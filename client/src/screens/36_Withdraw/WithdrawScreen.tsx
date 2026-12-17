@@ -16,6 +16,7 @@ const LOST = [
 export function WithdrawScreen() {
   const navigate = useNavigate()
   const me = getUser()
+  const needsPassword = me?.hasPassword !== false
   const [agree, setAgree] = useState(false)
   const [pw, setPw] = useState('')
   const [error, setError] = useState<{ field: 'agree' | 'pw'; message: string } | null>(null)
@@ -24,14 +25,14 @@ export function WithdrawScreen() {
   const handleWithdraw = async () => {
     if (loading) return
     if (!agree) return setError({ field: 'agree', message: '안내 내용을 확인하고 체크해 주세요.' })
-    if (!pw) return setError({ field: 'pw', message: '비밀번호를 입력해 주세요.' })
+    if (needsPassword && !pw) return setError({ field: 'pw', message: '비밀번호를 입력해 주세요.' })
     setLoading(true)
     setError(null)
     try {
-      await withdraw(pw)
+      await withdraw(needsPassword ? pw : undefined)
       navigate('/login', { replace: true, state: { notice: '회원 탈퇴가 완료됐어요. 그동안 이용해 주셔서 감사해요.' } })
     } catch (err) {
-      setError({ field: 'pw', message: (err as Error).message })
+      setError({ field: needsPassword ? 'pw' : 'agree', message: (err as Error).message })
       setPw('')
       setLoading(false)
     }
@@ -81,21 +82,23 @@ export function WithdrawScreen() {
       </div>
       {error?.field === 'agree' && <p className="field__help field__help--error">{error.message}</p>}
 
-      <div style={{ marginTop: 20 }}>
-        <TextField
-          label="비밀번호 확인"
-          type="password"
-          placeholder="지금 비밀번호 입력"
-          value={pw}
-          onChange={(v) => {
-            setPw(v)
-            setError(null)
-          }}
-          help={error?.field === 'pw' ? error.message : '본인 확인을 위해 비밀번호를 한 번 더 입력해 주세요'}
-          status={error?.field === 'pw' ? 'error' : 'default'}
-          autoComplete="current-password"
-        />
-      </div>
+      {needsPassword && (
+        <div style={{ marginTop: 20 }}>
+          <TextField
+            label="비밀번호 확인"
+            type="password"
+            placeholder="지금 비밀번호 입력"
+            value={pw}
+            onChange={(v) => {
+              setPw(v)
+              setError(null)
+            }}
+            help={error?.field === 'pw' ? error.message : '본인 확인을 위해 비밀번호를 한 번 더 입력해 주세요'}
+            status={error?.field === 'pw' ? 'error' : 'default'}
+            autoComplete="current-password"
+          />
+        </div>
+      )}
     </Screen>
   )
 }

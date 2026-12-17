@@ -2,14 +2,15 @@
 // 현재 비밀번호를 확인하고 새 비밀번호로 바꿔요. (비밀번호를 잊었을 때는 로그인 화면의 '비밀번호 찾기')
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Header, Screen, TextField } from '../../components/ui'
-import { ApiError, changePassword } from '../../lib/auth'
+import { Button, Header, InfoNote, Screen, TextField } from '../../components/ui'
+import { ApiError, changePassword, getUser, SOCIAL_LABEL } from '../../lib/auth'
 import { validate } from '../../lib/validate'
 
 type Field = 'current' | 'next' | 'confirm' | 'form'
 
 export function ChangePasswordScreen() {
   const navigate = useNavigate()
+  const me = getUser()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -37,6 +38,20 @@ export function ChangePasswordScreen() {
     } finally {
       setSaving(false)
     }
+  }
+
+  if (me?.hasPassword === false) {
+    const label = me.provider && me.provider !== 'local' ? SOCIAL_LABEL[me.provider] : '간편 로그인'
+    return (
+      <Screen padded footer={<Button onClick={() => navigate('/settings', { replace: true })}>설정으로 돌아가기</Button>}>
+        <Header title="비밀번호 변경" />
+        <div style={{ marginTop: 16 }}>
+          <InfoNote>
+            {label} 간편 로그인으로 가입된 계정은 비밀번호를 사용하지 않아 변경할 수 없어요.
+          </InfoNote>
+        </div>
+      </Screen>
+    )
   }
 
   if (done) {

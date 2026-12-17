@@ -79,12 +79,17 @@
 }
 .social-btn--naver {
   background: #03c75a;
+  color: #fff;
+}
+.social-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 .social-btn__logo {
+  flex: none;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
-  border: 1px dashed currentColor;
+  display: block;
 }
 .login__join {
   margin-top: 36px;

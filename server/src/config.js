@@ -43,7 +43,13 @@ module.exports = {
   jwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d', // 로그인 유지 기간 (자동 로그인 안 했을 때)
   jwtRememberExpiresIn: process.env.JWT_REMEMBER_EXPIRES_IN || '30d', // 자동 로그인 했을 때
-  // 이메일 인증번호 메일 보내기 (비워 두면 메일 대신 서버 터미널에 인증번호를 보여 줘요)
+  // 이메일 인증번호 메일 보내기 (Brevo HTTPS API 우선 → 없으면 SMTP → 둘 다 없으면 서버 터미널 출력)
+  // Render 무료 서버는 SMTP 포트(25·465·587)를 막으므로 배포에서는 BREVO_API_KEY + MAIL_FROM 을 써요.
+  brevo: {
+    apiKey: process.env.BREVO_API_KEY || '',
+    from: process.env.MAIL_FROM || process.env.SMTP_USER || '',
+    senderName: process.env.MAIL_SENDER_NAME || 'SOZ',
+  },
   smtp: {
     host: process.env.SMTP_HOST || '',
     port: Number(process.env.SMTP_PORT) || 465,
@@ -59,5 +65,21 @@ module.exports = {
     region: process.env.AZURE_SPEECH_REGION || 'koreacentral',
     voice: process.env.AZURE_SPEECH_VOICE || 'ko-KR-SunHiNeural', // 젊은 여성 목소리
     rate: process.env.AZURE_SPEECH_RATE || '+5%', // 읽는 빠르기
+  },
+  // 간편 로그인 (카카오 · 네이버 · 구글). Client Secret 은 서버 .env / Render 환경변수에만 넣어요.
+  oauth: {
+    kakao: {
+      // 카카오 REST API 키를 그대로 쓰거나, 별도 KAKAO_OAUTH_CLIENT_ID 를 지정할 수 있어요.
+      clientId: process.env.KAKAO_OAUTH_CLIENT_ID || process.env.KAKAO_REST_API_KEY || '',
+      clientSecret: process.env.KAKAO_OAUTH_CLIENT_SECRET || '',
+    },
+    naver: {
+      clientId: process.env.NAVER_CLIENT_ID || '',
+      clientSecret: process.env.NAVER_CLIENT_SECRET || '',
+    },
+    google: {
+      clientId: process.env.GOOGLE_CLIENT_ID || '',
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+    },
   },
 };
