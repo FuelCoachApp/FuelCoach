@@ -2,8 +2,10 @@
   "source": "© OpenStreetMap contributors",
   "license": "ODbL 1.0 (https://www.openstreetmap.org/copyright)",
   "osmBase": "2026-12-16T21:21:18Z",
-  "builtAt": "2026-12-17T12:42:59Z",
+  "builtAt": "2026-12-17T14:00:50Z",
   "tilePerDeg": 10,
-  "ways": 96360,
-  "turnWays": 1440
+  "ways": 530968,
+  "turnWays": 1440,
+  "moctLinks": 434608,
+  "moctSource": "nodelink.zip"
 }
