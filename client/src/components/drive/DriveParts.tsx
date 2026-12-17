@@ -324,6 +324,8 @@ type NavCardProps = {
   activeLanes?: number[]
   /** 그림 옆 글자: '오른쪽 차로로' */
   laneText?: string | null
+  /** 차로 그림 아래 작은 글자: '추정'(차로 수로만 짐작) · '4차로'(지금 도로 차로 수) */
+  laneNote?: string | null
   /** 안내 종류별 그림 (없으면 maneuver 의 기본 화살표) */
   glyph?: Glyph
   /** 따라갈 노면 색깔 유도선 — 카드에 색 띠 + 가야 할 차로 칸을 이 색으로 */
@@ -347,7 +349,7 @@ const TURN_ICON: Record<Exclude<Maneuver | Turn, 'ic'>, IconName> = {
 /** 길안내 카드 아래 줄: 그다음 안내들 (그림 + 앞 안내에서 몇 m), 코칭 지점이면 잎 표시 */
 export type NavFollower = { glyph: Glyph; distance: string; leaf?: boolean }
 
-export function NavCard({ maneuver, title, toll, distance, followers = [], lanes = [], activeLanes = [], laneText, glyph, variant, guideLine }: NavCardProps) {
+export function NavCard({ maneuver, title, toll, distance, followers = [], lanes = [], activeLanes = [], laneText, laneNote, glyph, variant, guideLine }: NavCardProps) {
   const hasLanes = lanes.length > 0
   return (
     <section
@@ -394,12 +396,24 @@ export function NavCard({ maneuver, title, toll, distance, followers = [], lanes
             ))}
           </div>
           {hasLanes && (
-            <div className="nc__lanes" role="img" aria-label={laneText ? `차로 안내: ${laneText} 이동` : '차로 안내'}>
-              {lanes.map((l, i) => (
-                <span key={i} className={`nc__lane ${activeLanes.includes(i) ? 'nc__lane--on' : ''}`}>
-                  {l !== 'none' && <SheetIcon name={LANE_SHEET[l]} size={22} tight />}
-                </span>
-              ))}
+            <div className="nc__lanebox">
+              <div
+                className={`nc__lanes ${activeLanes.length ? '' : 'nc__lanes--road'}`}
+                role="img"
+                aria-label={laneText ? `차로 안내: ${laneText} 이동${laneNote === '추정' ? ' (추정)' : ''}` : laneNote ? `지금 도로 ${laneNote}` : '차로 안내'}
+              >
+                {lanes.map((l, i) => (
+                  <span key={i} className={`nc__lane ${activeLanes.includes(i) ? 'nc__lane--on' : ''}`}>
+                    {l !== 'none' && <SheetIcon name={LANE_SHEET[l]} size={22} tight />}
+                  </span>
+                ))}
+              </div>
+              {(laneText || laneNote) && (
+                <div className="nc__lane-note">
+                  {laneText && <b>{laneText}</b>}
+                  {laneNote && <span className={laneNote === '추정' ? 'nc__lane-est' : undefined}>{laneNote}</span>}
+                </div>
+              )}
             </div>
           )}
         </div>

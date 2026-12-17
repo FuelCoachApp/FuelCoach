@@ -13,7 +13,7 @@ import { guideLineFor } from '../../lib/colorGuide'
 import { hipassLanesFor } from '../../lib/hipassLanes'
 import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
 import { cheonanCameras, roadKey } from '../../lib/cameras'
-import { fetchOsmLanes } from '../../lib/osmLanes'
+import { currentRoadLanes, fetchOsmLanes, loadLocalLanes } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, HazardSign, RouteProgress, ExitPanel, CarDistance, type HazardKind, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
@@ -371,8 +371,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const regionOf = useGuideRegions([rawGuide, rawAfter], guideDist, route?.path, geo?.cum)
   const guide = withDirection(rawGuide, regionOf(rawGuide))
   const afterGuide = withDirection(rawAfter, regionOf(rawAfter))
-  // 차로 안내: 도는 방향으로 왼쪽 · 오른쪽 차로 (회전 600m · 고속도로 1.2km 앞부터 카드에 그림)
-  // 실제 차로(OSM turn:lanes)가 있을 때만 차로 안내 (lib/osmLanes)
+  // 차로 안내 (lib/osmLanes, 오픈스트리트맵 차로 데이터 — 천안 시내는 앱에 넣어 둔 파일)
+  //   회전 600m · 고속도로 1.2km 앞부터: 갈 차로 (화살표 데이터가 있으면 정확하게, 차로 수만 있으면 '맨 왼쪽 · 맨 오른쪽 차로' 추정)
+  //   그 밖에는: 지금 달리는 도로의 이 방향 차로 수를 계속 보여 줘요
   const laneKey = guide && geo && route ? `${guide.alongM.toFixed(0)}:${guide.turn}:${route.path.length}` : ''
   const laneNear = !!guide && guideDist <= 1500
   const [osmLane, setOsmLane] = useState<{ key: string; hint: LaneHint | null } | null>(null)
@@ -385,9 +386,26 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [laneKey, laneNear])
-  // 차로 정보가 없는 곳은 차로 안내(카드 차로 줄 · 아래 차로 바 · 차로 음성)를 하지 않고 위 회전 안내만 해요
+  // 차로 정보가 없는 곳은 차로 안내(카드 차로 줄 · 차로 음성)를 하지 않고 위 회전 안내만 해요
   const laneFor = guide && osmLane?.key === laneKey ? osmLane.hint : null
   const lane = guide && guideDist <= laneShowM(guide) ? laneFor : null
+  // 지금 달리는 도로의 차로 수 (약 10m · 10° 움직일 때마다 다시 찾아요)
+  const [lanesReady, setLanesReady] = useState(false)
+  useEffect(() => {
+    loadLocalLanes().then((d) => setLanesReady(!!d))
+  }, [])
+  const laneRoadKey = shownPos && shownHeading !== null && shownHeading !== undefined ? `${shownPos[0].toFixed(4)},${shownPos[1].toFixed(4)},${Math.round(shownHeading / 10)}` : ''
+  const roadLanes = useMemo(
+    () => (lanesReady && laneRoadKey && shownPos ? currentRoadLanes(shownPos, shownHeading ?? null) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lanesReady, laneRoadKey],
+  )
+  // 카드 차로 줄: 갈 차로 안내가 있으면 그것, 없으면 지금 도로의 차로 수 (빈 칸 — 차로별 화살표는 모르니까 그리지 않아요)
+  const cardLanes = lane
+    ? { lanes: lane.lanes, active: lane.active, text: lane.text, note: lane.estimated ? '추정' : null }
+    : roadLanes && roadLanes.count >= 2 && roadLanes.count <= 10
+      ? { lanes: Array.from({ length: roadLanes.count }, () => 'none' as const), active: [] as number[], text: null, note: `${roadLanes.count}차로` }
+      : null
   // 고속도로 출구 · 분기점 노면 색깔 유도선 (2km 앞부터, 한국도로공사 데이터에 있을 때만)
   const guideLine = guide && guideDist <= 2000 ? guideLineFor(guide) : null
   // 지도 위 도는 지점 옆 차로 그림 (티맵처럼)
@@ -940,9 +958,10 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
             distance={formatDistance(guideDist)}
             followers={followers}
             glyph={guide.glyph}
-            lanes={lane?.lanes}
-            activeLanes={lane?.active}
-            laneText={lane?.text}
+            lanes={cardLanes?.lanes}
+            activeLanes={cardLanes?.active}
+            laneText={cardLanes?.text}
+            laneNote={cardLanes?.note}
             guideLine={guideLine}
           />
         )}
