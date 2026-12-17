@@ -8,12 +8,14 @@ import { speak } from '../lib/voice'
 
 const AGAIN_MS = 10 * 60 * 1000 // 같은 카메라는 10분 안에 다시 알리지 않아요 (재탐색 · 신호 대기 등)
 const RECENT_MS = 15_000 // 이 안에 알린 카메라는 코칭 음성이 위치를 다시 말하지 않게
+const CAMERA_GAP_MS = 8_000 // 다른 카메라라도 이 간격 안에서는 연달아 읽지 않아요
 
 /**
  * @returns said(id): 그 카메라를 방금(15초 안에) 길안내 음성으로 알렸는지
  */
 export function useCameraVoice(upcoming: Upcoming[], speedKmh: number, on: boolean, volume: number) {
   const said = useRef(new Map<string, number>()) // 카메라 id → 알린 시각
+  const lastSpokeAt = useRef(0)
   const reach = cameraAnnounceM(speedKmh)
   const now = Date.now()
   // 알릴 거리 안에 들어온 카메라 중 가장 가까운 것 (30m 안쪽은 너무 늦어서 건너뛰어요)
@@ -26,7 +28,10 @@ export function useCameraVoice(upcoming: Upcoming[], speedKmh: number, on: boole
 
   useEffect(() => {
     if (!cam || !on || volume <= 0) return
-    said.current.set(cam.point.id, Date.now())
+    const ts = Date.now()
+    if (ts - lastSpokeAt.current < CAMERA_GAP_MS) return
+    lastSpokeAt.current = ts
+    said.current.set(cam.point.id, ts)
     speak(cameraVoice(cam.point, cam.distM), volume)
     // 새 카메라가 알릴 거리에 들어올 때만
     // eslint-disable-next-line react-hooks/exhaustive-deps

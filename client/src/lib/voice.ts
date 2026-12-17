@@ -161,6 +161,8 @@ type Item = { text: string; volume: number; clip: Promise<string> | null; front?
 const queue: Item[] = []
 let currentFront = false // 지금 읽는 문장이 길안내(front)인지
 let playing = false
+let lastSpokeAt = 0 // 마지막 음성(길안내·코칭)이 시작/끝난 시각
+let lastGuideAt = 0 // 마지막 길안내(front) 음성이 시작/끝난 시각
 let session = 0 // 끊을 때마다 올려서, 끊기 전에 시작한 재생은 무시해요
 let player: HTMLAudioElement | null = null
 let lastUtterance: SpeechSynthesisUtterance | null = null // 읽는 도중에 사라지지 않게 잡아 둬요
@@ -272,8 +274,12 @@ async function playNext() {
   }
   if (!playing) holdAudio()
   playing = true
+  lastSpokeAt = Date.now()
+  if (item.front) lastGuideAt = lastSpokeAt
   const my = session
   const next = () => {
+    lastSpokeAt = Date.now()
+    if (item.front) lastGuideAt = lastSpokeAt
     if (my === session) void playNext()
   }
   // 차례를 기다리는 동안 이미 지나간 안내(예: 300m 앞이라고 하기엔 너무 가까워짐)는 읽지 않아요
@@ -374,6 +380,20 @@ export function speak(text: string, volume: number, interrupt = false, opts: Spe
 export function prefetchSpeech(text: string) {
   if (typeof window === 'undefined' || cloudOff || !text.trim()) return
   for (const part of splitSentences(text)) fetchClip(part).catch(() => {})
+}
+
+export function isGuideSpeaking() {
+  return (playing && currentFront) || queue.some((q) => q.front)
+}
+
+export function msSinceGuideVoice() {
+  if (isGuideSpeaking()) return 0
+  return lastGuideAt ? Date.now() - lastGuideAt : Infinity
+}
+
+export function msSinceAnyVoice() {
+  if (playing || queue.length > 0) return 0
+  return lastSpokeAt ? Date.now() - lastSpokeAt : Infinity
 }
 
 export function stopSpeaking() {

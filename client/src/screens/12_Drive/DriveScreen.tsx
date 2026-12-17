@@ -43,7 +43,7 @@ import { useMotionSensors } from '../../hooks/useMotionSensors'
 import { useSlopeCoach } from '../../hooks/useSlopeCoach'
 import { useCameraFlash } from '../../hooks/useCameraFlash'
 import { useCameraVoice } from '../../hooks/useCameraVoice'
-import { ding, prefetchSpeech, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
+import { ding, msSinceAnyVoice, msSinceGuideVoice, prefetchSpeech, speak, stopSpeaking, voiceSettings } from '../../lib/voice'
 import { PlaceSearch } from '../../components/search/PlaceSearch'
 import { Button } from '../../components/ui'
 import { shortAddress, type Place } from '../../lib/recentSearch'
@@ -75,7 +75,15 @@ const TURN_WINDOW_M = 10 // 지도를 돌릴 방향을 내 차 앞뒤 몇 m 사�
 const STRAIGHT_WINDOW_M = 25 // 근처(40m)에 회전 안내가 없으면 더 넓게 봐요 — 경로선의 자잘한 꺾임에 화살표가 좌우로 흔들리지 않게
 const TURN_NEAR_M = 40
 const HEADING_BACK_RESET_M = 30 // 방향 재는 위치가 이보다 크게 뒤로 가면(재탐색 · 새 경로) 그 위치로 다시 잡아요
-const STRAIGHT_VOICE_M = 1500 // 다음 안내가 이만큼 넘게 멀면 '○○로를 따라 몇 킬로미터 직진입니다'
+const STRAIGHT_VOICE_M = 2500 // 다음 안내가 이만큼 넘게 멀면 '○○로를 따라 몇 킬로미터 직진입니다'
+/** 코칭 음성끼리 최소 간격(ms) — 짧은 시간에 여러 코칭이 몰릴 때 연달아 말하지 않게 */
+const COACH_VOICE_GAP_MS = 12_000
+/** 길안내 음성 바로 앞뒤(ms)에서는 코칭 음성 대신 짧은 '띵'으로 대체해요 */
+const GUIDE_COACH_GAP_MS = 6_000
+/** 효과음 '띵'끼리 최소 간격(ms) */
+const DING_GAP_MS = 4_000
+/** 덜 중요한 코칭은 화면 카드만 띄우고 소리는 빼요 */
+const SILENT_COACH_TYPES = new Set(['SIGNAL', 'CRUISE', 'DROWSY_REST'])
 const END_COUNTDOWN_S = 5 // 주행 종료를 누르고 실제로 끝나기까지
 const START_CONGESTION_SKIP_M = 100 // 경로 처음 이만큼 안에서 시작하는 서행 · 정체 구간은 코칭하지 않아요
 
@@ -522,22 +530,43 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const alertId = coachAlert?.id ?? null
   // 같은 지점은 1분 안에 다시 울리지 않아요 (알림이 잠깐 꺼졌다 켜져도 반복하지 않게)
   const announced = useRef(new Map<string, number>())
+  const lastCoachVoiceAt = useRef(0)
+  const lastDingAt = useRef(0)
   useEffect(() => {
     if (!coachAlert) return
     const now = Date.now()
     if (now - (announced.current.get(coachAlert.id) ?? -Infinity) < 60_000) return
     announced.current.set(coachAlert.id, now)
+    const playDing = () => {
+      if (!voice.coachOn || now - lastDingAt.current < DING_GAP_MS) return
+      lastDingAt.current = now
+      ding(voice.coachVol)
+    }
     if (coachAlert.style === 'chip') {
-      if (voice.coachOn) ding(voice.coachVol)
+      playDing()
       return
     }
+    const pointType = active?.point.type
     // 단속카메라는 제한속도를 넘을 때만 빨갛게 깜빡여요 (아래 overspeed). 나머지 코칭은 초록으로 한 번
-    if (active?.point.type !== 'CAMERA') firePulse('coach')
-    if (voice.coachOn) {
-      // 방금 길안내 음성으로 카메라 위치를 알렸으면, 위치는 빼고 코칭 문장만 이어서 읽어요 (끊지 않고)
-      if (active?.point.type === 'CAMERA' && cameraSaid(active.point.id)) speak(coachAlert.message, voice.coachVol)
-      else speak(coachAlert.voice, voice.coachVol)
+    if (pointType !== 'CAMERA') firePulse('coach')
+    // 신호등 · 정속 주행 · 졸음쉼터처럼 덜 중요한 코칭은 카드만 띄우고 소리는 빼요
+    if (!voice.coachOn || (pointType && SILENT_COACH_TYPES.has(pointType))) return
+
+    // 길안내 음성 직전·직후거나, 다른 음성이 방금 나온 직후면 긴 문장 대신 짧은 '띵'으로 줄여요
+    const nearGuideVoice = msSinceGuideVoice() < GUIDE_COACH_GAP_MS
+    const voiceBusy = msSinceAnyVoice() < 3_500
+    const coachTooSoon = now - lastCoachVoiceAt.current < COACH_VOICE_GAP_MS
+    const critical = pointType === 'CAMERA' || pointType === 'SCHOOL_ZONE'
+
+    if (nearGuideVoice || (!critical && (coachTooSoon || voiceBusy))) {
+      playDing()
+      return
     }
+
+    lastCoachVoiceAt.current = now
+    // 방금 길안내 음성으로 카메라 위치를 알렸으면, 위치는 빼고 코칭 문장만 이어서 읽어요 (끊지 않고)
+    if (pointType === 'CAMERA' && active && cameraSaid(active.point.id)) speak(coachAlert.message, voice.coachVol)
+    else speak(coachAlert.voice, voice.coachVol)
     // 알림이 새로 뜰 때만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertId])
