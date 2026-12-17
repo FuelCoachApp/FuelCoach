@@ -94,6 +94,7 @@ export const POLICIES: Record<PolicyId, Policy> = {
         '길찾기: 카카오모빌리티 길찾기 API',
         '경사(고도): Copernicus DEM GLO-90 (© DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA) via Open-Meteo.com — CC BY 4.0',
         '도로안전표지(굽은도로 · 오르막 · 내리막 · 과속방지턱): 공공데이터포털 전국도로안전표지표준데이터',
+        '차로 수 · 차로별 화살표 · 제한속도: © OpenStreetMap contributors — Open Database License(ODbL) 1.0 (openstreetmap.org/copyright). 천안 시내 차로 정보는 2026년 12월에 받아 앱에 넣어 두었어요.',
         '글꼴: Noto Sans KR — SIL Open Font License 1.1',
       ] },
       { heading: 'MIT License 전문', body: [
