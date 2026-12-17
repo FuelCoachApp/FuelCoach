@@ -33,7 +33,8 @@ export async function fetchLaneData({ dir, force = false }) {
       continue
     }
     if (typeof o.k !== 'string' || !TILE_NAME.test(o.k) || !Array.isArray(o.ways)) continue
-    await writeFile(path.join(tmp, `${o.k}.json`), JSON.stringify({ ways: o.ways }))
+    // ways: 오픈스트리트맵 길, m: 국토교통부 표준노드링크 (압축 배열)
+    await writeFile(path.join(tmp, `${o.k}.json`), JSON.stringify(Array.isArray(o.m) ? { ways: o.ways, m: o.m } : { ways: o.ways }))
     tiles++
   }
   if (!index || !tiles) throw new Error('받은 파일에 차로 정보가 없어요')

@@ -120,9 +120,11 @@ def simplify(pts, tol_m=2.0):
     return [p for p, k in zip(pts, keep) if k]
 
 
-def read_nodelink(zpath: str):
+def read_nodelink(zpath: str, min_lanes: int = 2):
     """국토교통부 표준노드링크 zip 의 MOCT_LINK → (id, tags, [[lon, lat], ...])
-    링크는 한 방향 (그려진 순서 = 달리는 방향), LANES = 그 방향 차로 수. id 는 OSM 과 안 겹치게 음수"""
+    링크는 한 방향 (그려진 순서 = 달리는 방향, 방향마다 따로 그려진 선), LANES = 그 방향 차로 수. id 는 OSM 과 안 겹치게 음수
+    min_lanes 미만은 빼요 — 전국 158만 링크 중 73%가 1차로라, 다 넣으면 Vercel 무료 정적 파일 한도(100MB)를 넘어요
+    (1차로 길은 어차피 차로 띠를 안 띄워요)"""
     import io
     import zipfile
     try:
@@ -159,7 +161,7 @@ def read_nodelink(zpath: str):
         except ValueError:
             continue
         pts = sr.shape.points
-        if lanes < 1 or lanes > 12 or len(pts) < 2:
+        if lanes < min_lanes or lanes > 12 or len(pts) < 2:
             continue
         xs, ys = zip(*pts)
         lon, lat = tf.transform(xs, ys)
@@ -187,6 +189,7 @@ def main():
     args = ap.parse_args()
 
     tiles: dict[str, list] = {}
+    moct: dict[str, list] = {}  # 칸 → 표준노드링크 압축 배열 [차로수, x0, y0, dx1, dy1, ...] (좌표 1e-5도 정수, 앞 점과의 차이)
     n_ways = n_turn = n_moct = 0
     sources = [read_ways(args.src)] + ([read_nodelink(args.nodelink)] if args.nodelink else [])
     for wid, tags, coords in (w for src in sources for w in src):
@@ -195,11 +198,21 @@ def main():
         if not any(tags.get(k) for k in LANE_KEYS):
             continue
         t = {k: v for k, v in tags.items() if k in KEEP}
+        keys = {tile_key(lon, lat) for lon, lat in coords}
+        if t.get("src") == "moct":
+            xs = [round(lon * 1e5) for lon, _ in coords]
+            ys = [round(lat * 1e5) for _, lat in coords]
+            arr = [int(t["lanes"]), xs[0], ys[0]]
+            for i in range(1, len(xs)):
+                arr += [xs[i] - xs[i - 1], ys[i] - ys[i - 1]]
+            for k in keys:
+                moct.setdefault(k, []).append(arr)
+            n_ways += 1
+            n_moct += 1
+            continue
         flat = []
-        keys = set()
         for lon, lat in coords:
             flat += [round(lon, 5), round(lat, 5)]
-            keys.add(tile_key(lon, lat))
         way = {"id": wid, "t": t, "g": flat}
         for k in keys:  # 칸 경계를 넘는 길은 걸친 칸마다 넣어요 (앱에서 id 로 하나만 써요)
             tiles.setdefault(k, []).append(way)
@@ -220,27 +233,33 @@ def main():
         "moctLinks": n_moct,
         "moctSource": Path(args.nodelink).name if args.nodelink else None,
     }
-    index = {**meta, "tiles": sorted(tiles)}
+    all_keys = sorted(set(tiles) | set(moct))
+    index = {**meta, "tiles": all_keys}
 
     out = Path(args.out)
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
+    def tile_body(k):
+        ways = sorted(tiles.get(k, []), key=lambda w: w["id"])
+        return {"ways": ways, **({"m": moct[k]} if k in moct else {})}
+
     total = 0
-    for k, ways in tiles.items():
-        ways.sort(key=lambda w: w["id"])
-        body = json.dumps({"ways": ways}, ensure_ascii=False, separators=(",", ":"))
+    for k in all_keys:
+        body = json.dumps(tile_body(k), ensure_ascii=False, separators=(",", ":"))
         (out / f"{k}.json").write_text(body, encoding="utf-8")
         total += len(body.encode("utf-8"))
     (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"[저장] {out} — 길 {n_ways:,}개 (차로 화살표 있는 길 {n_turn:,}개, 표준노드링크 {n_moct:,}개), 칸 {len(tiles):,}개, {total / 1024 / 1024:.1f}MB")
+    print(f"[저장] {out} — 길 {n_ways:,}개 (차로 화살표 있는 길 {n_turn:,}개, 표준노드링크 {n_moct:,}개), 칸 {len(all_keys):,}개, {total / 1024 / 1024:.1f}MB")
+    if total > 80 * 1024 * 1024:
+        print("[주의] 80MB 가 넘어요 — Vercel 무료(Hobby) 정적 파일 한도 100MB 에 가까워요")
 
     if args.pack:
         # 첫 줄: 목록, 그다음 줄마다 칸 하나 — client/scripts/laneData.mjs 가 펼쳐요
         with gzip.open(args.pack, "wt", encoding="utf-8", compresslevel=9) as f:
             f.write(json.dumps({"index": index}, ensure_ascii=False, separators=(",", ":")) + "\n")
-            for k in sorted(tiles):
-                f.write(json.dumps({"k": k, "ways": tiles[k]}, ensure_ascii=False, separators=(",", ":")) + "\n")
+            for k in all_keys:
+                f.write(json.dumps({"k": k, **tile_body(k)}, ensure_ascii=False, separators=(",", ":")) + "\n")
         print(f"[묶음] {args.pack} — {Path(args.pack).stat().st_size / 1024 / 1024:.1f}MB")
         Path(args.pack).with_name("lanes-version.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 

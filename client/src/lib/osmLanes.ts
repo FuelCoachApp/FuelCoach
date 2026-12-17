@@ -142,11 +142,12 @@ const isOfficial = (w: OsmWay) => w.tags?.src === 'moct'
 const hasTurnTag = (w: OsmWay) => !!(w.tags && (w.tags['turn:lanes'] || w.tags['turn:lanes:forward'] || w.tags['turn:lanes:backward']))
 
 /**
- * 차로 수를 볼 길: 표준노드링크(공식)가 근처(20m — 길 가운데 선이라 넓은 길은 경로선과 조금 떨어져요)에 있으면 그것,
- * 없으면 오픈스트리트맵(15m)
+ * 차로 수를 볼 길: 표준노드링크(공식, 2차로 이상만 들어 있어요)가 12m 안에 있으면 그것, 없으면 오픈스트리트맵(15m)
+ *   표준노드링크는 방향마다 그 차도 위에 따로 그려져 있어서 경로선과 가까워요. 12m 로 좁게 봐서 옆 측도(1차로라 데이터에 없음)에서
+ *   본선 차로 수를 잘못 집지 않게 해요
  */
 function pickRoad(ways: OsmWay[], p: LngLat, heading: number) {
-  return pickWay(ways.filter(isOfficial), p, heading, 20) ?? pickWay(ways.filter((w) => !isOfficial(w)), p, heading, 15)
+  return pickWay(ways.filter(isOfficial), p, heading, 12) ?? pickWay(ways.filter((w) => !isOfficial(w)), p, heading, 15)
 }
 
 /**
@@ -198,6 +199,7 @@ type Tile = { grid: Map<string, OsmWay[]>; used: number }
 let indexJob: Promise<Set<string> | null> | null = null
 let tileIndex: Set<string> | null | undefined // undefined: 아직, null: 목록 없음 (예전 방식)
 const tiles = new Map<string, Tile>()
+let officialSeq = 0 // 표준노드링크 링크마다 붙이는 번호 (칸 경계에 걸쳐 두 칸에 있으면 두 번 들어가도 결과는 같아요)
 const tileJobs = new Map<string, Promise<Tile | null>>()
 
 // 칸을 새로 받으면 화면에 알려요 (주행 화면이 지금 도로 차로 수를 다시 찾게)
@@ -240,17 +242,30 @@ function loadTile(key: string): Promise<Tile | null> {
     try {
       const res = await fetch(`${BASE}/${key}.json`)
       if (!res.ok) return null
-      const raw = (await res.json()) as { ways: { id: number; t: Record<string, string>; g: number[] }[] }
+      const raw = (await res.json()) as { ways: { id: number; t: Record<string, string>; g: number[] }[]; m?: number[][] }
       const grid = new Map<string, OsmWay[]>()
-      for (const w of raw.ways) {
-        const geometry = []
-        for (let i = 0; i + 1 < w.g.length; i += 2) geometry.push({ lon: w.g[i], lat: w.g[i + 1] })
-        const way: OsmWay = { id: w.id, tags: w.t, geometry }
-        new Set(geometry.map((n) => cellKey(n.lon, n.lat))).forEach((k) => {
+      const add = (way: OsmWay) =>
+        new Set((way.geometry ?? []).map((n) => cellKey(n.lon, n.lat))).forEach((k) => {
           const list = grid.get(k)
           if (list) list.push(way)
           else grid.set(k, [way])
         })
+      for (const w of raw.ways) {
+        const geometry = []
+        for (let i = 0; i + 1 < w.g.length; i += 2) geometry.push({ lon: w.g[i], lat: w.g[i + 1] })
+        add({ id: w.id, tags: w.t, geometry })
+      }
+      // 국토교통부 표준노드링크: [차로수, x0, y0, dx1, dy1, ...] (1e-5도 정수, 앞 점과의 차이) — 한 방향 링크
+      for (const a of raw.m ?? []) {
+        let x = a[1]
+        let y = a[2]
+        const geometry = [{ lon: x / 1e5, lat: y / 1e5 }]
+        for (let i = 3; i + 1 < a.length; i += 2) {
+          x += a[i]
+          y += a[i + 1]
+          geometry.push({ lon: x / 1e5, lat: y / 1e5 })
+        }
+        add({ id: -++officialSeq, tags: { highway: 'road', oneway: 'yes', lanes: String(a[0]), src: 'moct' }, geometry })
       }
       const tile = { grid, used: Date.now() }
       tiles.set(key, tile)
