@@ -52,6 +52,20 @@ pip install -r requirements.txt
 - 저장 형식: `type: "CAMERA"`, `location: {type: "Point", coordinates: [경도, 위도]}`, `attrs`(제한속도, 단속구분, 방향 등)
 - 방지턱·졸음쉼터·급커브도 같은 형식으로 `type`만 바꿔서 넣으면 서버 길찾기 응답에 자동으로 함께 나와요.
 
+## 단속카메라 찍는 방향 채우기 (`camera_directions.py`)
+
+앱(주행 화면)은 이제 서버 DB 대신 `client/src/data/cheonanCameras.json`(천안 카메라 공공데이터)을 써요.
+이 스크립트는 카메라마다 **어느 방향으로 달리는 차를 찍는지**(`dirs`)를 채워서, 반대편 차로 카메라가 안내되지 않게 해요.
+
+1. 공공데이터포털 **충청남도_전국무인교통단속카메라 정보**(15118678) CSV를 `raw/`에 넣어요.
+2. `server/.env`에 `KAKAO_REST_API_KEY`가 있어야 해요 (설치장소 글의 `(A→B)` 지명을 카카오 장소 검색으로 찾아요).
+3. 미리보기 → 실행 → 바뀐 `client/src/data/cheonanCameras.json`을 커밋해서 올려요.
+   ```bash
+   python camera_directions.py raw/파일이름.csv --dry-run
+   python camera_directions.py raw/파일이름.csv
+   ```
+- 지명을 못 찾거나, 두 지명 방향이 안 맞거나, 같은 자리에 반대 방향 카메라가 있으면 `null`(양방향으로 안내)로 둬요.
+
 ## 차종·공인연비 넣기 (`load_car_models.py`)
 
 내 차 등록·수정 화면의 **제조사 → 차 이름 → 연식 → 엔진** 목록과 **공인연비(복합·도심·고속)** 가 이 데이터에서 나와요. 서버 `GET /api/car-models` 로 화면에 보여 줘요.

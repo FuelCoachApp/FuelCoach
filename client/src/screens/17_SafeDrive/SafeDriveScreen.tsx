@@ -75,7 +75,7 @@ export function SafeDriveScreen() {
       .map((p) => ({ point: p, distM: distanceM(here, [p.x, p.y]), dir: bearingDeg(here, [p.x, p.y]) }))
       .filter((u) => angleDiff(u.dir, heading) <= AHEAD_DEG || u.distM < 25)
       // 찍는 방향이 정해진 카메라(직접 추가한 것)는 그 방향으로 달릴 때만
-      .filter((u) => u.point.attrs?.heading === undefined || angleDiff(heading, u.point.attrs.heading) <= 60)
+      .filter((u) => u.point.attrs?.heading === undefined || angleDiff(heading, u.point.attrs.heading) <= (u.point.attrs.headingTol ?? 60))
       .map(({ point, distM }) => ({ point, distM }))
   }, [live.pos, live.heading, nearby.points])
   const latchedCoach = useRef(new Map<string, number>()).current // 한 번 시작한 코칭은 지나칠 때까지
