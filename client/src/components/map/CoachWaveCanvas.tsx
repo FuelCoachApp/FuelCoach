@@ -11,6 +11,8 @@ type Pt = { x: number; y: number }
 /** 방향 화살표 후보를 경로를 따라 이 간격(m)마다 고정해 두고, 화면에서 대략 이만큼(px) 간격이 되도록 2^k 개마다 하나씩 그려요 */
 const ARROW_STEP_M = 20
 const ARROW_GAP_PX = 70
+/** 카메라·출발/도착·코칭 표시물 중심에서 이 반경(px) 안쪽에는 화살표를 그리지 않아요 */
+const ARROW_AVOID_PX = 26
 
 export function CoachWaveCanvas({
   sections,
@@ -20,6 +22,7 @@ export function CoachWaveCanvas({
   corners,
   traveledM,
   carAt,
+  avoidPoints,
   style,
 }: {
   sections: LngLat[][] | null | undefined
@@ -35,6 +38,8 @@ export function CoachWaveCanvas({
   traveledM?: number | null
   /** 화면에 고정된 내 차 자리 (캔버스 안 비율, 따라가기 중일 때) — 회색을 매 프레임 이 자리에서 딱 끊어요 */
   carAt?: { fx: number; fy: number } | null
+  /** 카메라·출발/도착 등 지도 위 아이콘 좌표 — 이 근처에서는 진행 방향 화살표를 건너뛰어요 */
+  avoidPoints?: LngLat[] | null
   style?: CSSProperties
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -44,6 +49,8 @@ export function CoachWaveCanvas({
   traveledRef.current = traveledM ?? 0
   const carAtRef = useRef(carAt)
   carAtRef.current = carAt // 화살표 간격 단계 (2^level 개마다 하나)
+  const avoidRef = useRef<LngLat[]>(avoidPoints ?? [])
+  avoidRef.current = avoidPoints ?? []
   projectRef.current = project
   const key = (sections ?? []).map((p) => `${p[0]?.join(',')}>${p[p.length - 1]?.join(',')}`).join('|')
   const routeKey = routePath && routePath.length > 1 ? `${routePath.length}:${routePath[0].join(',')}:${routePath[routePath.length - 1].join(',')}` : ''
@@ -107,7 +114,7 @@ export function CoachWaveCanvas({
     const draw = (now: number) => {
       let travNow = traveledRef.current
       raf = requestAnimationFrame(draw)
-      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      const dpr = Math.min(3, window.devicePixelRatio || 1)
       const w = canvas.clientWidth
       const h = canvas.clientHeight
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -274,10 +281,30 @@ export function CoachWaveCanvas({
           levelRef.current = L
         }
         const every = 2 ** levelRef.current
+        // 카메라·출발/도착·내 차 아이콘 근처에서는 화살표를 건너뛰어요 (아이콘 위에 겹치지 않게)
+        const avoidScr: Pt[] = []
+        for (const p of avoidRef.current) {
+          const s = projectRef.current(p)
+          if (s && Number.isFinite(s.x) && Number.isFinite(s.y) && s.x >= -40 && s.y >= -40 && s.x <= w + 40 && s.y <= h + 40) {
+            avoidScr.push(s)
+          }
+        }
+        if (car) avoidScr.push({ x: car.fx * w, y: car.fy * h })
+        const avoidSq = ARROW_AVOID_PX * ARROW_AVOID_PX
         for (let i = 0; i < marks.length; i++) {
           if ((i + 1) % every !== 0 || markAt[i] < travNow) continue
           const a = scr[i]
           if (!a || !Number.isFinite(a.x) || a.x < -20 || a.y < -20 || a.x > w + 20 || a.y > h + 20) continue
+          let blocked = false
+          for (let j = 0; j < avoidScr.length; j++) {
+            const dx = a.x - avoidScr[j].x
+            const dy = a.y - avoidScr[j].y
+            if (dx * dx + dy * dy < avoidSq) {
+              blocked = true
+              break
+            }
+          }
+          if (blocked) continue
           const b = projectRef.current(marks[i][1])
           if (!b) continue
           const ang = Math.atan2(b.y - a.y, b.x - a.x)

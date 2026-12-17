@@ -34,12 +34,14 @@ async function routeCoachingPoints(route) {
     if (p.type === 'CURVE') {
       if (curves.some((c) => c.alongM >= p.alongM - 50 && c.alongM <= p.alongM + 250)) continue;
     } else if (p.type === 'UPHILL' || p.type === 'DOWNHILL') {
-      const run = slopeNear(slopes, p.alongM, p.type);
+      // 오르막 코칭은 보내지 않아요. 도로안전표지는 방향 정보가 없어 반대 방향(실제 내리막)에 서 있을 수도 있어서
+      // 현재 주행 방향의 고도가 내리막인 경우에만 'DOWNHILL' 로 확인해 남겨요.
+      const run = slopeNear(slopes, p.alongM, 'DOWNHILL');
       if (!run) continue;
       const { s } = slopes.profile;
-      const dup = slopes.points.some((q) => q.type === p.type && q.alongM <= s[run.b] && q.alongM + (q.attrs.lengthM || 0) >= s[run.a]);
+      const dup = slopes.points.some((q) => q.type === 'DOWNHILL' && q.alongM <= s[run.b] && q.alongM + (q.attrs.lengthM || 0) >= s[run.a]);
       if (dup) continue;
-      kept.push({ ...p, attrs: { ...p.attrs, gradePct: round1(run.grade * 100), lengthM: Math.round(run.lengthM), source: 'sign' } });
+      kept.push({ ...p, type: 'DOWNHILL', attrs: { ...p.attrs, gradePct: round1(run.grade * 100), lengthM: Math.round(run.lengthM), source: 'sign' } });
       continue;
     }
     kept.push(p);

@@ -157,7 +157,7 @@ async function analyzeSlopes(path) {
   const filled = fillGaps(elevations);
   const profile = { s: samples.map((x) => x.s), p: samples.map((x) => x.p), e: smooth(filled, step), r: median3(filled), step };
   const points = findRuns(profile, STRICT)
-    .filter((r) => profile.s[r.a] >= START_SKIP_M && total - profile.s[r.a] >= END_SKIP_M)
+    .filter((r) => r.dir < 0 && profile.s[r.a] >= START_SKIP_M && total - profile.s[r.a] >= END_SKIP_M)
     .map((r) => toPoint(r, profile, source));
   return { source, points, profile, loose: findRuns(profile, LOOSE) };
 }

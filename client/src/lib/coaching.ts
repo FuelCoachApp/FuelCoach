@@ -64,11 +64,9 @@ const RULES: Record<string, Rule> = {
   CAMERA: { target: '앞 단속카메라', message: LIFT, short: '단속카메라', style: 'card' },
   SCHOOL_ZONE: { target: '앞 어린이보호구역', message: LIFT, short: '어린이보호구역', style: 'card' },
   CURVE: { target: '앞 급커브', message: LIFT, short: '급커브', style: 'card' },
-  // 내리막: 고개 마루에 닿을 때 발을 떼면 내리막에서 연료를 안 쓰고(연료 차단) 관성으로 내려가요
+  // 내리막길: 고개 마루에 닿을 때 발을 떼면 내리막에서 연료를 안 쓰고(연료 차단) 관성으로 내려가요
   //   예전엔 8초 앞(아직 오르막)에서 '발을 떼세요'가 나와서 오르막에서 발을 떼라는 것처럼 들렸어요 → 마루 바로 앞(약 2초)에서
-  DOWNHILL: { leadS: 2, leadMinM: 25, target: '앞 내리막', message: '발을 떼고 관성으로 내려가세요', short: '내리막', style: 'card' },
-  // 오르막: 페달을 더 밟아 속도를 지키려 하면 연료를 많이 써요 → 속도가 조금 줄어도 그대로
-  UPHILL: { leadS: 6, target: '앞 오르막', message: '페달을 더 밟지 말고 그대로 가세요', short: '오르막', style: 'card' },
+  DOWNHILL: { leadS: 2, leadMinM: 25, target: '앞 내리막길', message: '발을 떼고 관성으로 내려가세요', short: '내리막길', style: 'card' },
   SIGNAL: { target: '앞 신호등', message: LIFT, short: '신호등', style: 'card' },
   TURN: { target: '앞 회전', message: LIFT, short: '회전', style: 'card', shortVoice: true },
   UTURN: { target: '앞 유턴', message: LIFT, short: '유턴', style: 'card', shortVoice: true },
@@ -131,6 +129,7 @@ export function coachTargetKmh(point: CoachPoint) {
 
 /** 지금 속도에서 몇 m 앞부터 코칭할지. 이미 목표 속도 이하면 0 (코칭할 필요 없어요) */
 export function alertDistance(point: CoachPoint, speedKmh: number) {
+  if (point.type === 'UPHILL') return 0
   const r = ruleOf(point.type)
   if (r.minKmh !== undefined && speedKmh < r.minKmh) return 0
   if (r.alertM !== undefined) return r.alertM
@@ -154,9 +153,9 @@ export function alertText(point: CoachPoint, distM: number) {
     const len = formatDistance(Number(point.attrs?.lengthM) || 0)
     return { distance: len, target, message: r.message, style: r.style, badge: '정속 주행 코칭', voice: `앞으로 ${spokenDistance(len)} 막힘 없는 길입니다. ${r.message}.` }
   }
-  // 내리막: 마루 바로 앞이라 거리 대신 '곧'
+  // 내리막길: 마루 바로 앞이라 거리 대신 '곧'
   if (point.type === 'DOWNHILL') {
-    return { distance, target, message: r.message, style: r.style, voice: `곧 내리막입니다. 가속 페달에서 ${r.message}.` }
+    return { distance, target, message: r.message, style: r.style, voice: `곧 내리막길입니다. 가속 페달에서 ${r.message}.` }
   }
   // 졸음쉼터: '1킬로미터 앞 ○○졸음쉼터입니다.' (이름을 모르면 '졸음쉼터')
   if (point.type === 'DROWSY_REST') {

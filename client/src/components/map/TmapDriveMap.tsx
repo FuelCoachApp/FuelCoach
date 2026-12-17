@@ -545,18 +545,21 @@ export default function TmapDriveMap({
     const map = mapRef.current
     const T = window.Tmapv3
     if (!ready || !map || !T || !markers?.length) return
-    const list = markers.map(
-      (m) =>
-        new T.Marker({
-          position: new T.LatLng(m.y, m.x),
-          iconHTML: markerHTML(m),
-          anchor: 'center',
-          zIndex: 50,
-          map,
-        }),
-    )
+    const list = markers
+      .filter((m) => m.type !== 'UPHILL')
+      .map(
+        (m) =>
+          new T.Marker({
+            position: new T.LatLng(m.y, m.x),
+            iconHTML: markerHTML(m),
+            ...(m.type === 'CAMERA' ? { iconSize: new T.Size(34, 34) } : {}),
+            anchor: 'center',
+            zIndex: 50,
+            map,
+          }),
+      )
     return () => list.forEach(detach)
-  }, [ready, markers])
+  }, [ready, styleRev, markers])
 
   /* 5) 카메라 — 경로 전체 보기 또는 내 차 따라가기 */
   const engineRef = useRef<Engine | null>(null) // findEngine 결과 (없으면 티맵 공개 함수로)
@@ -832,6 +835,11 @@ export default function TmapDriveMap({
           corners={{ casing: darken(routeColor(), 0.38), casingW: 12, line: routeColor(), lineW: 8, segColors }}
           traveledM={traveledM}
           carAt={following && vehicle ? { fx: 0.5, fy: anchorY } : null}
+          avoidPoints={[
+            ...(markers ?? []).filter((m) => m.type !== 'UPHILL').map((m): LngLat => [m.x, m.y]),
+            ...(routePoints ?? []).map((rp) => routeEndOf(rp, path)),
+            ...(priceTags ?? []).map((t): LngLat => [t.x, t.y]),
+          ]}
         />
       ) : null}
       {canProject && mapLane ? <MapLaneChip lane={mapLane} project={projectWave} /> : null}

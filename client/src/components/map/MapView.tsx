@@ -237,8 +237,7 @@ export const MARKER_LABEL: Record<string, string> = {
   CURVE: '급커브',
   SIGNAL: '신호',
   SCHOOL_ZONE: '스쿨존',
-  DOWNHILL: '내리막',
-  UPHILL: '오르막',
+  DOWNHILL: '내리막길',
   CRUISE: '정속 주행',
 }
 /** 코칭 지점 표시물 HTML: 단속카메라는 제한속도 표지(빨간 원 + 숫자, 모르면 카메라 그림), 나머지는 이름표 */
@@ -562,6 +561,7 @@ export function MapView({
       drawn.push(overlay)
     }
     for (const m of markers ?? []) {
+      if (m.type === 'UPHILL') continue
       const wrap = document.createElement('div')
       wrap.innerHTML = markerHTML(m)
       const el = wrap.firstElementChild as HTMLElement
@@ -956,7 +956,20 @@ export function MapView({
           {/* 지도 판과 같은 크기 · 같은 회전으로 겹쳐서, 지도 판 기준 좌표가 그대로 맞아요 */}
           {/* 주행 화면: 코칭 물결 + 진행 방향 화살표 */}
           {state === 'ready' && driveView && (coachSections?.length || path) ? (
-            <CoachWaveCanvas sections={coachSections} routePath={path} project={projectWave} color={routeColor()} style={driveBoxStyle} traveledM={traveledM} carAt={headingUp && vehicle ? { fx: 0.5, fy: 0.5 } : null} />
+            <CoachWaveCanvas
+              sections={coachSections}
+              routePath={path}
+              project={projectWave}
+              color={routeColor()}
+              style={driveBoxStyle}
+              traveledM={traveledM}
+              carAt={headingUp && vehicle ? { fx: 0.5, fy: 0.5 } : null}
+              avoidPoints={[
+                ...(markers ?? []).filter((m) => m.type !== 'UPHILL').map((m): LngLat => [m.x, m.y]),
+                ...(routePoints ?? []).map((rp): LngLat => [rp.x, rp.y]),
+                ...(priceTags ?? []).map((t): LngLat => [t.x, t.y]),
+              ]}
+            />
           ) : null}
           {state === 'ready' && driveView && mapLane ? (
             <div className="map__lane-layer" style={driveBoxStyle}>

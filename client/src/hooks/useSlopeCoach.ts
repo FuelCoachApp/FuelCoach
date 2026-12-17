@@ -46,9 +46,9 @@ export function useSlopeCoach(gradePct: number | null, speedKmh: number, enabled
   return {
     id: `sensor-downhill:${s.n}`,
     distance: '지금',
-    target: '내리막',
+    target: '내리막길',
     message: '발을 떼고 관성으로 내려가세요',
     style: 'card',
-    voice: '내리막이에요. 가속 페달에서 발을 떼고 관성으로 내려가세요.',
+    voice: '내리막길이에요. 가속 페달에서 발을 떼고 관성으로 내려가세요.',
   }
 }
