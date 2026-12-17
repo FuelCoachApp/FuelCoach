@@ -253,8 +253,7 @@ export function upcomingLimit(upcoming: Upcoming[]) {
 
 /**
  * 단속카메라가 내 경로를 달리는 차를 찍는 카메라인지 (주행에 맞춰서 안 맞는 카메라는 빼요)
- *   1) 경로선에서 45m 넘게 떨어져 있으면 옆길 카메라 (공공데이터 좌표는 교차로 모퉁이에 찍혀 있기도 해서
- *      중앙분리대 있는 넓은 길은 내 차로에서 30m 넘게 떨어지기도 해요 — 예: 망향로 단대병원삼거리 약 33m)
+ *   1) 경로선에서 25m 넘게 떨어져 있으면 옆길 · 반대편 길 카메라
  *   2) 도는 교차로(50m 안) 근처인데, 카메라가 교차로에서 '들어오던 방향 그대로 직진한 쪽'에 있고
  *      내가 빠져나가는 쪽이 아니면 → 직진 차를 찍는 카메라 (좌회전 · 우회전하면 안 지나가요)
  */
@@ -266,7 +265,7 @@ export function cameraOnRoute(
   cum: number[],
 ) {
   if (!proj) return false
-  if (proj.offsetM > 45) return false
+  if (proj.offsetM > 25) return false
   for (const g of turns) {
     if (Math.abs(proj.alongM - g.alongM) > 50) continue
     const J = pointAlong(path, cum, g.alongM).point
