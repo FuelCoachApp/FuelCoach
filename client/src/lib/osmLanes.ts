@@ -1,6 +1,6 @@
 // 차로 정보 — OpenStreetMap(OSM) 데이터
 //   turn:lanes 태그 (예: left|through;right = [좌회전][직진+우회전]) 가 있으면 그대로 그려요 (정확)
-//   없고 차로 수(lanes)만 있으면 '맨 왼쪽 차로(좌회전 · 유턴) / 맨 오른쪽 차로(우회전 · 출구)'로 그려요 (추정 — 법규상 늘 맞는 차로)
+//   없고 차로 수(lanes)만 있으면 티맵처럼 칸마다 화살표를 채워요 — 도는 쪽 끝 차로(법규상 늘 맞는 차로)에 회전, 나머지 직진
 // 데이터는 전국 차로 타일(public/data/lanes — GitHub Actions 가 전국 OSM 으로 만들고 빌드 때 받아요, data/build_osm_lanes.py)에서
 //   지금 위치 · 다음 교차로 근처 칸만 받아 써요. 타일이 없을 때만 교차로마다 OSM 서버(overpass-api.de)에 물어봐요
 //   (무료 서버라 자주 거절 — 502 · 406). 2026-12 천안 시내: 도로 1,194개 중 화살표(turn:lanes)가 있는 건 10개뿐 → 대부분 '추정' 그림
@@ -148,7 +148,11 @@ function pickWayWithTag(ways: OsmWay[], before: LngLat, heading: number, junctio
   return pickWay(ways.filter((w) => w.tags && (w.tags['turn:lanes'] || w.tags['turn:lanes:forward'] || w.tags['turn:lanes:backward'])), before, heading, 12, junction)
 }
 
-/** 차로 수만 알 때: 법규상 늘 맞는 차로 — 좌회전 · 유턴 · 왼쪽 방향은 맨 왼쪽(1차로), 우회전 · 출구는 맨 오른쪽 */
+/**
+ * 차로 수만 알 때 (화살표 데이터가 없는 길 — 전국 98%): 티맵처럼 칸마다 화살표를 채워요
+ *   도는 쪽 끝 차로(좌회전 · 유턴 맨 왼쪽, 우회전 · 출구 맨 오른쪽 — 법규상 늘 맞는 차로)에 회전 화살표를 칠하고, 나머지는 직진 ↑
+ *   차로 수는 실제 데이터, 나머지 칸 화살표는 흔한 모양으로 채운 것 (estimated: true — 화면에는 따로 표시하지 않아요)
+ */
 export function estimatedLaneHint(count: number, turn: GuideOnPath['turn']): LaneHint | null {
   if (count < 2 || count > 10) return null
   const left = turn === 'left' || turn === 'uturn' || turn === 'bear-left'
@@ -159,9 +163,9 @@ export function estimatedLaneHint(count: number, turn: GuideOnPath['turn']): Lan
   const where = left ? '맨 왼쪽 차로' : '맨 오른쪽 차로'
   return {
     side: left ? 'left' : 'right',
-    lanes: Array.from({ length: count }, (_, i) => (i === idx ? arrow : 'none')),
+    lanes: Array.from({ length: count }, (_, i) => (i === idx ? arrow : 'up')),
     active: [idx],
-    text: where,
+    text: `${idx + 1}차로로`,
     voice: `${where}로 이동하세요.`,
     estimated: true,
     count,
@@ -289,7 +293,7 @@ function localWaysNear(p: LngLat) {
  * 지금 달리는 도로의 이 방향 차로 수 (모르면 null) — 회전 안내가 없을 때도 차로 수를 계속 보여 줘요.
  * 근처 칸을 아직 안 받았으면 받기 시작하고 null (다 받으면 subscribeLaneData 로 알려요)
  */
-export function currentRoadLanes(pos: LngLat, heading: number | null): { count: number; name?: string } | null {
+export function currentRoadLanes(pos: LngLat, heading: number | null): { count: number; name?: string; arrows?: LaneArrow[] } | null {
   if (heading === null) return null
   if (tileIndex === undefined) {
     void loadLaneIndex() // 다 받으면 subscribeLaneData 로 알려요
@@ -302,8 +306,12 @@ export function currentRoadLanes(pos: LngLat, heading: number | null): { count: 
   if (!keys.length || missing.includes(tileKeyOf(pos))) return null
   const hit = pickWay(localWaysNear(pos), pos, heading, 15)
   if (!hit) return null
-  const count = laneCountOf(hit.way.tags ?? {}, hit.dir)
-  return count ? { count, name: hit.way.tags?.name } : null
+  const tags = hit.way.tags ?? {}
+  // 이 길에 차로 화살표 데이터가 있으면 그대로 (번영로처럼), 없으면 차로 수만
+  const tag = turnTagOf(tags, hit.dir)
+  const arrows = tag ? parseTurnLanes(tag).map(laneArrow) : undefined
+  const count = arrows && arrows.length >= 2 ? arrows.length : laneCountOf(tags, hit.dir)
+  return count ? { count, name: tags.name, arrows: arrows && arrows.length === count ? arrows : undefined } : null
 }
 
 /* ---------- 교차로 차로 안내 ---------- */

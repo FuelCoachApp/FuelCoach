@@ -390,7 +390,7 @@ export function stageSayM(stage: VoiceStage) {
    카카오 길찾기(웹 API)는 실제 차로 수 · 차로별 화살표를 주지 않아요 (내비 앱 SDK에만 있어요).
    예전엔 흔한 3차로 모양([좌회전][직진][직진+우회전])을 그려서 실제 도로와 안 맞았어요.
    그래서 오픈스트리트맵 차로 데이터(lib/osmLanes)로 안내해요 — 차로별 화살표(turn:lanes)가 있으면 그대로,
-   차로 수만 있으면 '맨 왼쪽 차로(좌회전 · 유턴) / 맨 오른쪽 차로(우회전 · 출구)'만 칠하고 '추정'이라고 붙여요. 둘 다 없으면 안 해요 */
+   차로 수만 있으면 티맵처럼 칸마다 화살표를 채워요 (도는 쪽 끝 차로에 회전, 나머지 직진). 둘 다 없으면 안 해요 */
 export type LaneArrow = 'none' | 'up' | 'left' | 'right' | 'uturn' | 'bear-left' | 'bear-right' | 'up-left' | 'up-right'
 export type LaneHint = {
   side: 'left' | 'right'
@@ -401,7 +401,7 @@ export type LaneHint = {
   text: string
   /** 음성으로 읽는 말 */
   voice: string
-  /** 차로 화살표 데이터 없이 차로 수로만 짐작한 것 (맨 왼쪽 · 맨 오른쪽 차로) */
+  /** 차로 화살표 데이터 없이 차로 수로 채운 것 (도는 쪽 끝 차로 + 나머지 직진) — 화면에는 따로 표시 안 함 */
   estimated?: boolean
   /** 그 방향 차로 수 */
   count?: number

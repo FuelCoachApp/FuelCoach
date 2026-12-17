@@ -27,7 +27,7 @@ import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, point
 import { alertDistance, alertText, approachGradePct, cameraOnRoute, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
 import {
-  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, type LaneHint, roadNameAt, startStraightVoice, straightTarget, straightVoice,
+  CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, type LaneArrow, type LaneHint, roadNameAt, startStraightVoice, straightTarget, straightVoice,
   nearM, stageSayM, voiceStages, voiceTrigger, withDirection, type GuideOnPath,
 } from '../../lib/guidance'
 import { useGuideRegions, useHereName } from '../../lib/guideDirection'
@@ -405,11 +405,13 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lanesVer, laneRoadKey],
   )
-  // 카드 아래 차로 띠: 갈 차로 안내가 있으면 그것, 없으면 지금 도로의 차로 수 (빈 칸 — 차로별 화살표는 모르니까 그리지 않아요)
+  // 카드 아래 차로 띠 (티맵처럼 늘): 회전 앞이면 갈 차로 안내, 아니면 지금 달리는 길의 차로 (화살표 데이터가 없으면 직진 ↑)
+  //   표시 없는 차로(데이터에서 빈 칸)도 직진 ↑ 으로 채워요
+  const fillLanes = (ls: readonly LaneArrow[]) => ls.map((l) => (l === 'none' ? 'up' : l))
   const cardLanes = lane
-    ? { lanes: lane.lanes, active: lane.active, text: lane.text, note: lane.estimated ? '추정' : null }
+    ? { lanes: fillLanes(lane.lanes), active: lane.active, text: lane.text }
     : roadLanes && roadLanes.count >= 2 && roadLanes.count <= 10
-      ? { lanes: Array.from({ length: roadLanes.count }, () => 'none' as const), active: [] as number[], text: null, note: `${roadLanes.count}차로` }
+      ? { lanes: fillLanes(roadLanes.arrows ?? Array.from({ length: roadLanes.count }, () => 'up' as const)), active: [] as number[], text: null }
       : null
   // 고속도로 출구 · 분기점 노면 색깔 유도선 (2km 앞부터, 한국도로공사 데이터에 있을 때만)
   const guideLine = guide && guideDist <= 2000 ? guideLineFor(guide) : null
@@ -419,7 +421,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       lane && guide && route && geo
         ? {
             at: pointAlong(route.path, geo.cum, guide.alongM).point,
-            lanes: lane.lanes,
+            lanes: lane.lanes.map((l) => (l === 'none' ? 'up' : l)),
             active: lane.active,
             turnSide: (/left|uturn/.test(guide.turn) ? 'left' : 'right') as 'left' | 'right',
             lineColor: guideLine?.color ?? null,
@@ -988,7 +990,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
           />
         )}
         {guide && cardLanes && (
-          <LaneStrip lanes={cardLanes.lanes} active={cardLanes.active} text={cardLanes.text} note={cardLanes.note} color={guideLine?.color} />
+          <LaneStrip lanes={cardLanes.lanes} active={cardLanes.active} text={cardLanes.text} color={guideLine?.color} />
         )}
         <div className="drive-stack__row">
         <div className="drive-stack__side">

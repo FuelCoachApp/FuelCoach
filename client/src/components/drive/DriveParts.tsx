@@ -401,33 +401,27 @@ export function NavCard({ maneuver, title, toll, distance, followers = [], glyph
 
 /* ---------------- 차로 띠 (길안내 카드 바로 아래, 티맵처럼) ---------------- */
 /**
- * 길안내 카드는 깔끔하게 두고, 차로 그림은 그 아래 따로 띠로 보여 줘요 (lib/osmLanes)
- *   회전 600m(고속도로 1.2km) 앞부터: 갈 차로를 초록으로 + '1차로로' (차로 수로만 짐작했으면 '추정')
- *   그 밖에는: 지금 달리는 길의 이 방향 차로 수 — 낮은 빈 칸 + '4차로' (차로별 화살표는 모르니까 그리지 않아요)
+ * 길안내 카드는 깔끔하게 두고, 차로는 그 아래 검은 띠에 티맵처럼 늘 보여 줘요 (lib/osmLanes)
+ *   [↑ ┊ ↑ ┊ ↑ ┊ ↱]  차로마다 화살표, 차로 사이 점선, 가야 할 차로 화살표만 밝은 연두(노면 색깔 유도선이 있으면 그 색)
+ *   회전 600m(고속도로 1.2km) 앞부터 갈 차로를 켜고 '1차로로', 그 밖에는 지금 달리는 길의 차로만
  */
-export function LaneStrip({ lanes, active, text, note, color }: { lanes: readonly Lane[]; active: number[]; text?: string | null; note?: string | null; color?: string | null }) {
+export function LaneStrip({ lanes, active, text, color }: { lanes: readonly Lane[]; active: number[]; text?: string | null; color?: string | null }) {
   if (!lanes.length) return null
-  const road = !active.length
   return (
     <div
-      className={`lane-strip ${road ? 'lane-strip--road' : ''}`}
+      className={`lane-strip ${active.length ? 'lane-strip--turn' : ''}`}
       style={color ? ({ '--lane-on': color } as CSSProperties) : undefined}
       role="img"
-      aria-label={text ? `차로 안내: ${text} 이동${note === '추정' ? ' (추정)' : ''}` : note ? `지금 도로 ${note}` : '차로 안내'}
+      aria-label={text ? `차로 안내: ${text} 이동` : `차로 ${lanes.length}개`}
     >
       <span className="lane-strip__lanes">
         {lanes.map((l, i) => (
           <span key={i} className={`lane-strip__lane ${active.includes(i) ? 'lane-strip__lane--on' : ''}`}>
-            {l !== 'none' && <SheetIcon name={LANE_SHEET[l]} size={20} tight />}
+            <SheetIcon name={LANE_SHEET[l === 'none' ? 'up' : l]} size={26} tight />
           </span>
         ))}
       </span>
-      {(text || note) && (
-        <span className="lane-strip__text">
-          {text && <b>{text}</b>}
-          {note && <span className={note === '추정' ? 'lane-strip__est' : undefined}>{note}</span>}
-        </span>
-      )}
+      {text && <b className="lane-strip__text">{text}</b>}
     </div>
   )
 }

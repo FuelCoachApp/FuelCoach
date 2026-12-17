@@ -1198,7 +1198,7 @@
   opacity: 0.85;
 }
 
-/* 차로 띠: 길안내 카드 바로 아래 따로 (티맵처럼) — [↰][ ][ ]  1차로로 (추정) */
+/* 차로 띠: 길안내 카드 바로 아래 검은 띠 (티맵처럼) — [↑ ┊ ↑ ┊ ↑ ┊ ↱]  4차로로 */
 .lane-strip {
   position: relative;
   align-self: flex-start;
@@ -1206,64 +1206,46 @@
   align-items: center;
   gap: 8px;
   margin-top: -3px; /* 카드에 가깝게 (묶음 간격 8px → 5px) */
-  padding: 5px 10px 5px 6px;
-  border-radius: 11px;
-  background: rgba(17, 26, 21, 0.92);
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  padding: 3px 6px;
+  border-radius: 10px;
+  background: rgba(8, 10, 9, 0.92);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
   pointer-events: none;
 }
 .lane-strip__lanes {
   display: flex;
-  gap: 3px;
 }
 .lane-strip__lane {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
+  position: relative;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
-  color: #f5f4ee;
-  background: #6f7376;
+  color: rgba(235, 235, 230, 0.78);
 }
-.lane-strip__lane--on {
-  /* 가야 할 차로: 초록 (노면 색깔 유도선이 있는 출구면 그 색) */
-  background: var(--lane-on, #4cb260);
-  color: #fff;
+/* 차로 사이 점선 (차선처럼) */
+.lane-strip__lane + .lane-strip__lane::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  border-left: 1.5px dashed rgba(255, 255, 255, 0.3);
+}
+/* 회전 앞: 갈 차로만 밝은 연두, 나머지는 한 톤 어둡게 */
+.lane-strip--turn .lane-strip__lane {
+  color: rgba(235, 235, 230, 0.55);
+}
+.lane-strip--turn .lane-strip__lane--on {
+  color: var(--lane-on, #c4f04e);
+  filter: drop-shadow(0 0 4px rgba(196, 240, 78, 0.35));
 }
 .lane-strip__text {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  padding-right: 4px;
   font-size: 13px;
-  font-weight: 700;
-  line-height: 1.2;
-  white-space: nowrap;
-  color: rgba(255, 255, 255, 0.85);
-}
-.lane-strip__text b {
   font-weight: 800;
+  white-space: nowrap;
   color: #fff;
-}
-.lane-strip__est {
-  padding: 0 5px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  font-size: 11px;
-}
-/* 지금 도로 차로 수만 (회전이 멀 때): 낮은 빈 칸 + '4차로' — 작게 */
-.lane-strip--road {
-  gap: 6px;
-  padding: 5px 9px 5px 7px;
-}
-.lane-strip--road .lane-strip__lane {
-  width: 14px;
-  height: 10px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.35);
-}
-.lane-strip--road .lane-strip__text {
-  font-size: 12px;
 }
 /* 차로 띠가 있으면 코칭 카드는 띠 아래 살짝 띄워서 (겹치지 않게) */
 .drive-stack .lane-strip + .drive-stack__row {
