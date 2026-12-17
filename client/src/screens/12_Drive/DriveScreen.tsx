@@ -224,6 +224,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       }
       points.push({
         ...p,
+        // 단속카메라는 지도에 경로선 바로 위(가장 가까운 점)에 그려요 — 공공데이터 좌표는 길가 · 교차로 모퉁이에 찍혀 있어서
+        ...(p.type === 'CAMERA' && proj ? { x: proj.point[0], y: proj.point[1] } : {}),
         id: String(p.id),
         // 모의 주행도 단속카메라 제한속도는 실제 데이터 값 그대로
         attrs: p.attrs as CoachPoint['attrs'],
