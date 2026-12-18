@@ -14,6 +14,8 @@
     python load_road_signs.py raw/도로안전표지.csv --dry-run   # 미리보기 (천안 표지 수, 종류별 개수)
     python load_road_signs.py raw/도로안전표지.csv             # DB에 넣기 (여러 번 돌려도 중복 안 생김)
     python load_road_signs.py raw/도로안전표지.csv --types CURVE,DOWNHILL,UPHILL   # 방지턱은 빼고
+    python load_road_signs.py raw/도로안전표지.csv --all --dry-run   # 전국 (천안만 거르지 않아요) — 미리보기
+    python load_road_signs.py raw/도로안전표지.csv --all             # 전국을 DB에 넣기 (서버가 경로 둘레 표지만 꺼내 써요)
 """
 import argparse
 import hashlib
@@ -52,7 +54,7 @@ def kind_of(code, desc):
     return CODES.get(code)
 
 
-def build_docs(df, want):
+def build_docs(df, want, bbox=True):
     lat_c = find_col(df, "위도", required=True)
     lng_c = find_col(df, "경도", required=True)
     code_c = find_col(df, "안전표지종별일련번호", "종별일련번호", "표지종별")
@@ -85,7 +87,7 @@ def build_docs(df, want):
         if 124 <= lat <= 132 and 33 <= lng <= 39:  # 위도 · 경도가 뒤바뀐 행
             lat, lng = lng, lat
             swapped += 1
-        if not (BBOX[0] <= lng <= BBOX[2] and BBOX[1] <= lat <= BBOX[3]):
+        if not (BBOX[0] <= lng <= BBOX[2] and BBOX[1] <= lat <= BBOX[3]) if bbox else not (33 <= lat <= 39 and 124 <= lng <= 132):
             skipped += 1
             continue
 
@@ -119,16 +121,20 @@ def main():
     parser.add_argument("csv", help="CSV 파일 경로 (예: raw/도로안전표지.csv)")
     parser.add_argument("--types", default="CURVE,UPHILL,DOWNHILL,BUMP", help="넣을 종류 (기본 CURVE,UPHILL,DOWNHILL,BUMP)")
     parser.add_argument("--dry-run", action="store_true", help="DB에 넣지 않고 미리보기만")
+    parser.add_argument("--all", action="store_true", help="전국 (천안만 거르지 않아요)")
     args = parser.parse_args()
     want = {t.strip().upper() for t in args.types.split(",") if t.strip()}
 
     df = read_csv(args.csv)
     print(f"[읽기] 전체 {len(df)}행, 컬럼 {len(df.columns)}개")
-    df, how = filter_region(df)
-    print(f"[지역] {REGION}: {len(df)}행 ({how})")
-    if df.empty:
-        print(f"[알림] {REGION} 표지가 하나도 없어요. 이 파일에 {REGION}시가 등록한 자료가 없을 수 있어요.")
-    docs, skipped, swapped, other, seen = build_docs(df, want)
+    if args.all:
+        print("[지역] 전국")
+    else:
+        df, how = filter_region(df)
+        print(f"[지역] {REGION}: {len(df)}행 ({how})")
+        if df.empty:
+            print(f"[알림] {REGION} 표지가 하나도 없어요. 이 파일에 {REGION}시가 등록한 자료가 없을 수 있어요.")
+    docs, skipped, swapped, other, seen = build_docs(df, want, bbox=not args.all)
     print(f"[변환] 넣을 표지 {len(docs)}개 / 다른 종류 {other}개 / 좌표 없음·범위 밖 {skipped}개 / 위도·경도 바로잡음 {swapped}개")
 
     counts = pd.Series([d["type"] for d in docs]).value_counts()

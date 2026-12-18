@@ -83,3 +83,36 @@
   align-self: stretch;
 }
 
+/* 구간단속 평균 속도 (현재 속도 표지 아래) — 평균 / 제한, 남은 거리 */
+.section-avg {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: rgba(17, 26, 21, 0.9);
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.section-avg__label {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.75);
+}
+.section-avg b {
+  font-size: 18px;
+  font-weight: 800;
+}
+.section-avg__unit,
+.section-avg__left {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+}
+.section-avg__left::before {
+  content: '· ';
+}
+.section-avg--over {
+  background: #d6322b;
+}

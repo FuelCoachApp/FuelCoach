@@ -34,7 +34,7 @@ import { useSlopeCoach } from '../../hooks/useSlopeCoach'
 import { useCameraFlash } from '../../hooks/useCameraFlash'
 import { useCameraVoice } from '../../hooks/useCameraVoice'
 import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
-import { camerasNear } from '../../lib/cameras'
+import { camerasNear, loadNationwideCameras } from '../../lib/cameras'
 import '../12_Drive/DriveScreen.css'
 import './SafeDriveScreen.css'
 
@@ -64,6 +64,10 @@ export function SafeDriveScreen() {
     refreshVehicles()
   }, [])
   const nearby = useNearbyCoaching(live.pos)
+  // 전국 단속카메라 파일이 있으면 받아 둬요 (다음 위치부터 반영)
+  useEffect(() => {
+    void loadNationwideCameras()
+  }, [])
 
   /* ---------- 진행 방향 앞쪽 코칭 지점 ---------- */
   const upcoming = useMemo(() => {

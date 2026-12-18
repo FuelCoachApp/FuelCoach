@@ -50,14 +50,67 @@ for (const [i, u] of (userCams as UserCam[]).entries()) {
   })
 }
 
-/** 앱에 넣은 천안 단속카메라 전부 (공공데이터 + 직접 추가) */
+/* ---------- 전국 카메라 (있으면) ----------
+   public/data/cameras.json — 공공데이터포털 '전국무인교통단속카메라표준데이터'를 data/build_cameras.py 로 만든 파일.
+   주행을 시작할 때 한 번 받아서 천안 카메라에 더해요. 같은 자리(5m 안)는 천안 것(찍는 방향까지 계산해 둔 것)을 그대로 써요.
+   파일이 없으면(아직 안 만들었으면) 천안 카메라만 써요 */
+let extra: CoachPoint[] = []
+let loadJob: Promise<void> | null = null
+let version = 0
+const listeners = new Set<() => void>()
+export function subscribeCameras(fn: () => void) {
+  listeners.add(fn)
+  return () => void listeners.delete(fn)
+}
+export const camerasVersion = () => version
+
+const cellOf = (lat: number, lng: number) => `${Math.round(lat * 1000)}:${Math.round(lng * 1000)}`
+export function loadNationwideCameras(): Promise<void> {
+  loadJob ??= (async () => {
+    try {
+      const res = await fetch('/data/cameras.json')
+      if (!res.ok) return
+      const data = (await res.json()) as { roads: string[]; cams: Row[] } // 없으면 Vercel 이 index.html 을 줘서 여기서 실패해요
+      const grid = new Map<string, CoachPoint[]>()
+      for (const c of CAMS) {
+        const k = cellOf(c.y, c.x)
+        grid.set(k, [...(grid.get(k) ?? []), c])
+      }
+      const near = (lat: number, lng: number) => {
+        const [a, b] = [Math.round(lat * 1000), Math.round(lng * 1000)]
+        for (let i = -1; i <= 1; i++)
+          for (let j = -1; j <= 1; j++) for (const c of grid.get(`${a + i}:${b + j}`) ?? []) if (distanceM([c.x, c.y], [lng, lat]) < 5) return true
+        return false
+      }
+      const out: CoachPoint[] = []
+      for (const [i, [lat, lng, code, limit, ri, se]] of data.cams.entries()) {
+        if (near(lat, lng)) continue
+        out.push({
+          id: `cam-kr-${i}`,
+          type: 'CAMERA',
+          x: lng,
+          y: lat,
+          attrs: { limitKmh: limit || undefined, enforcement: kind(code, se), road: data.roads[ri] ?? '', headingTol: 90 },
+        })
+      }
+      extra = out
+      version++
+      listeners.forEach((fn) => fn())
+    } catch {
+      // 파일이 없으면 천안 카메라만
+    }
+  })()
+  return loadJob
+}
+
+/** 앱에 넣은 단속카메라 전부 — 천안(공공데이터 + 직접 추가) + 전국 파일이 있으면 그것까지 */
 export function cheonanCameras() {
-  return CAMS
+  return extra.length ? [...CAMS, ...extra] : CAMS
 }
 
 /** 이 자리에서 radiusM 안의 카메라 (안심주행용) */
 export function camerasNear(at: LngLat, radiusM: number) {
-  return CAMS.filter((c) => distanceM(at, [c.x, c.y]) <= radiusM)
+  return cheonanCameras().filter((c) => distanceM(at, [c.x, c.y]) <= radiusM)
 }
 
 /** 도로 이름 비교용: 띄어쓰기 빼고. '1번 국도' · '지방도' · '시도' 같은 번호 · 종류 이름은 길안내 이름과 맞출 수 없어서 '' */

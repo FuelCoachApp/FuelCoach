@@ -588,7 +588,7 @@ export function SpeedSign({
         height="56"
         viewBox={showDist ? '0 0 194 127' : '0 0 127 127'}
         role="img"
-        aria-label={limit ? `단속 제한속도 ${limit}${signal ? ' · 신호 단속' : ''}${showDist ? ` · ${formatDistance(distM!)} 앞` : ''}` : '앞에 단속카메라'}
+        aria-label={limit ? `${camera ? '단속 ' : ''}제한속도 ${limit}${signal ? ' · 신호 단속' : ''}${showDist ? ` · ${formatDistance(distM!)} 앞` : ''}` : '앞에 단속카메라'}
       >
         {showDist && <path d="M111.058 88.5654H194V126.522H66.0723L89.5449 111.058L103.326 101.921L111.058 88.5654Z" fill="#FF0000" />}
         <circle cx="63.2609" cy="63.2609" r="58.3406" fill="#fff" stroke="#FF0000" strokeWidth="9.84059" />

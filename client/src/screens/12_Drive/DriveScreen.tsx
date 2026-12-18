@@ -8,11 +8,12 @@
 //
 // 이 화면을 바탕으로 쓰는 프레임: 코칭 강조(13) · 길안내 강조(14) · 다른 경로(15) · 세부설정(16)
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { FASTER_CHECK_MS, FASTER_MIN_REMAIN_S, fasterBy } from '../../lib/fasterRoute'
 import { apiFetch } from '../../lib/auth'
 import { guideLineFor } from '../../lib/colorGuide'
 import { hipassLanesFor } from '../../lib/hipassLanes'
 import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
-import { cheonanCameras, roadKey } from '../../lib/cameras'
+import { camerasVersion, cheonanCameras, loadNationwideCameras, roadKey, subscribeCameras } from '../../lib/cameras'
 import { currentRoadLanes, fetchOsmLanes, laneDataVersion, subscribeLaneData } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -21,10 +22,10 @@ import {
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { trafficColor, type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
 import { DriveMap } from '../../components/map/DriveMap'
-import { useRoute, type RouteQuery } from '../../hooks/useRoute'
+import { fetchRoute, useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
 import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
-import { alertDistance, alertText, approachGradePct, cameraOnRoute, COACH_TARGET_KMH, nextHint, pickAlerts, upcomingCamera, type CoachPoint } from '../../lib/coaching'
+import { alertDistance, alertText, approachGradePct, cameraOnRoute, COACH_TARGET_KMH, nextHint, pickAlerts, spokenDistance, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
 import {
   CHAIN_M, destinationSide, guideShort, guideTitle, guideVoice, guidesOnPath, highwayStops, isExpressway, laneShowM, nextGuides, onApproachRoad, type LaneArrow, type LaneHint, roadNameAt, startStraightVoice, straightTarget, straightVoice,
@@ -85,6 +86,11 @@ const DING_GAP_MS = 4_000
 /** 덜 중요한 코칭은 화면 카드만 띄우고 소리는 빼요 */
 const SILENT_COACH_TYPES = new Set(['SIGNAL', 'CRUISE', 'DROWSY_REST'])
 const END_COUNTDOWN_S = 5 // 주행 종료를 누르고 실제로 끝나기까지
+const DR_AFTER_MS = 2500 // 정확한 GPS 가 이만큼 안 오면 터널 · 지하차도로 보고 위치를 이어 가요
+const DR_MAX_MS = 180_000 // 이보다 오래 못 받으면 추정을 멈춰요
+const DR_MAX_M = 5000 // 추정으로 이만큼 넘게 가지 않아요
+const DR_MIN_MPS = 15 / 3.6 // 이보다 느리면(정체 · 정차) 추정하지 않아요
+const DR_BAD_ACCURACY_M = 60 // 이보다 거친 위치는 '받은 것'으로 안 쳐요
 const START_CONGESTION_SKIP_M = 100 // 경로 처음 이만큼 안에서 시작하는 서행 · 정체 구간은 코칭하지 않아요
 
 
@@ -185,6 +191,12 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (!req.origin && live.pos) setReq((r) => ({ ...r, origin: live.pos! }))
   }, [req.origin, live.pos])
 
+  // 전국 단속카메라 (public/data/cameras.json 이 있으면 — lib/cameras)
+  useEffect(() => {
+    void loadNationwideCameras()
+  }, [])
+  const camsVer = useSyncExternalStore(subscribeCameras, camerasVersion)
+
   /* ---------- 경로 위 거리 계산 ---------- */
   const geo = useMemo(() => {
     if (!route || route.path.length < 2) return null
@@ -251,7 +263,25 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       })
       .sort((a, b) => a.alongM - b.alongM)
     return { cum, total: cum[cum.length - 1], guides, stopGuides, points, coachPoints }
-  }, [route])
+    // camsVer: 전국 단속카메라 파일을 다 받으면 경로 위 카메라를 다시 골라요
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route, camsVer])
+
+  /* ---------- 구간단속 (티맵처럼 구간 평균 속도) ----------
+     경로 위 '구간단속 시점' 카메라와 그 뒤 60km 안의 첫 '구간단속 종점' 카메라를 한 구간으로 묶어요.
+     시점을 지나면 지난 거리 ÷ 걸린 시간으로 평균 속도를 재서 표지 아래 보여 주고, 제한속도를 넘으면 빨갛게 · 음성으로 알려요 */
+  const sections = useMemo(() => {
+    if (!geo) return []
+    const cams = geo.points.filter((p) => p.type === 'CAMERA')
+    const out: { key: string; startM: number; endM: number; limit: number | null }[] = []
+    for (const s0 of cams) {
+      if (s0.attrs?.enforcement !== '구간단속 시점') continue
+      const e = cams.find((c) => c.attrs?.enforcement === '구간단속 종점' && c.alongM > s0.alongM + 300 && c.alongM - s0.alongM < 60_000)
+      if (!e) continue
+      out.push({ key: `${s0.id}>${e.id}`, startM: s0.alongM, endM: e.alongM, limit: (s0.attrs?.limitKmh as number | undefined) ?? (e.attrs?.limitKmh as number | undefined) ?? null })
+    }
+    return out
+  }, [geo])
 
   // 출발 · 도착 표시 (아이콘 + 글자) — 처음 출발한 곳과 목적지
   //   출발 아이콘은 처음 받은 경로의 시작점에 고정해요. 재탐색 · 경로 변경으로 새 경로가 와도 지금 위치로 옮겨 가지 않아요
@@ -270,7 +300,37 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     ]
   }, [route, start.at, dest.lngLat])
 
-  const prog = geo && route && live.pos ? projectOnPath(route.path, geo.cum, live.pos) : null
+  const gpsProg = geo && route && live.pos ? projectOnPath(route.path, geo.cum, live.pos) : null
+  /* ---------- 터널 · 지하차도: GPS 가 끊기면 경로를 따라 마지막 속도로 이어 가요 (실제 주행) ----------
+     정확한 위치(정확도 60m 안)가 DR_AFTER_MS 넘게 안 오면, 마지막으로 경로 위에 있던 자리에서 그때 속도로 경로선을 따라 움직여요.
+     GPS 가 다시 잡히면 그 위치로 바로 돌아가요. 3분 · 5km 넘게 못 받으면 멈춰요 (그동안 재탐색도 안 해요) */
+  const lastFix = useRef<{ t: number; alongM: number; mps: number } | null>(null)
+  useEffect(() => {
+    if (sim || !gpsProg || !live.pos) return
+    if ((live.accuracyM ?? 10) > DR_BAD_ACCURACY_M) return // 거친 위치는 '받은 것'으로 안 쳐요
+    lastFix.current = gpsProg.offsetM <= SNAP_M ? { t: Date.now(), alongM: gpsProg.alongM, mps: live.speedKmh / 3.6 } : null
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live.pos])
+  const [drTick, setDrTick] = useState(0)
+  useEffect(() => {
+    if (sim || !route) return
+    const id = window.setInterval(() => setDrTick((n) => n + 1), 1000)
+    return () => window.clearInterval(id)
+  }, [sim, route])
+  const dr = (() => {
+    void drTick
+    const f = lastFix.current
+    if (sim || !f || !geo || !route || f.mps < DR_MIN_MPS) return null
+    const gap = Date.now() - f.t
+    if (gap < DR_AFTER_MS || gap > DR_MAX_MS) return null
+    const alongM = Math.min(geo.total - ARRIVE_M * 2, f.alongM + f.mps * (gap / 1000))
+    if (alongM - f.alongM > DR_MAX_M || alongM <= f.alongM) return null
+    const point = pointAlong(route.path, geo.cum, alongM).point
+    let index = 0
+    while (index + 1 < geo.cum.length - 1 && geo.cum[index + 1] < alongM) index++
+    return { alongM, offsetM: 0, index, point }
+  })()
+  const prog = dr ?? gpsProg
   // 방향을 잴 '경로 위 위치'는 앞으로만 가요
   //   천천히 갈 때 GPS 가 앞뒤로 몇 m씩 흔들리면, 경로선 꺾이는 점을 넘나들며 지도 · 화살표가 좌우로 왔다 갔다 했어요
   const headingAlong = useRef(0)
@@ -696,6 +756,42 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     spoken.current.clear()
   }, [route, routeLoading])
 
+  /* ---------- 주행 중 더 빠른 길 (티맵처럼, lib/fasterRoute) ----------
+     경로를 받은 뒤 5분마다 지금 자리 · 달리는 방향에서 다시 찾아 봐요. 지금 길과 다른 길이고 3분(또는 남은 시간의 10%) 넘게 빠르면 바꾸고 알려요.
+     경유지가 있는 경로는 지난 경유지까지 다시 들르게 될 수 있어서 안 해요. 남은 시간이 10분 안이면 안 해요 */
+  const lastFasterCheck = useRef(Date.now())
+  useEffect(() => {
+    lastFasterCheck.current = Date.now()
+  }, [route])
+  useEffect(() => {
+    if (!route || !geo || !live.pos || !onRoute || dr || routeLoading || rerouting.current || finished.current) return
+    if (optsRef.current.waypoints?.length) return
+    if (Date.now() - lastFasterCheck.current < FASTER_CHECK_MS || remainingS < FASTER_MIN_REMAIN_S) return
+    lastFasterCheck.current = Date.now()
+    const from = live.pos
+    const heading = live.speedKmh >= 5 ? live.heading : null
+    const current = { path: route.path, cum: geo.cum, fromAlongM: myAlong, remainingS }
+    const base = route
+    fetchRoute(from, dest.lngLat, { ...query, heading: heading ?? undefined })
+      .then((cand) => {
+        if (finished.current) return
+        const saved = fasterBy(current, cand)
+        if (!saved) return
+        // 그사이 다른 경로로 바뀌었으면(재탐색 · 경로 변경) 그대로 둬요
+        setRoute((now) => {
+          if (now !== base) return now
+          rerouting.current = true // 새 경로의 회전 안내를 처음부터 다시 읽게 (재탐색과 같게)
+          return cand
+        })
+        const min = Math.max(1, Math.round(saved / 60))
+        showToast(`더 빠른 길로 바꿨어요 · 약 ${min}분 단축`)
+        if (voice.guideOn) speak(`더 빠른 길을 찾아 경로를 바꿨습니다. 약 ${min}분 빨라집니다.`, voice.guideVol)
+      })
+      .catch(() => {}) // 다음 차례에 다시
+    // GPS 위치를 새로 받을 때마다 볼지 정해요
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live.pos])
+
   /* ---------- 주행 기록 · 도착 ---------- */
   const startedAt = useRef(Date.now())
   const { traveled, maxKmh, hardAccel } = useTripMeter(live)
@@ -824,6 +920,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const liveText = liveStatusText(live.status)
   let status: { text: string; warn?: boolean; simLink?: boolean } | null = null
   if (liveText) status = { text: liveText, warn: live.status !== 'locating' && live.status !== 'waiting-path', simLink: !sim && import.meta.env.DEV && live.status !== 'locating' }
+  else if (dr) status = { text: 'GPS 신호가 약해요 · 터널이나 지하차도에서는 위치를 추정해서 안내해요', warn: false }
   else if (routeError) status = { text: `경로를 못 불러왔어요 · ${routeError}`, warn: true }
   else if (routeLoading) status = { text: route ? '경로를 다시 찾는 중이에요…' : '경로를 찾는 중이에요…' }
   else if (toast) status = { text: toast }
@@ -832,6 +929,35 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 단속카메라 빨간 깜빡임 (hooks/useCameraFlash): 카메라 600m 안에서 제한속도를 넘을 때만, 줄일 때까지 계속
   const overspeed = useCameraFlash(upcoming, live.displayKmh)
   const aheadCamera = upcomingCamera(upcoming)
+  const section = sections.find((x) => myAlong >= x.startM && myAlong <= x.endM + 20) ?? null
+  const sectionRun = useRef<{ key: string; t0: number; a0: number; warnedAt: number } | null>(null)
+  if (section && sectionRun.current?.key !== section.key) sectionRun.current = { key: section.key, t0: Date.now(), a0: myAlong, warnedAt: 0 }
+  const sectionAvg =
+    section && sectionRun.current && myAlong - sectionRun.current.a0 >= 200
+      ? Math.round(((myAlong - sectionRun.current.a0) / Math.max(1, (Date.now() - sectionRun.current.t0) / 1000)) * 3.6)
+      : null
+  const sectionOver = !!(section?.limit && sectionAvg !== null && sectionAvg > section.limit)
+  // 들어갈 때 · 나올 때 · 평균이 제한속도를 넘을 때(30초에 한 번) 음성
+  const sectionKey = section?.key ?? null
+  const prevSection = useRef<{ key: string | null; avg: number | null }>({ key: null, avg: null })
+  useEffect(() => {
+    const prev = prevSection.current
+    prevSection.current = { key: sectionKey, avg: sectionAvg }
+    if (!voice.guideOn) return
+    if (sectionKey && prev.key !== sectionKey && section) {
+      speak(`구간단속 구간이 시작됩니다. 제한속도 ${section.limit ?? ''}킬로미터, 구간 길이 ${spokenDistance(formatDistance(section.endM - section.startM))}입니다.`, voice.guideVol)
+    } else if (!sectionKey && prev.key) {
+      speak(`구간단속이 끝났습니다.${prev.avg ? ` 구간 평균 속도는 ${prev.avg}킬로미터였습니다.` : ''}`, voice.guideVol)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectionKey])
+  useEffect(() => {
+    const run = sectionRun.current
+    if (!sectionOver || !run || !voice.guideOn || Date.now() - run.warnedAt < 30_000) return
+    run.warnedAt = Date.now()
+    speak(`구간 평균 속도가 제한속도를 넘었습니다. 속도를 줄여 주세요.`, voice.guideVol)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectionOver, sectionAvg])
   // 하단 바에 목적지와 번갈아 보여 줄 현재 위치 이름
   const hereName = useHereName(live.pos)
   // 고속도로 모드: 고속도로를 달리는 중이면 앞으로 나올 IC · JC · 휴게소 · 톨게이트를 오른쪽에 (티맵처럼)
@@ -972,7 +1098,22 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
           )}
           {live.pos && (
             <div data-flip="speed">
-              <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.displayKmh} distM={aheadCamera?.distM} signal={aheadCamSignal} />
+              {/* 제한속도: 앞 단속카메라가 있으면 그 카메라, 없으면 지금 달리는 길 (표준노드링크 · OSM) — 티맵처럼 늘 */}
+              <SpeedSign
+                limit={aheadCamera?.limit ?? roadLanes?.speedLimit}
+                camera={!!aheadCamera}
+                current={live.displayKmh}
+                distM={aheadCamera?.distM}
+                signal={aheadCamSignal}
+              />
+            </div>
+          )}
+          {section && (
+            <div className={`section-avg ${sectionOver ? 'section-avg--over' : ''}`} role="status" aria-label="구간단속 평균 속도">
+              <span className="section-avg__label">구간단속</span>
+              <b>{sectionAvg ?? '-'}</b>
+              <span className="section-avg__unit">/{section.limit ?? '?'}</span>
+              <span className="section-avg__left">{formatDistance(Math.max(0, section.endM - myAlong))}</span>
             </div>
           )}
         </div>

@@ -137,6 +137,13 @@ function pickWay(ways: OsmWay[], p: LngLat, heading: number, maxD: number, endNe
   return best
 }
 
+/** 제한속도 태그 → km/h ('60', '60 km/h' · 'KR:urban' 같은 글은 모름) */
+export function maxspeedOf(tags: Record<string, string> | undefined) {
+  const m = /^\s*(\d{2,3})\s*(km\/h|kmh)?\s*$/.exec(tags?.maxspeed ?? '')
+  const v = m ? Number(m[1]) : NaN
+  return v >= 20 && v <= 130 ? v : null
+}
+
 /** 국토교통부 표준노드링크(공식 차로 수, 한 방향 링크)에서 온 길 — data/build_osm_lanes.py --nodelink */
 const isOfficial = (w: OsmWay) => w.tags?.src === 'moct'
 const hasTurnTag = (w: OsmWay) => !!(w.tags && (w.tags['turn:lanes'] || w.tags['turn:lanes:forward'] || w.tags['turn:lanes:backward']))
@@ -243,7 +250,7 @@ function loadTile(key: string): Promise<Tile | null> {
     try {
       const res = await fetch(`${BASE}/${key}.json`)
       if (!res.ok) return null
-      const raw = (await res.json()) as { ways: { id: number; t: Record<string, string>; g: number[] }[]; m?: number[][] }
+      const raw = (await res.json()) as { ways: { id: number; t: Record<string, string>; g: number[] }[]; m?: number[][]; ms?: number[] }
       const grid = new Map<string, OsmWay[]>()
       const add = (way: OsmWay) =>
         new Set((way.geometry ?? []).map((n) => cellKey(n.lon, n.lat))).forEach((k) => {
@@ -257,7 +264,7 @@ function loadTile(key: string): Promise<Tile | null> {
         add({ id: w.id, tags: w.t, geometry })
       }
       // 국토교통부 표준노드링크: [차로수, x0, y0, dx1, dy1, ...] (1e-5도 정수, 앞 점과의 차이) — 한 방향 링크
-      for (const a of raw.m ?? []) {
+      for (const [mi, a] of (raw.m ?? []).entries()) {
         let x = a[1]
         let y = a[2]
         const geometry = [{ lon: x / 1e5, lat: y / 1e5 }]
@@ -266,7 +273,8 @@ function loadTile(key: string): Promise<Tile | null> {
           y += a[i + 1]
           geometry.push({ lon: x / 1e5, lat: y / 1e5 })
         }
-        add({ id: -++officialSeq, tags: { highway: 'road', oneway: 'yes', lanes: String(a[0]), src: 'moct' }, geometry })
+        const spd = raw.ms?.[mi] ?? 0 // 제한속도 (0 = 모름)
+        add({ id: -++officialSeq, tags: { highway: 'road', oneway: 'yes', lanes: String(a[0]), src: 'moct', ...(spd ? { maxspeed: String(spd) } : {}) }, geometry })
       }
       const tile = { grid, used: Date.now() }
       tiles.set(key, tile)
@@ -329,7 +337,10 @@ function localWaysNear(p: LngLat) {
  *     없으면 1차로 길(용량 때문에 1차로 링크는 안 넣었어요)이거나 공식 도로망에 없는 작은 길이에요
  *   - 근처 칸을 아직 안 받았으면 받기 시작하고 null (다 받으면 subscribeLaneData 로 알려요)
  */
-export function currentRoadLanes(pos: LngLat, heading: number | null): { count: number; name?: string; arrows?: LaneArrow[]; assumed?: boolean } | null {
+export function currentRoadLanes(
+  pos: LngLat,
+  heading: number | null,
+): { count: number; name?: string; arrows?: LaneArrow[]; assumed?: boolean; speedLimit?: number | null } | null {
   if (heading === null) return null
   if (tileIndex === undefined) {
     void loadLaneIndex() // 다 받으면 subscribeLaneData 로 알려요
@@ -348,8 +359,11 @@ export function currentRoadLanes(pos: LngLat, heading: number | null): { count: 
   const tag = marked ? turnTagOf(marked.way.tags ?? {}, marked.dir) : undefined
   const arrows = tag ? parseTurnLanes(tag).map(laneArrow) : undefined
   const count = (road && laneCountOf(road.way.tags ?? {}, road.dir)) || (arrows && arrows.length >= 2 ? arrows.length : null)
-  if (!count) return { count: 1, assumed: true }
-  return { count, name: road?.way.tags?.name ?? marked?.way.tags?.name, arrows: arrows && arrows.length === count ? arrows : undefined }
+  // 제한속도: 차로 수를 본 길(표준노드링크 → OSM)에 있으면 그것, 없으면 같은 방향으로 나란한 다른 데이터에서
+  const speedLimit =
+    maxspeedOf(road?.way.tags) ?? maxspeedOf(pickWay(ways.filter((w) => maxspeedOf(w.tags) !== null), pos, heading, 15)?.way.tags)
+  if (!count) return { count: 1, assumed: true, speedLimit }
+  return { count, name: road?.way.tags?.name ?? marked?.way.tags?.name, arrows: arrows && arrows.length === count ? arrows : undefined, speedLimit }
 }
 
 /* ---------- 교차로 차로 안내 ---------- */

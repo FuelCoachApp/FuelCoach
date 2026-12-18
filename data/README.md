@@ -188,3 +188,19 @@ python load_car_models.py discontinued_cars.csv                                 
 - 좁은 지역만 시험할 땐 Overpass 결과(JSON)로도 돼요: `python build_osm_lanes.py raw/osm_lanes.json` (`client/public/data/lanes/` 에 바로 써요)
 - 실제 도로와 다른 곳은 openstreetmap.org 에서 누구나 고칠 수 있어요. 고친 뒤 위 1번을 다시 누르면 반영돼요 (Geofabrik 은 하루 한 번 갱신)
 - 데이터 © OpenStreetMap contributors, ODbL 1.0 — 이 차로 타일도 ODbL 이에요. 앱 설정 > 오픈소스 라이선스에 표시
+
+## 전국 단속카메라 · 주의 표지 (공공데이터)
+
+앱에는 천안 단속카메라만 들어 있어요 (`client/src/data/cheonanCameras.json`). 전국으로 넓히려면 파일 두 개만 받아서 돌리면 돼요.
+
+### 단속카메라 — `build_cameras.py`
+1. 공공데이터포털 **전국무인교통단속카메라표준데이터**(15028200) CSV를 받아 `data/raw/` 에 둬요
+2. `python build_cameras.py raw/받은파일.csv` → `client/public/data/cameras.json` (약 1MB)
+3. 그 파일을 커밋해서 올리면, 앱이 주행 시작할 때 받아서 천안 카메라에 더해요 (`client/src/lib/cameras.ts`)
+   - 과속 · 신호 · 구간단속만 (불법주정차는 빼요), 같은 자리 5m 안은 천안 것(찍는 방향까지 계산해 둔 것)을 그대로 써요
+   - 구간단속은 시점 · 종점을 묶어 주행 화면에서 구간 평균 속도를 보여 줘요
+
+### 주의 표지(굽은도로 · 오르막 · 내리막 · 과속방지턱) — `load_road_signs.py --all`
+1. 공공데이터포털 **전국도로안전표지표준데이터**(15028194) CSV
+2. `python load_road_signs.py raw/받은파일.csv --all --dry-run` 으로 개수 확인 → `--dry-run` 빼고 다시 (DB에 넣어요, 여러 번 돌려도 중복 안 생김)
+3. 서버가 길찾기 때 경로 둘레 표지만 꺼내 써요 — 앱은 고칠 것 없어요

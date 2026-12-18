@@ -40,7 +40,7 @@ OUT = ROOT / "client" / "public" / "data" / "lanes"
 # 칸 크기: 1° 를 10칸 (앱 lib/osmLanes.ts TILE_PER_DEG 과 같아야 해요)
 TILE_PER_DEG = 10
 KEEP = ("highway", "oneway", "junction", "lanes", "lanes:forward", "lanes:backward",
-        "turn:lanes", "turn:lanes:forward", "turn:lanes:backward", "name", "src")
+        "turn:lanes", "turn:lanes:forward", "turn:lanes:backward", "name", "src", "maxspeed")
 LANE_KEYS = ("lanes", "lanes:forward", "lanes:backward", "turn:lanes", "turn:lanes:forward", "turn:lanes:backward")
 # 차가 다니는 길만 (인도 · 자전거길 · 공사 중 · 계획 도로는 빼요)
 DRIVE = {
@@ -152,6 +152,7 @@ def read_nodelink(zpath: str, min_lanes: int = 2):
     if "LANES" not in fields or "LINK_ID" not in fields:
         sys.exit(f"[오류] MOCT_LINK 에 LANES · LINK_ID 칸이 없어요 (칸: {fields})")
     iL, iID = fields.index("LANES"), fields.index("LINK_ID")
+    iS = fields.index("MAX_SPD") if "MAX_SPD" in fields else None
     iR = fields.index("ROAD_RANK") if "ROAD_RANK" in fields else None
     for sr in r.iterShapeRecords():
         rec = sr.record
@@ -167,7 +168,15 @@ def read_nodelink(zpath: str, min_lanes: int = 2):
         lon, lat = tf.transform(xs, ys)
         coords = simplify([[a, b] for a, b in zip(lon, lat)])
         rank = str(rec[iR]).strip() if iR is not None else ""
-        yield -lid, {"highway": MOCT_RANK.get(rank, "road"), "oneway": "yes", "lanes": str(lanes), "src": "moct"}, coords
+        tags = {"highway": MOCT_RANK.get(rank, "road"), "oneway": "yes", "lanes": str(lanes), "src": "moct"}
+        # 제한속도(MAX_SPD): 20 미만(10 등)은 연결로 · 주차장 같은 자리표시라 빼요
+        try:
+            spd = int(rec[iS] or 0) if iS is not None else 0
+        except ValueError:
+            spd = 0
+        if 20 <= spd <= 130:
+            tags["maxspeed"] = str(spd)
+        yield -lid, tags, coords
 
 
 def osm_base_of(src: str):
@@ -190,6 +199,7 @@ def main():
 
     tiles: dict[str, list] = {}
     moct: dict[str, list] = {}  # 칸 → 표준노드링크 압축 배열 [차로수, x0, y0, dx1, dy1, ...] (좌표 1e-5도 정수, 앞 점과의 차이)
+    moct_spd: dict[str, list] = {}  # 칸 → 같은 순서의 제한속도 (0 = 모름) — 예전 앱이 'm' 을 그대로 읽게 따로 둬요
     n_ways = n_turn = n_moct = 0
     sources = [read_ways(args.src)] + ([read_nodelink(args.nodelink)] if args.nodelink else [])
     for wid, tags, coords in (w for src in sources for w in src):
@@ -207,6 +217,7 @@ def main():
                 arr += [xs[i] - xs[i - 1], ys[i] - ys[i - 1]]
             for k in keys:
                 moct.setdefault(k, []).append(arr)
+                moct_spd.setdefault(k, []).append(int(t.get("maxspeed", 0)))
             n_ways += 1
             n_moct += 1
             continue
@@ -242,7 +253,7 @@ def main():
     out.mkdir(parents=True)
     def tile_body(k):
         ways = sorted(tiles.get(k, []), key=lambda w: w["id"])
-        return {"ways": ways, **({"m": moct[k]} if k in moct else {})}
+        return {"ways": ways, **({"m": moct[k], "ms": moct_spd[k]} if k in moct else {})}
 
     total = 0
     for k in all_keys:
