@@ -489,11 +489,20 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (!guide || guide.turn !== 'toll' || !route || !geo) return null
     const roads = route.roads ?? []
     // 톨게이트 앞뒤 80m 만 보면 IC 램프 · 이름 없는 구간에 걸려 입구 · 출구를 못 정했어요 (북수원 등) → 앞 300m · 뒤 1km 까지 봐요
-    const hwyAt = (m: number) => m >= 0 && m <= geo.total && isExpressway(roadNameAt(roads, geo.cum, m))
+    //   요금소가 있는 건 한국도로공사 고속도로라서 도시고속 · 고속화도로(과천봉담 등)는 고속도로로 치지 않아요
+    //   (북수원처럼 도시고속화도로에서 바로 영동고속도로로 들어가면 앞뒤가 다 '고속'이라 입구 · 출구를 못 정했어요)
+    const tollRoad = (n: string) => /고속도로|고속국도/.test(n) && !/도시고속|고속화|순환/.test(n)
+    const hwyAt = (m: number) => m >= 0 && m <= geo.total && tollRoad(roadNameAt(roads, geo.cum, m))
     const range = (from: number, to: number) => Array.from({ length: Math.floor((to - from) / 40) + 1 }, (_, i) => from + i * 40)
     const before = range(40, 300).some((d) => hwyAt(guide.alongM - d))
     const after = range(40, 1000).some((d) => hwyAt(guide.alongM + d))
-    const way = !before && after ? '입구' : before && !after ? '출구' : null
+    let way: '입구' | '출구' | null = !before && after ? '입구' : before && !after ? '출구' : null
+    // 도로 이름으로 못 정하면 톨게이트 다음 안내로: 고속도로 JC · IC · 휴게소면 들어가는 길(입구), 시내 회전이면 나오는 길(출구)
+    if (!way) {
+      const nextG = geo.guides.find((g) => g.alongM > guide.alongM + 30 && g.turn !== 'toll')
+      if (nextG && (nextG.group === 'highway' || nextG.turn === 'rest')) way = '입구'
+      else if (nextG && nextG.group === 'turn') way = '출구'
+    }
     const later = geo.guides.filter((g) => g.alongM > guide.alongM).slice(0, 4)
     const hints = [guide.guidance ?? '', guide.direction ?? '', ...later.flatMap((g) => [g.name ?? '', g.direction ?? '', g.guidance ?? '']), dest.name ?? '']
     return hipassLaneInfo(guide.name, way, hints)
