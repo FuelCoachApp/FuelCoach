@@ -488,8 +488,11 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const hipassInfo = useMemo(() => {
     if (!guide || guide.turn !== 'toll' || !route || !geo) return null
     const roads = route.roads ?? []
-    const before = isExpressway(roadNameAt(roads, geo.cum, Math.max(0, guide.alongM - 80)))
-    const after = isExpressway(roadNameAt(roads, geo.cum, guide.alongM + 80))
+    // 톨게이트 앞뒤 80m 만 보면 IC 램프 · 이름 없는 구간에 걸려 입구 · 출구를 못 정했어요 (북수원 등) → 앞 300m · 뒤 1km 까지 봐요
+    const hwyAt = (m: number) => m >= 0 && m <= geo.total && isExpressway(roadNameAt(roads, geo.cum, m))
+    const range = (from: number, to: number) => Array.from({ length: Math.floor((to - from) / 40) + 1 }, (_, i) => from + i * 40)
+    const before = range(40, 300).some((d) => hwyAt(guide.alongM - d))
+    const after = range(40, 1000).some((d) => hwyAt(guide.alongM + d))
     const way = !before && after ? '입구' : before && !after ? '출구' : null
     const later = geo.guides.filter((g) => g.alongM > guide.alongM).slice(0, 4)
     const hints = [guide.guidance ?? '', guide.direction ?? '', ...later.flatMap((g) => [g.name ?? '', g.direction ?? '', g.guidance ?? '']), dest.name ?? '']

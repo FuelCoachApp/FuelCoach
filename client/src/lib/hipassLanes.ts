@@ -49,6 +49,8 @@ export function hipassLaneInfo(name: string | null | undefined, way: '입구' | 
   const dirRows = t.rows.filter((r) => r[1] !== '입구' && r[1] !== '출구')
   let pick: Row[] = []
   if (io.length && way) pick = io.filter((r) => r[1] === way)
+  // 입구 · 출구를 몰라도 둘의 하이패스 차로 번호 · 차로 수가 같으면 그대로
+  if (!pick.length && io.length && !way && io.every((r) => same(r[2], io[0][2]) && r[3] === io[0][3])) pick = [io[0]]
   if (!pick.length && dirRows.length) {
     const text = hints.join(' ')
     pick = dirRows.filter((r) => r[1] !== '상행' && r[1] !== '하행' && text.includes(r[1]))
