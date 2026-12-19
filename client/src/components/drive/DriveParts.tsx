@@ -325,6 +325,8 @@ type NavCardProps = {
   guideLine?: { name: string; color: string } | null
   /** 카드 색 바꾸기: hipass 하늘빛 파랑 · arrive 짙은 파랑 · waypoint 보라 */
   variant?: 'hipass' | 'arrive' | 'waypoint'
+  /** 카드 오른쪽 아래 차로 칸 (Frame 39) — 가야 할 차로는 초록(유도선이 있으면 그 색), 나머지 회색 */
+  lanes?: { lanes: readonly Lane[]; active: number[] } | null
 }
 const TURN_ICON: Record<Exclude<Maneuver | Turn, 'ic'>, IconName> = {
   right: 'turnRight',
@@ -342,7 +344,7 @@ const TURN_ICON: Record<Exclude<Maneuver | Turn, 'ic'>, IconName> = {
 /** 길안내 카드 아래 줄: 그다음 안내들 (그림 + 앞 안내에서 몇 m), 코칭 지점이면 잎 표시 */
 export type NavFollower = { glyph: Glyph; distance: string; leaf?: boolean }
 
-export function NavCard({ maneuver, title, toll, distance, followers = [], glyph, variant, guideLine }: NavCardProps) {
+export function NavCard({ maneuver, title, toll, distance, followers = [], glyph, variant, guideLine, lanes }: NavCardProps) {
   return (
     <section
       className={`nav-card nc nav-card--${maneuver} ${variant ? `nav-card--v-${variant}` : ''}`}
@@ -367,7 +369,7 @@ export function NavCard({ maneuver, title, toll, distance, followers = [], glyph
           </div>
         </div>
       </div>
-      {followers.length > 0 && (
+      {(followers.length > 0 || !!lanes?.lanes.length) && (
         <div className="nc__body">
           <div className="nc__rows">
             {followers.map((f, i) => (
@@ -387,6 +389,7 @@ export function NavCard({ maneuver, title, toll, distance, followers = [], glyph
               </div>
             ))}
           </div>
+          {lanes && <LaneTiles lanes={lanes.lanes} active={lanes.active} />}
         </div>
       )}
       {guideLine && (
@@ -399,7 +402,22 @@ export function NavCard({ maneuver, title, toll, distance, followers = [], glyph
   )
 }
 
-/* ---------------- 차로 띠 (길안내 카드 바로 아래, 티맵처럼) ---------------- */
+/* ---------------- 차로 칸 (Frame 39): 길안내 카드 오른쪽 아래 · 화면 가운데 아래 같은 모양 ---------------- */
+/** 차로마다 둥근 네모 칸: 가야 할 차로는 초록(--lane-on, 노면 유도선 색), 나머지 회색. 회전 앞이 아니면(갈 차로 없음) 모두 회색 */
+export function LaneTiles({ lanes, active, big }: { lanes: readonly Lane[]; active: number[]; big?: boolean }) {
+  if (!lanes.length) return null
+  return (
+    <span className={`lane-tiles ${big ? 'lane-tiles--big' : ''}`} role="img" aria-label={`차로 ${lanes.length}개${active.length ? ` · ${active.map((i) => i + 1).join(', ')}차로로` : ''}`}>
+      {lanes.map((l, i) => (
+        <span key={i} className={`lane-tiles__lane ${active.includes(i) ? 'lane-tiles__lane--on' : ''}`}>
+          <SheetIcon name={LANE_SHEET[l === 'none' ? 'up' : l]} size={big ? 22 : 17} tight />
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/* ---------------- 차로 띠 (화면 가운데 아래 — Frame 39 차로 칸과 같은 모양) ---------------- */
 /**
  * 길안내 카드는 깔끔하게 두고, 차로는 그 아래 검은 띠에 티맵처럼 늘 보여 줘요 (lib/osmLanes)
  *   [↑ ┊ ↑ ┊ ↑ ┊ ↱]  차로마다 화살표, 차로 사이 점선, 가야 할 차로 화살표만 밝은 연두(노면 색깔 유도선이 있으면 그 색)
@@ -414,14 +432,8 @@ export function LaneStrip({ lanes, active, text, color, bottom }: { lanes: reado
       role="img"
       aria-label={text ? `차로 안내: ${text} 이동` : `차로 ${lanes.length}개`}
     >
-      <span className="lane-strip__lanes">
-        {lanes.map((l, i) => (
-          <span key={i} className={`lane-strip__lane ${active.includes(i) ? 'lane-strip__lane--on' : ''}`}>
-            <SheetIcon name={LANE_SHEET[l === 'none' ? 'up' : l]} size={26} tight />
-          </span>
-        ))}
-      </span>
-      {text && <b className="lane-strip__text">{text}</b>}
+      <LaneTiles lanes={lanes} active={active} big={bottom} />
+      {text && !bottom && <b className="lane-strip__text">{text}</b>}
     </div>
   )
 }

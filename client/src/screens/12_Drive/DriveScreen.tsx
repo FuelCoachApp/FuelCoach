@@ -1137,10 +1137,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
             followers={followers}
             glyph={guide.glyph}
             guideLine={guideLine}
+            lanes={cardLanes}
           />
-        )}
-        {guide && cardLanes && (
-          <LaneStrip lanes={cardLanes.lanes} active={cardLanes.active} text={cardLanes.text} color={guideLine?.color} />
         )}
         <div className="drive-stack__row">
         <div className="drive-stack__side">
