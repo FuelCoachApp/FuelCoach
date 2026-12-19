@@ -1186,6 +1186,10 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         </button>
       )}
 
+      {/* 차로 띠: 카드 아래와 같은 것을 내 위치 밑 화면 가운데 아래에도 */}
+      {guide && cardLanes && (
+        <LaneStrip lanes={cardLanes.lanes} active={cardLanes.active} text={cardLanes.text} color={guideLine?.color} bottom />
+      )}
       <SearchFab onClick={() => setPicker('dest')} style={{ left: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
       <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
       {sim && (

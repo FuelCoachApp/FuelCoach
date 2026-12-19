@@ -1247,6 +1247,15 @@
   white-space: nowrap;
   color: #fff;
 }
+/* 같은 차로 띠를 화면 가운데 아래(내 위치 표시 밑, 하단 바 바로 위)에도 — 운전 중 시선이 닿는 곳 */
+.lane-strip--bottom {
+  position: absolute;
+  left: 50%;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  z-index: 11;
+  margin-top: 0;
+  transform: translateX(-50%);
+}
 /* 차로 띠가 있으면 코칭 카드는 띠 아래 살짝 띄워서 (겹치지 않게) */
 .drive-stack .lane-strip + .drive-stack__row {
   margin-top: -3px;

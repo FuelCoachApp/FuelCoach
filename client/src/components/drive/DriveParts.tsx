@@ -405,11 +405,11 @@ export function NavCard({ maneuver, title, toll, distance, followers = [], glyph
  *   [↑ ┊ ↑ ┊ ↑ ┊ ↱]  차로마다 화살표, 차로 사이 점선, 가야 할 차로 화살표만 밝은 연두(노면 색깔 유도선이 있으면 그 색)
  *   회전 600m(고속도로 1.2km) 앞부터 갈 차로를 켜고 '1차로로', 그 밖에는 지금 달리는 길의 차로만
  */
-export function LaneStrip({ lanes, active, text, color }: { lanes: readonly Lane[]; active: number[]; text?: string | null; color?: string | null }) {
+export function LaneStrip({ lanes, active, text, color, bottom }: { lanes: readonly Lane[]; active: number[]; text?: string | null; color?: string | null; /** 화면 가운데 아래(내 위치 밑)에 한 번 더 */ bottom?: boolean }) {
   if (!lanes.length) return null
   return (
     <div
-      className={`lane-strip ${active.length ? 'lane-strip--turn' : ''}`}
+      className={`lane-strip ${active.length ? 'lane-strip--turn' : ''} ${bottom ? 'lane-strip--bottom' : ''}`}
       style={color ? ({ '--lane-on': color } as CSSProperties) : undefined}
       role="img"
       aria-label={text ? `차로 안내: ${text} 이동` : `차로 ${lanes.length}개`}
