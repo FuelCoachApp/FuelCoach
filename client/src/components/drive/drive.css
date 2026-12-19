@@ -1261,30 +1261,6 @@
   margin-top: -3px;
 }
 
-/* [카메라 기록] 버튼: 현위치 버튼 위, 빨간 테두리 */
-.cam-report-btn {
-  position: absolute;
-  z-index: 9;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: var(--bg);
-  border: 2px solid #e8322b;
-  color: #e8322b;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 0;
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
-  font-size: 9px;
-  font-weight: 800;
-  line-height: 1;
-}
-.cam-report-btn:active {
-  transform: scale(0.94);
-}
-
 /* ---------- 차로 칸 (Frame 39): 카드 오른쪽 아래 · 화면 가운데 아래 ---------- */
 .lane-tiles {
   display: flex;

@@ -11,7 +11,6 @@ import raw from '../data/cheonanCameras.json'
 import userCams from '../data/userCameras.json'
 import type { CoachPoint } from './coaching'
 import { distanceM, type LngLat } from './geo'
-import { createStore } from './store'
 
 type Row = [lat: number, lng: number, code: number, limit: number, road: number, se?: 'S' | 'E']
 const DATA = raw as unknown as { roads: string[]; cams: Row[]; dirs?: (number | null)[] }
@@ -104,53 +103,16 @@ export function loadNationwideCameras(): Promise<void> {
   return loadJob
 }
 
-/* ---------- 주행 중 직접 기록한 카메라 (이 기기에만 저장) ----------
-   주행 화면의 [카메라 기록] 버튼을 누르면 그 순간 내 위치(경로 위면 경로선 위 점) · 달리던 방향이 저장돼요.
-   이 기기에서는 바로 안내에 쓰이고, 설정 > '기록한 단속카메라'에서 제한속도를 넣거나 지우고,
-   [복사]로 data/userCameras.json 에 합칠 수 있게 꺼내요 (팀 전체에 반영하려면 그 파일에 넣어서 올려요) */
-export type CameraReport = { id: string; lat: number; lng: number; heading: number | null; limitKmh: number | null; signal: boolean; at: string }
-export const cameraReports = createStore<CameraReport[]>('soz.cameraReports', [])
-let reportPts: CoachPoint[] = []
-let reportSrc: CameraReport[] | null = null
-function reportPoints() {
-  const list = cameraReports.get()
-  if (list !== reportSrc) {
-    reportSrc = list
-    reportPts = list.map((r): CoachPoint => ({
-      id: `cam-rep-${r.id}`,
-      type: 'CAMERA',
-      x: r.lng,
-      y: r.lat,
-      attrs: { limitKmh: r.limitKmh ?? undefined, enforcement: r.signal ? '신호·과속' : '과속', road: '', heading: r.heading ?? undefined, headingTol: 60 },
-    }))
-  }
-  return reportPts
-}
-cameraReports.subscribe(() => {
-  version++
-  listeners.forEach((fn) => fn())
-})
-export function addCameraReport(at: LngLat, heading: number | null) {
-  const r: CameraReport = { id: Date.now().toString(36), lat: +at[1].toFixed(6), lng: +at[0].toFixed(6), heading: heading === null ? null : Math.round(heading), limitKmh: null, signal: false, at: new Date().toISOString() }
-  cameraReports.set((l) => [...l, r])
-  return r
-}
-/** 기록한 카메라를 data/userCameras.json 형식으로 */
-export function reportsAsUserCameras() {
-  return cameraReports.get().map((r) => ({
-    lat: r.lat,
-    lng: r.lng,
-    enforcement: r.signal ? '신호·과속' : '과속',
-    limitKmh: r.limitKmh ?? undefined,
-    heading: r.heading ?? undefined,
-    note: `주행 중 직접 기록 ${r.at.slice(0, 10)}`,
-  }))
+// 예전 [카메라 기록] 버튼으로 이 기기에 저장해 둔 것은 기능을 없애면서 지워요
+try {
+  localStorage.removeItem('soz.cameraReports')
+} catch {
+  /* 저장소를 못 쓰면 그대로 */
 }
 
-/** 앱에 넣은 단속카메라 전부 — 천안(공공데이터 + 직접 추가) + 직접 기록 + 전국 파일이 있으면 그것까지 */
+/** 앱에 넣은 단속카메라 전부 — 천안(공공데이터 + 직접 추가) + 전국 파일이 있으면 그것까지 */
 export function cheonanCameras() {
-  const rep = reportPoints()
-  return extra.length || rep.length ? [...CAMS, ...rep, ...extra] : CAMS
+  return extra.length ? [...CAMS, ...extra] : CAMS
 }
 
 /** 이 자리에서 radiusM 안의 카메라 (안심주행용) */

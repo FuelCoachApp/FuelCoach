@@ -13,11 +13,11 @@ import { apiFetch } from '../../lib/auth'
 import { guideLineFor } from '../../lib/colorGuide'
 import { hipassLanesFor } from '../../lib/hipassLanes'
 import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
-import { addCameraReport, camerasVersion, cheonanCameras, loadNationwideCameras, roadKey, subscribeCameras } from '../../lib/cameras'
+import { camerasVersion, cheonanCameras, loadNationwideCameras, roadKey, subscribeCameras } from '../../lib/cameras'
 import { currentRoadLanes, estimatedLaneHint, fetchOsmLanes, laneDataVersion, subscribeLaneData } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, HazardSign, RouteProgress, ExitPanel, CarDistance, type HazardKind, LaneStrip, CameraReportButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, HazardSign, RouteProgress, ExitPanel, CarDistance, type HazardKind, LaneStrip, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { trafficColor, type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
@@ -900,13 +900,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     showToast('현재 위치에서 경로를 다시 찾아요')
   }
   const handleLocate = () => setCamera('follow')
-  // [카메라 기록] 지금 자리 · 달리는 방향을 단속카메라로 저장 (경로 위면 경로선 위 점과 경로 방향)
-  const handleReportCamera = () => {
-    if (!live.pos) return showToast('위치를 아직 못 받았어요')
-    const onPath = route && geo && prog && prog.offsetM < 30 ? pointAlong(route.path, geo.cum, myAlong) : null
-    addCameraReport(onPath?.point ?? live.pos, onPath?.heading ?? live.heading)
-    showToast('여기 단속카메라를 기록했어요 · 설정에서 제한속도를 넣어 주세요')
-  }
 
   /* ---------- 목적지 바꾸기 (🔍) · 모의 주행 출발지 ---------- */
   const [picker, setPicker] = useState<null | 'dest' | 'origin'>(null)
@@ -1218,7 +1211,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       )}
       <SearchFab onClick={() => setPicker('dest')} style={{ left: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
       <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
-      <CameraReportButton onClick={handleReportCamera} style={{ right: 10, bottom: 'calc(138px + env(safe-area-inset-bottom))' }} />
       {sim && (
         <>
           <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(140px + env(safe-area-inset-bottom))' }} />

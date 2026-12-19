@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, Icon, IconTile } from '../../components/ui'
-import { BumpChip, CameraReportButton, CoachingCard, LocateButton, MutedBar, NavArrow, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice } from '../../components/drive/DriveParts'
+import { BumpChip, CoachingCard, LocateButton, MutedBar, NavArrow, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice } from '../../components/drive/DriveParts'
 import { PlaceSearch } from '../../components/search/PlaceSearch'
 import { shortAddress, type Place } from '../../lib/recentSearch'
 import { simOrigin } from '../../lib/simTrip'
@@ -34,7 +34,7 @@ import { useSlopeCoach } from '../../hooks/useSlopeCoach'
 import { useCameraFlash } from '../../hooks/useCameraFlash'
 import { useCameraVoice } from '../../hooks/useCameraVoice'
 import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
-import { addCameraReport, camerasNear, loadNationwideCameras } from '../../lib/cameras'
+import { camerasNear, loadNationwideCameras } from '../../lib/cameras'
 import '../12_Drive/DriveScreen.css'
 import './SafeDriveScreen.css'
 
@@ -185,11 +185,6 @@ export function SafeDriveScreen() {
     if (toastTimer.current) clearTimeout(toastTimer.current)
     toastTimer.current = setTimeout(() => setToast(null), 2000)
   }
-  const showToast = (text: string) => {
-    setToast(text)
-    if (toastTimer.current) clearTimeout(toastTimer.current)
-    toastTimer.current = setTimeout(() => setToast(null), 2200)
-  }
   // 🔍 · 목적지 설정: 장소를 고르면 지금 자리에서 길안내(주행 화면)로 넘어가요
   const [picker, setPicker] = useState<null | 'dest' | 'origin'>(null)
   const handleSetDestination = () => setPicker('dest')
@@ -304,14 +299,6 @@ export function SafeDriveScreen() {
 
       <SearchFab onClick={handleSetDestination} style={{ left: 14, bottom: 'calc(104px + env(safe-area-inset-bottom))' }} />
       <LocateButton onClick={handleLocate} style={{ right: 14, bottom: 'calc(104px + env(safe-area-inset-bottom))' }} />
-      <CameraReportButton
-        onClick={() => {
-          if (!live.pos) return showToast('위치를 아직 못 받았어요')
-          addCameraReport(live.pos, live.heading)
-          showToast('여기 단속카메라를 기록했어요 · 설정에서 제한속도를 넣어 주세요')
-        }}
-        style={{ right: 14, bottom: 'calc(158px + env(safe-area-inset-bottom))' }}
-      />
       {sim && (
         <>
           <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(160px + env(safe-area-inset-bottom))' }} />

@@ -902,19 +902,6 @@ export function SimTripBar({
   )
 }
 
-/** [카메라 기록] 주행 중 단속카메라 밑을 지날 때 눌러 위치 · 방향을 저장해요 (lib/cameras cameraReports) */
-export function CameraReportButton({ onClick, style }: { onClick: () => void; style?: CSSProperties }) {
-  return (
-    <button type="button" className="cam-report-btn" onClick={onClick} style={style} aria-label="여기 단속카메라 기록">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M3 8h3l2-3h8l2 3h3v11H3z" />
-        <circle cx="12" cy="13" r="3.5" />
-      </svg>
-      <span>기록</span>
-    </button>
-  )
-}
-
 export function LocateButton({
   onClick,
   style,
