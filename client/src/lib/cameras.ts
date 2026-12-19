@@ -56,7 +56,7 @@ for (const [i, u] of (userCams as UserCam[]).entries()) {
      dirs: 찍는 방향 — 설치장소 '(A→B)' 지명을 표준노드링크에서 찾아 계산 (data/camera_dirs.py). 모르면 null = 양방향
      pairs: 구간단속 [시점, 종점] 짝 — 반대쪽 차로의 시점 · 종점과 섞이지 않게
      좌표: 신호 카메라는 교차로 정지선(방향 모르면 교차로 가운데)으로, 길에서 먼 카메라는 같은 이름 길 위로 옮겨 둔 것
-     매달 Actions '단속카메라 데이터 갱신'이 새 데이터로 다시 만들어요 (.github/workflows/camera-data.yml)
+     매달 2일 · 16일 Actions '단속카메라 데이터 갱신'이 새 데이터로 다시 만들어요 (.github/workflows/camera-data.yml)
    파일이 없으면(아직 안 만들었으면) 천안 카메라만 써요 */
 let extra: CoachPoint[] = []
 let loadJob: Promise<void> | null = null

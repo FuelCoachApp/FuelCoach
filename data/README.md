@@ -229,11 +229,11 @@ python load_car_models.py discontinued_cars.csv                                 
      저장하거나 정적 파일로 공개할 수 없어요 (카메라 방향 · 좌표가 여기에 해당). 공공데이터로만 계산해요
 
 ### 매달 자동 갱신 — Actions '단속카메라 데이터 갱신 (전국)' (`.github/workflows/camera-data.yml`)
-- 매달 2일 새벽에 저절로 돌고, Actions 화면에서 **Run workflow** 로 바로 돌릴 수도 있어요
+- 매달 2일 · 16일 새벽에 저절로 돌고, Actions 화면에서 **Run workflow** 로 바로 돌릴 수도 있어요
 - 데이터 받는 곳 (둘 중 하나)
   - 저장소 Secret **`DATA_GO_KR_KEY`** 가 있으면: 공공데이터포털 오픈API 로 최신 데이터 (`fetch_cameras_api.py`)
     — 공공데이터포털에서 '전국무인교통단속카메라표준데이터' 오픈API 활용신청 → 마이페이지의 일반 인증키(Decoding)
-  - 없으면: 릴리스 `lane-data` 에 올린 가장 최근 `.csv` (공공데이터포털에서 받은 CSV 를 그대로 올리면 돼요)
+  - 없거나 오픈API 가 응답하지 않으면: 릴리스 `lane-data` 에 올린 가장 최근 `.csv` (그것도 없으면 이번엔 건너뛰고 다음 갱신 날 다시) (공공데이터포털에서 받은 CSV 를 그대로 올리면 돼요)
 - 릴리스의 표준노드링크 zip 으로 방향 · 구간단속 짝 · 좌표 보정까지 해서, 바뀌었으면 `cameras.json` 을 커밋 → Vercel 배포
 - 카메라 수가 지난번보다 20% 넘게 줄면 올리지 않고 멈춰요. 결과 기록은 릴리스의 `camera-build.log`
 

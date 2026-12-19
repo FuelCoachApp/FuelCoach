@@ -55,9 +55,9 @@ NEED = ("위도", "경도", "단속구분", "제한속도", "설치장소")
 def get(page, key):
     q = urllib.parse.urlencode({"serviceKey": key, "pageNo": page, "numOfRows": ROWS, "type": "json"})
     last = None
-    for attempt in range(4):
+    for attempt in range(5):
         try:
-            with urllib.request.urlopen(f"{URL}?{q}", timeout=60) as res:
+            with urllib.request.urlopen(f"{URL}?{q}", timeout=120) as res:
                 raw = res.read().decode("utf-8", "replace")
             try:
                 return json.loads(raw)
@@ -66,7 +66,7 @@ def get(page, key):
                 sys.exit(f"[오류] JSON 이 아닌 응답이 왔어요 (키 · 활용신청을 확인해 주세요):\n{raw[:600]}")
         except Exception as e:  # noqa: BLE001
             last = e
-            time.sleep(5 * (attempt + 1))
+            time.sleep(15 * (attempt + 1))
     sys.exit(f"[오류] {URL} 에 연결하지 못했어요: {last}")
 
 
