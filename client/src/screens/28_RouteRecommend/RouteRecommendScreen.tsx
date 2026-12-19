@@ -552,13 +552,13 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
       </div>
 
       <div className="route__map">
+        {/* 코칭 지점(정속 주행 · 단속카메라 등)은 경로 추천 지도에 표시하지 않아요 — 경로 전체에 겹쳐서 길이 안 보였어요 */}
         <MapView
           path={activeRoute?.path}
           altPaths={altPaths}
           routePoints={routePoints}
           roads={activeRoute?.roads}
           traffic
-          {/* 코칭 지점(정속 주행 · 단속카메라 등) 표시는 경로 추천 지도에서 빼요 — 경로 전체에 겹쳐서 길이 안 보였어요 */}
           gasStations={showGas ? gasStations : undefined}
           selectedGasStationId={selectedGasId}
           onGasStationClick={(station) => setSelectedGasId(station.id)}
