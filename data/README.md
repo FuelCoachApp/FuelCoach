@@ -204,3 +204,31 @@ python load_car_models.py discontinued_cars.csv                                 
 1. 공공데이터포털 **전국도로안전표지표준데이터**(15028194) CSV
 2. `python load_road_signs.py raw/받은파일.csv --all --dry-run` 으로 개수 확인 → `--dry-run` 빼고 다시 (DB에 넣어요, 여러 번 돌려도 중복 안 생김)
 3. 서버가 길찾기 때 경로 둘레 표지만 꺼내 써요 — 앱은 고칠 것 없어요
+
+## 경기도로 넓히기 (지금 진행 중인 방식)
+
+천안 데이터는 그대로 두고 경기도를 더해요. 두 파일 다 공공데이터포털에서 **CSV** 로 받아 `data/raw/` 에 둬요.
+
+| 받을 파일 | 번호 | 누가 돌려요 |
+|---|---|---|
+| 전국무인교통단속카메라표준데이터 | 15028200 | 아무나 (결과 파일을 커밋) |
+| 전국도로안전표지표준데이터 | 15028194 | **C만** (공유 DB에 넣어요) |
+
+### 1) 단속카메라 (위치 · 제한속도 · 찍는 방향) — 아무나
+```bash
+cd data
+python build_cameras.py raw/전국무인교통단속카메라표준데이터.csv --region 경기 --dry-run              # 개수 확인 (검색 안 함)
+python build_cameras.py raw/전국무인교통단속카메라표준데이터.csv --region 경기 --directions          # 방향까지 (10~30분)
+git add ../client/public/data/cameras.json && git commit -m "경기도 단속카메라" && git push
+```
+- 방향은 설치장소 글로 계산해요: `(A→B)` → B 쪽으로 가는 차, `OO방향 · OO방면` → 그쪽으로 가는 차, 구간단속은 시점 → 종점.
+  못 정한 카메라는 양방향으로 안내해요. 카카오 키는 `server/.env` 에서 읽고 화면에 찍지 않아요
+- 끝나면 `[방향] {...}` 줄에 방향을 정한 수가 나와요
+
+### 2) 주의 표지 (굽은도로 · 오르막 · 내리막 · 과속방지턱) — C만
+```bash
+cd data
+python load_road_signs.py raw/전국도로안전표지표준데이터.csv --region 경기 --dry-run   # 개수 확인
+python load_road_signs.py raw/전국도로안전표지표준데이터.csv --region 경기             # DB에 더 넣기 (천안 것은 그대로)
+```
+- 주소가 '경기'로 시작하는 표지만 넣어요 (주소가 빈 줄은 경기도 대략 범위 안의 좌표만)

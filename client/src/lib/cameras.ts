@@ -70,7 +70,8 @@ export function loadNationwideCameras(): Promise<void> {
     try {
       const res = await fetch('/data/cameras.json')
       if (!res.ok) return
-      const data = (await res.json()) as { roads: string[]; cams: Row[] } // 없으면 Vercel 이 index.html 을 줘서 여기서 실패해요
+      // 없으면 Vercel 이 index.html 을 줘서 여기서 실패해요. dirs: 찍는 방향(도, 북=0 · 모르면 null) — data/build_cameras.py --directions
+      const data = (await res.json()) as { roads: string[]; cams: Row[]; dirs?: (number | null)[] }
       const grid = new Map<string, CoachPoint[]>()
       for (const c of CAMS) {
         const k = cellOf(c.y, c.x)
@@ -83,15 +84,27 @@ export function loadNationwideCameras(): Promise<void> {
         return false
       }
       const out: CoachPoint[] = []
+      const mine = new Map<string, CoachPoint[]>() // 이 파일 안에서 같은 자리(5m) 찾기
       for (const [i, [lat, lng, code, limit, ri, se]] of data.cams.entries()) {
         if (near(lat, lng)) continue
-        out.push({
+        const heading = data.dirs?.[i] ?? undefined
+        const k = cellOf(lat, lng)
+        // 같은 자리에 과속 · 신호가 따로 있으면 하나로 (신호 쪽), 방향이 다르면 양방향 — 천안 데이터와 같게
+        const dup = (mine.get(k) ?? []).find((c) => distanceM([c.x, c.y], [lng, lat]) < 5)
+        if (dup) {
+          if (code === 2 && !dup.attrs?.enforcement?.includes('신호')) dup.attrs = { ...dup.attrs, enforcement: kind(code, se), limitKmh: limit || undefined }
+          if (dup.attrs?.heading !== undefined && (heading === undefined || Math.abs(((dup.attrs.heading - heading + 540) % 360) - 180) > 45)) dup.attrs = { ...dup.attrs, heading: undefined }
+          continue
+        }
+        const cam: CoachPoint = {
           id: `cam-kr-${i}`,
           type: 'CAMERA',
           x: lng,
           y: lat,
-          attrs: { limitKmh: limit || undefined, enforcement: kind(code, se), road: data.roads[ri] ?? '', headingTol: 90 },
-        })
+          attrs: { limitKmh: limit || undefined, enforcement: kind(code, se), road: data.roads[ri] ?? '', heading, headingTol: 90 },
+        }
+        out.push(cam)
+        mine.set(k, [...(mine.get(k) ?? []), cam])
       }
       extra = out
       version++

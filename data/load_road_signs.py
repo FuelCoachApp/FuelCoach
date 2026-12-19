@@ -16,6 +16,8 @@
     python load_road_signs.py raw/도로안전표지.csv --types CURVE,DOWNHILL,UPHILL   # 방지턱은 빼고
     python load_road_signs.py raw/도로안전표지.csv --all --dry-run   # 전국 (천안만 거르지 않아요) — 미리보기
     python load_road_signs.py raw/도로안전표지.csv --all             # 전국을 DB에 넣기 (서버가 경로 둘레 표지만 꺼내 써요)
+    python load_road_signs.py raw/도로안전표지.csv --region 경기 --dry-run   # 경기도 — 미리보기
+    python load_road_signs.py raw/도로안전표지.csv --region 경기             # 경기도를 DB에 더 넣기 (천안 것은 그대로 남아요)
 """
 import argparse
 import hashlib
@@ -25,6 +27,32 @@ from datetime import datetime, timezone
 import pandas as pd
 
 from load_cameras import BBOX, REGION, filter_region, find_col, get_collection, num, read_csv, save, text
+
+# --region 으로 고를 수 있는 지역: 주소가 이 글자로 시작하는 줄 (주소가 비어 있으면 대략 범위 안의 좌표만)
+#   경기 범위는 서울 · 인천도 조금 걸쳐요 — 주소가 있는 줄은 주소로 거르고, 범위는 주소가 빈 줄에만 써요
+REGIONS = {
+    "천안": {"addr": r"(충청남도|충남)\s*천안", "bbox": BBOX},
+    "경기": {"addr": r"^\s*경기", "bbox": (126.35, 36.88, 127.87, 38.30)},
+}
+
+
+def filter_named_region(df, name):
+    """주소(도로명 · 지번)로 지역 거르기. 주소가 둘 다 빈 줄은 좌표 범위로"""
+    r = REGIONS[name]
+    addr_cols = [c for c in (find_col(df, "도로명주소"), find_col(df, "지번주소")) if c]
+    lat_c, lng_c = find_col(df, "위도", required=True), find_col(df, "경도", required=True)
+    b = r["bbox"]
+    keep = []
+    for row in df.to_dict("records"):
+        addrs = [text(row[c]) for c in addr_cols if text(row[c])]
+        if addrs:
+            keep.append(any(re.search(r["addr"], a) for a in addrs))
+            continue
+        lat, lng = num(row[lat_c]), num(row[lng_c])
+        if lat is not None and lng is not None and 124 <= lat <= 132 and 33 <= lng <= 39:
+            lat, lng = lng, lat
+        keep.append(lat is not None and lng is not None and b[0] <= lng <= b[2] and b[1] <= lat <= b[3])
+    return df[pd.Series(keep, index=df.index)], f"주소가 '{name}'(으)로 시작 · 주소 없는 줄은 좌표 범위"
 
 DATASET = "15028194"
 CURVE_TARGET_KMH = 40  # 표지만 있고 반지름을 모르는 커브는 시속 40km 에 맞춰 코칭
@@ -55,6 +83,8 @@ def kind_of(code, desc):
 
 
 def build_docs(df, want, bbox=True):
+    """bbox: True = 천안 범위, False = 전국, (경도 최소, 위도 최소, 경도 최대, 위도 최대) = 그 범위"""
+    box = BBOX if bbox is True else bbox
     lat_c = find_col(df, "위도", required=True)
     lng_c = find_col(df, "경도", required=True)
     code_c = find_col(df, "안전표지종별일련번호", "종별일련번호", "표지종별")
@@ -87,7 +117,7 @@ def build_docs(df, want, bbox=True):
         if 124 <= lat <= 132 and 33 <= lng <= 39:  # 위도 · 경도가 뒤바뀐 행
             lat, lng = lng, lat
             swapped += 1
-        if not (BBOX[0] <= lng <= BBOX[2] and BBOX[1] <= lat <= BBOX[3]) if bbox else not (33 <= lat <= 39 and 124 <= lng <= 132):
+        if not (box[0] <= lng <= box[2] and box[1] <= lat <= box[3]) if box else not (33 <= lat <= 39 and 124 <= lng <= 132):
             skipped += 1
             continue
 
@@ -122,6 +152,7 @@ def main():
     parser.add_argument("--types", default="CURVE,UPHILL,DOWNHILL,BUMP", help="넣을 종류 (기본 CURVE,UPHILL,DOWNHILL,BUMP)")
     parser.add_argument("--dry-run", action="store_true", help="DB에 넣지 않고 미리보기만")
     parser.add_argument("--all", action="store_true", help="전국 (천안만 거르지 않아요)")
+    parser.add_argument("--region", choices=sorted(REGIONS), help="이 지역만 (예: 경기). 없으면 천안")
     args = parser.parse_args()
     want = {t.strip().upper() for t in args.types.split(",") if t.strip()}
 
@@ -129,12 +160,18 @@ def main():
     print(f"[읽기] 전체 {len(df)}행, 컬럼 {len(df.columns)}개")
     if args.all:
         print("[지역] 전국")
+    elif args.region:
+        df, how = filter_named_region(df, args.region)
+        print(f"[지역] {args.region}: {len(df)}행 ({how})")
+        if df.empty:
+            print(f"[알림] {args.region} 표지가 하나도 없어요. 파일이 '전국도로안전표지표준데이터'(15028194)가 맞는지 확인해 주세요.")
     else:
         df, how = filter_region(df)
         print(f"[지역] {REGION}: {len(df)}행 ({how})")
         if df.empty:
             print(f"[알림] {REGION} 표지가 하나도 없어요. 이 파일에 {REGION}시가 등록한 자료가 없을 수 있어요.")
-    docs, skipped, swapped, other, seen = build_docs(df, want, bbox=not args.all)
+    # --region 은 주소로 이미 걸렀으니 좌표는 한국 안인지만 봐요 (경계 근처 표지도 주소가 그 지역이면 넣어요)
+    docs, skipped, swapped, other, seen = build_docs(df, want, bbox=False if args.all or args.region else True)
     print(f"[변환] 넣을 표지 {len(docs)}개 / 다른 종류 {other}개 / 좌표 없음·범위 밖 {skipped}개 / 위도·경도 바로잡음 {swapped}개")
 
     counts = pd.Series([d["type"] for d in docs]).value_counts()
