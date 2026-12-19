@@ -511,6 +511,14 @@
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
   margin-bottom: 4px;
 }
+.map-price--hipass {
+  padding: 4px 9px;
+  border: 1.5px solid var(--lavender, #8b7cf6);
+  font-size: 12.5px;
+}
+.map-price--hipass b {
+  color: var(--lavender, #8b7cf6);
+}
 
 /* 지도 위 그 자리의 내 차 (캔버스 위) */
 .map-car-pos {

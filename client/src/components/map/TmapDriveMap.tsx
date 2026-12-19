@@ -18,7 +18,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
 import { continuousDeg, cumulative, distanceM, pointAlong, projectOnPath } from '../../lib/geo'
 import { latOf, lngOf, loadTmapVector } from '../../lib/tmapVector'
-import { DEFAULT_CENTER, ROUTE_PADDING, markerHTML, getLastKnownLocation, routeColor, routeEndOf, routePointHtml, trafficColor, type LngLat } from './MapView'
+import { DEFAULT_CENTER, ROUTE_PADDING, markerHTML, priceTagHtml, getLastKnownLocation, routeColor, routeEndOf, routePointHtml, trafficColor, type LngLat } from './MapView'
 import { MapEmphasis } from './MapEmphasis'
 import { appSettings } from '../../lib/appSettings'
 import type { DriveMapProps } from './DriveMap'
@@ -205,10 +205,6 @@ function detach(o: any) {
   } catch {
     /* 이미 지워졌어요 */
   }
-}
-
-function escapeHtml(s: string) {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 }
 
 const isDark = () => document.documentElement.dataset.theme !== 'light'
@@ -532,7 +528,7 @@ export default function TmapDriveMap({
       (t) =>
         new T.Marker({
           position: new T.LatLng(t.y, t.x),
-          iconHTML: `<div class="map-price">${escapeHtml(t.label)}</div>`,
+          iconHTML: priceTagHtml(t),
           anchor: 'bottom',
           zIndex: 45,
           map,
@@ -866,7 +862,7 @@ export default function TmapDriveMap({
   // 캔버스 위에 그릴 표시: 주유소 가격표 → 코칭 지점 → 출발 · 경유 · 도착 (뒤일수록 위)
   const overlayItems: MapHtmlItem[] = canProject
     ? [
-        ...(priceTags ?? []).map((t): MapHtmlItem => ({ key: `p:${t.id}`, at: [t.x, t.y], html: `<div class="map-price">${escapeHtml(t.label)}</div>`, anchor: 'bottom' })),
+        ...(priceTags ?? []).map((t): MapHtmlItem => ({ key: `p:${t.id}`, at: [t.x, t.y], html: priceTagHtml(t), anchor: 'bottom' })),
         ...coachMarkerItems(markers ?? []),
         ...[...(routePoints ?? [])]
           .sort((a, b) => (a.kind === 'end' ? 1 : 0) - (b.kind === 'end' ? 1 : 0))

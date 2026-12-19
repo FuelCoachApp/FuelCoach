@@ -110,6 +110,13 @@ export function routeEndOf(rp: MapRoutePoint, path: LngLat[] | null | undefined)
   return [rp.x, rp.y]
 }
 
+/** 지도 위 가격표 한 개 (주유소 가격 · 하이패스 통행료) */
+export function priceTagHtml(t: { label: string; kind?: 'hipass' }) {
+  return t.kind === 'hipass'
+    ? `<div class="map-price map-price--hipass"><b>하이패스</b> ${escapeText(t.label)}</div>`
+    : `<div class="map-price">${escapeText(t.label)}</div>`
+}
+
 export function routePointHtml(rp: MapRoutePoint) {
   if (rp.kind === 'start') return END_RING_SVG
   if (rp.kind === 'end') return START_PIN_SVG
@@ -220,7 +227,8 @@ export type MapViewProps = {
   /** 교차로 차로 안내 (도는 지점 옆에 차로 그림) */
   mapLane?: MapLane | null
   /** 지도 위 작은 가격표 (경로 앞 주유소 '휘 1,597') */
-  priceTags?: { id: string; x: number; y: number; label: string }[] | null
+  /** 지도 위 가격표 — 주유소 가격 · kind 'hipass' 는 톨게이트 하이패스 통행료 ('하이패스 북수원TG 4,400원') */
+  priceTags?: { id: string; x: number; y: number; label: string; kind?: 'hipass' }[] | null
   /** 지나온 거리(m) — 경로선의 이만큼을 회색으로 */
   traveledM?: number | null
   /** 회전 직전 지도 위 큰 화살표 */
@@ -554,9 +562,9 @@ export function MapView({
     }
 
     for (const t of priceTags ?? []) {
-      const el = document.createElement('div')
-      el.className = 'map-price'
-      el.textContent = t.label
+      const wrap = document.createElement('div')
+      wrap.innerHTML = priceTagHtml(t)
+      const el = wrap.firstElementChild as HTMLElement
       const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(t.y, t.x), content: el, xAnchor: 0.5, yAnchor: 1.2, zIndex: 4 })
       overlay.setMap(map)
       drawn.push(overlay)

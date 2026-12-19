@@ -17,7 +17,7 @@ import { camerasVersion, cheonanCameras, loadNationwideCameras, roadKey, subscri
 import { currentRoadLanes, estimatedLaneHint, fetchOsmLanes, laneDataVersion, subscribeLaneData } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, HazardSign, RouteProgress, ExitPanel, type HazardKind, LaneStrip, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, LocateButton, HazardSign, RouteProgress, ExitPanel, type HazardKind, LaneStrip, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { trafficColor, type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
@@ -1072,11 +1072,20 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       : []
   const gasShort = stationFuel === 'DIESEL' ? '경' : stationFuel === 'LPG' ? 'LPG ' : '휘'
   const gasIds = gasAhead.map((g) => g.id).join(',')
-  const priceTags = useMemo(
+  const gasTags = useMemo(
     () => gasAhead.map((g) => ({ id: g.id, x: g.x, y: g.y, label: `${gasShort} ${g.price!.toLocaleString('ko-KR')}` })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [gasIds, gasShort],
   )
+  // 하이패스 통행료: 지도의 톨게이트 자리 위에 ('하이패스 북수원TG 4,400원')
+  const hipassTagKey = showHipass && guide && route ? `${guide.x},${guide.y}:${guide.name}:${route.toll}` : ''
+  const hipassTag = useMemo(() => {
+    if (!hipassTagKey || !guide || !route) return null
+    const at = geo ? pointAlong(route.path, geo.cum, guide.alongM).point : ([guide.x, guide.y] as LngLat)
+    return { id: 'hipass', x: at[0], y: at[1], label: `${guide.name ?? '톨게이트'} ${route.toll.toLocaleString('ko-KR')}원`, kind: 'hipass' as const }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hipassTagKey])
+  const priceTags = useMemo(() => (hipassTag ? [...gasTags, hipassTag] : gasTags), [gasTags, hipassTag])
 
 
   return (
@@ -1160,11 +1169,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         )}
         <div className="drive-stack__row">
         <div className="drive-stack__side">
-          {showHipass && guide && route && (
-            <div data-flip="hipass">
-              <HipassChip label={guide.name} fee={`${route.toll.toLocaleString('ko-KR')}원`} />
-            </div>
-          )}
           {cardShown && (
             <div data-flip="coach">
               <CoachingCard
