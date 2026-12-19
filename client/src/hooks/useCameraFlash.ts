@@ -1,9 +1,9 @@
 // 단속카메라 빨간 깜빡임
 //   카메라 600m 앞부터 지나칠 때까지 제한속도를 넘으면, 속도를 줄일 때까지 계속 빨갛게 깜빡
 //   (같으면 괜찮고 1이라도 넘으면 깜빡. 제한속도를 지키고 있으면 깜빡이지 않아요 — 카메라 위치는 음성으로 알려요)
-import type { Upcoming } from '../lib/coaching'
+import { CAMERA_ALERT_M, type Upcoming } from '../lib/coaching'
 
-const OVERSPEED_M = 600
+const OVERSPEED_M = CAMERA_ALERT_M // 표지판도 같은 거리부터 떠요 (lib/coaching upcomingCamera)
 const PASSED_M = -15 // 카메라를 이만큼 지나면 끝
 
 /** 카메라 600m 안에서 과속 중이면 true */

@@ -241,9 +241,13 @@ export function pickAlerts(upcoming: Upcoming[], speedKmh: number, latched?: Map
 }
 
 /** 앞 1km 안의 가장 가까운 단속카메라 (제한속도를 모르면 limit: null) */
+/** 단속카메라 빨간 깜빡임 · 카메라 표지판을 보여 주는 거리 (카메라 이만큼 앞부터 지나칠 때까지) */
+export const CAMERA_ALERT_M = 600
+
+/** 앞 단속카메라 표지판 (제한속도 · 남은 거리) — 빨간 깜빡임과 같은 거리(600m)부터 */
 export function upcomingCamera(upcoming: Upcoming[]) {
   const cam = upcoming
-    .filter((u) => u.point.type === 'CAMERA' && u.distM > -15 && u.distM < 1000)
+    .filter((u) => u.point.type === 'CAMERA' && u.distM > -15 && u.distM <= CAMERA_ALERT_M)
     .sort((a, b) => a.distM - b.distM)[0]
   if (!cam) return null
   const limit = Number(cam.point.attrs?.limitKmh) || null
