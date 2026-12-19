@@ -20,6 +20,7 @@ on:
       - data/build_cameras.py
       - data/camera_dirs.py
       - data/fetch_cameras_api.py
+      - data/build_osm_places.py
       - .github/workflows/camera-data.yml
 
 permissions:
@@ -68,6 +69,22 @@ jobs:
             curl -fsSL --retry 3 -o cams.csv "$url"
           fi
           ls -lh cams.csv
+
+      - name: 오픈스트리트맵 장소 이름 뽑기 (Geofabrik 대한민국 → 릴리스 osm-places.tsv.gz)
+        if: env.SKIP != '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+          curl -fsSL --retry 3 --retry-delay 20 -o kr.osm.pbf https://download.geofabrik.de/asia/south-korea-latest.osm.pbf
+          osmium tags-filter kr.osm.pbf nwr/name nwr/name:ko -o named.osm.pbf
+          osmium export named.osm.pbf -f geojsonseq -x print_record_separator=false -o named.geojsonseq
+          ls -lh kr.osm.pbf named.osm.pbf named.geojsonseq
+          python data/build_osm_places.py named.geojsonseq --out osm-places.tsv.gz 2>&1 | tee -a camera-build.log
+          gh release upload lane-data osm-places.tsv.gz --clobber
+          rm -f kr.osm.pbf named.osm.pbf named.geojsonseq
 
       - name: 앱용 카메라 파일 만들기
         if: env.SKIP != '1'
