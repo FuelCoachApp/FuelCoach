@@ -103,12 +103,13 @@ def place_variants(name):
 
 
 class Places:
-    def __init__(self, nodelink, tf_to_xy, regions):
+    def __init__(self, nodelink, tf_to_xy=None, regions=None):
         r, _ = _reader(nodelink, "MOCT_NODE")
         fields = [f[0].upper() for f in r.fields[1:]]
         iN = fields.index("NODE_NAME")
         self.named = defaultdict(list)
         self.area = defaultdict(list)
+        self.addr = {}  # '신광면토성리705-1' · '수청동639' 같은 지번 이름 → 자리 (좌표 보정용)
         for shape, rec in zip(r.iterShapes(), r.iterRecords()):
             if not shape.points:
                 continue
@@ -118,15 +119,16 @@ class Places:
                 continue
             if re.search(r"\d", raw) and AREA_TOKEN.search(raw) and re.search(r"\d+(-\d+)?$", raw):
                 # '신광면 토성리 705-1' · '수청동639' → 동 · 리 · 읍 · 면 이름으로
-                for tok in AREA_TOKEN.findall(raw.replace(" ", " ")):
+                for tok in AREA_TOKEN.findall(raw):
                     self.area[tok].append((x, y))
+                self.addr.setdefault(clean(raw), (x, y))
                 continue
             key = clean(raw)
             self.named[key].append((x, y))
             base = re.sub(r"\(.*?\)", "", key)
             if base != key:
                 self.named[base].append((x, y))
-        self.regions = regions  # 이름 → (x, y)
+        self.regions = regions or {}  # 이름 → (x, y)
         self.tf = tf_to_xy
 
     def find(self, name, x, y, road_points):
@@ -175,19 +177,125 @@ def parse_text(text):
 
 # ---------- 메인 ----------
 
-def camera_headings(nodelink, cams, log=print):
+class NodeLink:
+    """카메라 근처(200m)의 표준노드링크 링크 · 노드 — 방향 계산과 좌표 보정이 같이 써요 (한 번만 읽어요)"""
+
+    REACH = 4  # 칸(50m) — 200m 안까지 찾을 수 있게
+
+    def __init__(self, path, cams, log=print):
+        from pyproj import CRS, Transformer
+
+        self.path = path
+        r, prj = _reader(path, "MOCT_LINK")
+        crs = CRS.from_wkt(prj.decode("utf-8", "replace")) if prj else CRS.from_epsg(5186)
+        self.tf = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+        self.back = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+        xs, ys = self.tf.transform([c["lng"] for c in cams], [c["lat"] for c in cams])
+        self.pts = list(zip(xs, ys))
+        coarse, fine = set(), set()
+        R = self.REACH
+        for x, y in self.pts:
+            cx, cy = int(x // COARSE), int(y // COARSE)
+            fx, fy = int(x // CELL), int(y // CELL)
+            for i in (-1, 0, 1):
+                for j in (-1, 0, 1):
+                    coarse.add((cx + i, cy + j))
+            for i in range(-R, R + 1):
+                for j in range(-R, R + 1):
+                    fine.add((fx + i, fy + j))
+        self.grid = defaultdict(list)
+        self.links = {}
+        for li, shape in enumerate(r.iterShapes()):
+            bb = getattr(shape, "bbox", None)
+            if not bb or len(shape.points) < 2:
+                continue
+            cells = [(i, j) for i in range(int(bb[0] // COARSE), int(bb[2] // COARSE) + 1)
+                     for j in range(int(bb[1] // COARSE), int(bb[3] // COARSE) + 1)]
+            if not any(c in coarse for c in cells):
+                continue
+            p = shape.points
+            self.links[li] = p
+            for k in range(len(p) - 1):
+                x0, y0 = p[k]
+                x1, y1 = p[k + 1]
+                L = math.hypot(x1 - x0, y1 - y0)
+                if L < 0.01:
+                    continue
+                n = max(1, int(math.ceil(L / (CELL / 2))))
+                for c in {(int((x0 + (x1 - x0) * t / n) // CELL), int((y0 + (y1 - y0) * t / n) // CELL)) for t in range(n + 1)}:
+                    if c in fine:
+                        self.grid[c].append((li, x0, y0, x1, y1))
+        log(f"  카메라 근처 링크 {len(self.links):,}개")
+        self.name, self.fnode, self.tnode = {}, {}, {}
+        fields = [f[0].upper() for f in r.fields[1:]]
+        want = [f for f in ("ROAD_NAME", "F_NODE", "T_NODE") if f in fields]
+        for li, rec in enumerate(r.iterRecords(fields=want)):
+            if li in self.links:
+                d = rec.as_dict()
+                self.name[li] = clean(str(d.get("ROAD_NAME") or ""))
+                self.fnode[li] = str(d.get("F_NODE") or "")
+                self.tnode[li] = str(d.get("T_NODE") or "")
+        self.by_name = defaultdict(list)
+        self.node_xy, self.nbrs, self.links_in = {}, defaultdict(set), defaultdict(list)
+        for li, p in self.links.items():
+            if self.name.get(li):
+                self.by_name[self.name[li]].append(li)
+            f, t = self.fnode.get(li), self.tnode.get(li)
+            if f and t:
+                self.node_xy.setdefault(f, p[0])
+                self.node_xy.setdefault(t, p[-1])
+                self.nbrs[f].add(t)
+                self.nbrs[t].add(f)
+                self.links_in[t].append(li)
+        self._places = None
+
+    def places(self):
+        if self._places is None:
+            self._places = Places(self.path)
+        return self._places
+
+    def segs(self, x, y, reach=2):
+        fx, fy = int(x // CELL), int(y // CELL)
+        for i in range(-reach, reach + 1):
+            for j in range(-reach, reach + 1):
+                yield from self.grid.get((fx + i, fy + j), ())
+
+    def nearest(self, x, y, maxd, road=None):
+        """가장 가까운 링크 → (거리, 링크, 점 x, 점 y, 방향) 또는 None. road 를 주면 그 이름 길만"""
+        best = None
+        reach = min(self.REACH, int(math.ceil(maxd / CELL)))
+        for li, x0, y0, x1, y1 in self.segs(x, y, reach):
+            if road and self.name.get(li) != road:
+                continue
+            dx, dy = x1 - x0, y1 - y0
+            t = max(0.0, min(1.0, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)))
+            px, py = x0 + dx * t, y0 + dy * t
+            d = math.hypot(x - px, y - py)
+            if d <= maxd and (best is None or d < best[0]):
+                best = (d, li, px, py, math.degrees(math.atan2(dx, dy)) % 360)
+        return best
+
+    def road_points(self, name, x, y, maxd):
+        out = []
+        for li in self.by_name.get(clean(name), ()):
+            for px, py in self.links[li]:
+                if math.hypot(px - x, py - y) <= maxd:
+                    out.append((px, py))
+        return out
+
+    def link_heading(self, x, y, road):
+        """카메라 자리 길의 방향 (0~360, 반대 방향도 같은 길) 또는 None"""
+        road = clean(road)
+        b = (self.nearest(x, y, SNAP_NAMED_M, road) if road else None) or self.nearest(x, y, SNAP_ANY_M)
+        return b[4] if b else None
+
+
+def camera_headings(nl, cams, log=print):
     """cams: [{'lat','lng','road','text','sigungu','sido', 'se'('S'/'E'/None), 'seclen'(km)}, ...]
     → ([방향(정수 도) 또는 None, ...], [(시점 번호, 종점 번호), ...] 구간단속 짝)"""
-    from pyproj import CRS, Transformer
-
-    r, prj = _reader(nodelink, "MOCT_LINK")
-    crs = CRS.from_wkt(prj.decode("utf-8", "replace")) if prj else CRS.from_epsg(5186)
-    tf = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
-    fields = [f[0].upper() for f in r.fields[1:]]
-    iName = fields.index("ROAD_NAME") if "ROAD_NAME" in fields else None
-
-    xs, ys = tf.transform([c["lng"] for c in cams], [c["lat"] for c in cams])
-    pts = list(zip(xs, ys))
+    pts = nl.pts
+    link_heading = nl.link_heading
+    road_points = nl.road_points
 
     # 시 · 군 · 구 자리: 그 이름 카메라들의 평균 자리
     acc = defaultdict(lambda: [0.0, 0.0, 0])
@@ -211,79 +319,9 @@ def camera_headings(nodelink, cams, log=print):
         if full in regions and short not in regions:
             regions[short] = regions[full]
 
-    # 카메라 근처 링크 (도로 방향 · 이름)
-    coarse, fine = set(), set()
-    for x, y in pts:
-        cx, cy = int(x // COARSE), int(y // COARSE)
-        fx, fy = int(x // CELL), int(y // CELL)
-        for i in (-1, 0, 1):
-            for j in (-1, 0, 1):
-                coarse.add((cx + i, cy + j))
-        for i in (-2, -1, 0, 1, 2):
-            for j in (-2, -1, 0, 1, 2):
-                fine.add((fx + i, fy + j))
-    grid = defaultdict(list)
-    near_links = {}
-    for li, shape in enumerate(r.iterShapes()):
-        bb = getattr(shape, "bbox", None)
-        if not bb or len(shape.points) < 2:
-            continue
-        cells = [(i, j) for i in range(int(bb[0] // COARSE), int(bb[2] // COARSE) + 1)
-                 for j in range(int(bb[1] // COARSE), int(bb[3] // COARSE) + 1)]
-        if not any(c in coarse for c in cells):
-            continue
-        near_links[li] = shape.points
-        p = shape.points
-        for k in range(len(p) - 1):
-            x0, y0 = p[k]
-            x1, y1 = p[k + 1]
-            L = math.hypot(x1 - x0, y1 - y0)
-            if L < 0.01:
-                continue
-            n = max(1, int(math.ceil(L / (CELL / 2))))
-            for c in {(int((x0 + (x1 - x0) * t / n) // CELL), int((y0 + (y1 - y0) * t / n) // CELL)) for t in range(n + 1)}:
-                if c in fine:
-                    grid[c].append((li, x0, y0, x1, y1))
-    log(f"  카메라 근처 링크 {len(near_links):,}개")
-    link_name = {}
-    if iName is not None:
-        for li, rec in enumerate(r.iterRecords(fields=["ROAD_NAME"])):
-            if li in near_links:
-                link_name[li] = clean(str(rec[0] or ""))
-    by_name = defaultdict(list)
-    for li, nm in link_name.items():
-        if nm:
-            by_name[nm].append(li)
-
-    def road_points(name, x, y, maxd):
-        out = []
-        for li in by_name.get(clean(name), ()):
-            for px, py in near_links[li]:
-                if math.hypot(px - x, py - y) <= maxd:
-                    out.append((px, py))
-        return out
-
-    def link_heading(x, y, road):
-        """카메라 자리 길의 방향 (0~360, 반대 방향도 같은 길) 또는 None"""
-        best_named = best_any = None
-        fx, fy = int(x // CELL), int(y // CELL)
-        road = clean(road)
-        for i in (-2, -1, 0, 1, 2):
-            for j in (-2, -1, 0, 1, 2):
-                for li, x0, y0, x1, y1 in grid.get((fx + i, fy + j), ()):
-                    dx, dy = x1 - x0, y1 - y0
-                    t = max(0.0, min(1.0, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)))
-                    d = math.hypot(x - (x0 + dx * t), y - (y0 + dy * t))
-                    h = math.degrees(math.atan2(dx, dy)) % 360
-                    if road and link_name.get(li) == road and d <= SNAP_NAMED_M and (best_named is None or d < best_named[0]):
-                        best_named = (d, h)
-                    if d <= SNAP_ANY_M and (best_any is None or d < best_any[0]):
-                        best_any = (d, h)
-        b = best_named or best_any
-        return b[1] if b else None
-
     log("  노드 이름 읽는 중…")
-    places = Places(nodelink, tf, regions)
+    places = nl.places()
+    places.regions = regions
 
     out = []
     stats = defaultdict(int)
@@ -372,6 +410,99 @@ def camera_headings(nodelink, cams, log=print):
     return out, pairs
 
 
+# ---------- 좌표 보정 ----------
+STOP_BACK_M = 12.0  # 교차로 가운데(노드)에서 정지선까지 대략
+
+
+def _walk_back(points, dist_m):
+    """선 끝에서 dist_m 만큼 거슬러 올라간 점"""
+    left = dist_m
+    for k in range(len(points) - 1, 0, -1):
+        (x0, y0), (x1, y1) = points[k - 1], points[k]
+        L = math.hypot(x1 - x0, y1 - y0)
+        if L >= left:
+            t = left / L
+            return (x1 + (x0 - x1) * t, y1 + (y0 - y1) * t)
+        left -= L
+    return points[0]
+
+
+def fix_positions(nl, cams, dirs, log=print):
+    """카메라 좌표 보정 → [(위도, 경도) 또는 None(그대로), ...]
+      1) 신호 카메라: 가까운 교차로(3갈래 이상 노드, 35m 안 · 어린이보호구역 30km/h 는 20m 안)로
+         찍는 방향을 알면 그 방향으로 들어오는 길의 정지선 자리(교차로 12m 앞), 모르면 교차로 가운데
+      2) 길에서 15m 넘게 떨어진 카메라: 같은 이름 길(200m 안)의 가장 가까운 자리로
+      3) 같은 이름 길도 없고 아무 길도 25m 안에 없으면: 지번 주소를 표준노드링크의 지번 이름 노드에서 찾아 그 자리로 (3km 안)"""
+    places = nl.places()
+    out = []
+    stats = defaultdict(int)
+    moved = defaultdict(list)
+    for i, c in enumerate(cams):
+        x, y = nl.pts[i]
+        road = clean(c.get("road"))
+        named = nl.nearest(x, y, 200, road) if road else None
+        new = None
+        if c.get("code") == 2:
+            maxd = 20 if (c.get("limit") or 99) <= 30 else 35
+            rd = road if named else ""
+            best = None
+            for li, *_ in nl.segs(x, y, 1):
+                if rd and nl.name.get(li) != rd:
+                    continue
+                for n in (nl.fnode.get(li), nl.tnode.get(li)):
+                    if n and len(nl.nbrs[n]) >= 3:
+                        nx, ny = nl.node_xy[n]
+                        d = math.hypot(nx - x, ny - y)
+                        if d <= maxd and (best is None or d < best[0]):
+                            best = (d, n)
+            if best:
+                n = best[1]
+                h = dirs[i]
+                if h is None:
+                    new = nl.node_xy[n]
+                    stats["신호 → 교차로 가운데"] += 1
+                else:
+                    inc = None
+                    for li in nl.links_in[n]:
+                        if rd and nl.name.get(li) != rd:
+                            continue
+                        q = nl.links[li]
+                        eb = bearing_xy(*q[-2], *q[-1])
+                        ad = angle_diff(eb, h)
+                        if ad <= 45 and (inc is None or ad < inc[0]):
+                            inc = (ad, li)
+                    if inc:
+                        new = _walk_back(nl.links[inc[1]], STOP_BACK_M)
+                        stats["신호 → 정지선"] += 1
+                if new:
+                    moved["신호"].append(math.hypot(new[0] - x, new[1] - y))
+        if new is None and named and named[0] > 15:
+            new = (named[2], named[3])
+            stats["길 위로 (같은 이름 길)"] += 1
+            moved["길 위로"].append(named[0])
+        if new is None and not named and not nl.nearest(x, y, 25):
+            toks = (c.get("jibun") or "").split()
+            for k in (3, 2):
+                p = places.addr.get(clean(" ".join(toks[-k:]))) if len(toks) >= k else None
+                if p and math.hypot(p[0] - x, p[1] - y) <= 3000:
+                    new = p
+                    stats["지번 주소로"] += 1
+                    moved["지번 주소로"].append(math.hypot(p[0] - x, p[1] - y))
+                    break
+            if new is None:
+                stats["길에서 멀어 그대로"] += 1
+        if new is None:
+            out.append(None)
+            continue
+        lng, lat = nl.back.transform(new[0], new[1])
+        out.append((lat, lng))
+    log("  [좌표] " + " · ".join(f"{k} {v:,}" for k, v in stats.items()))
+    for k, v in moved.items():
+        v = sorted(v)
+        log(f"    {k}: {len(v):,}곳, 옮긴 거리 중간값 {v[len(v) // 2]:.0f}m · 90% {v[int(len(v) * 0.9)]:.0f}m")
+    return out
+
+
 def main():
     """천안 카메라(카카오 장소 검색으로 정한 방향)로 정확도 확인"""
     import csv
@@ -394,7 +525,7 @@ def main():
             continue
     cams = [{"lat": float(x["위도"]), "lng": float(x["경도"]), "road": x["도로노선명"], "text": x["설치장소"],
              "sigungu": x["시군구명"], "sido": x["시도명"]} for x in rows if x["위도"] and x["경도"]]
-    got, _ = camera_headings(sys.argv[1], cams)
+    got, _ = camera_headings(NodeLink(sys.argv[1], cams), cams)
     ok = bad = miss = 0
     for c, h in zip(cams, got):
         ws = ref.get((round(c["lat"], 4), round(c["lng"], 4)))

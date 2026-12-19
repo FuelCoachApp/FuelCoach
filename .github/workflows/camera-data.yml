@@ -1,0 +1,117 @@
+# 단속카메라 데이터 갱신 (전국)
+#   매달 2일 새벽, 또는 GitHub > Actions > 이 작업 > Run workflow 를 누르면:
+#   1) 카메라 데이터 받기
+#      - 저장소 Secret DATA_GO_KR_KEY(공공데이터포털 일반 인증키)가 있으면 오픈API 로 최신 데이터 (data/fetch_cameras_api.py)
+#      - 없으면 릴리스 'lane-data' 에 올려 둔 가장 최근 .csv (전국무인교통단속카메라표준데이터)
+#   2) 릴리스 'lane-data' 의 국토교통부 표준노드링크 zip 으로 찍는 방향 · 구간단속 짝 · 좌표 보정 (data/build_cameras.py --nodelink)
+#   3) client/public/data/cameras.json 이 바뀌었으면 커밋 → Vercel 다시 배포
+#      카메라 수가 지난번보다 20% 넘게 줄면 데이터가 이상한 것으로 보고 올리지 않아요
+#   결과 기록은 릴리스 'lane-data' 의 camera-build.log 에 올려요 (Actions 화면을 못 보는 사람도 볼 수 있게)
+#   카카오 장소 검색은 쓰지 않아요 — 카카오 로컬 API 결과와 그걸로 가공한 값은 저장할 수 없어요 (카카오 이용 정책)
+name: 단속카메라 데이터 갱신 (전국)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 18 1 * *'  # 매달 2일 03:17 (한국 시간)
+  push:
+    branches: [main]
+    paths:
+      - data/build_cameras.py
+      - data/camera_dirs.py
+      - data/fetch_cameras_api.py
+      - .github/workflows/camera-data.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: camera-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 도구 설치
+        run: pip install -q pandas pyshp pyproj
+
+      - name: 표준노드링크 받기 (릴리스 lane-data 의 가장 최근 zip)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          url=$(gh release view lane-data --json assets --jq '[.assets[] | select(.name | ascii_downcase | endswith(".zip"))] | sort_by(.updatedAt) | last | .url // empty')
+          if [ -z "$url" ]; then echo "::warning::릴리스 lane-data 에 표준노드링크 zip 이 없어서 건너뛰어요" | tee -a camera-build.log; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; fi
+          curl -fsSL --retry 3 -o nodelink.zip "$url" && ls -lh nodelink.zip
+
+      - name: 카메라 데이터 받기
+        if: env.SKIP != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        run: |
+          set -o pipefail
+          if [ -n "$DATA_GO_KR_KEY" ]; then
+            python data/fetch_cameras_api.py --out cams.csv 2>&1 | tee -a camera-build.log
+          else
+            echo "DATA_GO_KR_KEY 가 없어서 릴리스의 CSV 를 써요" | tee -a camera-build.log
+            url=$(gh release view lane-data --json assets --jq '[.assets[] | select(.name | ascii_downcase | endswith(".csv"))] | sort_by(.updatedAt) | last | .url // empty')
+            if [ -z "$url" ]; then echo "::warning::카메라 데이터가 없어서 건너뛰어요 — Secret DATA_GO_KR_KEY 를 넣거나 릴리스 lane-data 에 CSV 를 올려 주세요" | tee -a camera-build.log; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; fi
+            curl -fsSL --retry 3 -o cams.csv "$url"
+          fi
+          ls -lh cams.csv
+
+      - name: 앱용 카메라 파일 만들기
+        if: env.SKIP != '1'
+        working-directory: data
+        run: |
+          set -o pipefail
+          python build_cameras.py ../cams.csv --nodelink ../nodelink.zip 2>&1 | tee -a ../camera-build.log
+
+      - name: 확인 (카메라 수가 크게 줄면 멈춰요)
+        if: env.SKIP != '1'
+        run: |
+          python - <<'EOF' 2>&1 | tee -a camera-build.log
+          import json, subprocess, sys
+          new = json.load(open("client/public/data/cameras.json"))
+          try:
+              old = json.loads(subprocess.run(["git", "show", "HEAD:client/public/data/cameras.json"], capture_output=True, text=True, check=True).stdout)
+          except Exception:
+              old = None
+          n_new = len(new["cams"])
+          n_old = len(old["cams"]) if old else 0
+          print(f"[확인] 카메라 {n_old:,} → {n_new:,}곳, 방향 아는 곳 {sum(1 for d in new.get('dirs', []) if d is not None):,}")
+          if old and n_new < n_old * 0.8:
+              print("[멈춤] 카메라가 20% 넘게 줄었어요 — 데이터를 확인해 주세요"); sys.exit(1)
+          same = old is not None and {k: v for k, v in old.items() if k != "builtAt"} == {k: v for k, v in new.items() if k != "builtAt"}
+          open("CHANGED", "w").write("0" if same else "1")
+          print("[확인] 바뀐 것 없음" if same else "[확인] 바뀌었어요 → 커밋")
+          EOF
+
+      - name: 커밋 → Vercel 다시 배포
+        if: env.SKIP != '1'
+        run: |
+          if [ "$(cat CHANGED)" != "1" ]; then git checkout client/public/data/cameras.json; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add client/public/data/cameras.json
+          git commit -m "단속카메라 데이터 자동 갱신 ($(date +%Y-%m-%d))"
+          git pull --rebase -q origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
+      - name: 기록 올리기 (릴리스 lane-data 의 camera-build.log)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "실행: ${{ github.event_name }} · $(date -u +%Y-%m-%dT%H:%MZ) · ${{ job.status }} · https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" | cat - camera-build.log 2>/dev/null > log.txt || true
+          mv log.txt camera-build.log
+          gh release upload lane-data camera-build.log --clobber || true
