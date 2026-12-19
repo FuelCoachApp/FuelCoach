@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { FASTER_CHECK_MS, FASTER_MIN_REMAIN_S, fasterBy } from '../../lib/fasterRoute'
 import { apiFetch } from '../../lib/auth'
 import { guideLineFor } from '../../lib/colorGuide'
-import { hipassLanesFor } from '../../lib/hipassLanes'
+import { hipassLaneInfo } from '../../lib/hipassLanes'
 import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
 import { camerasVersion, cheonanCameras, loadNationwideCameras, roadKey, subscribeCameras } from '../../lib/cameras'
 import { currentRoadLanes, estimatedLaneHint, fetchOsmLanes, laneDataVersion, subscribeLaneData } from '../../lib/osmLanes'
@@ -484,10 +484,40 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     angleDiff(shownHeading ?? 0, lastRoad.current.heading) < 30
   )
     roadLanes = lastRoad.current.v
+  // 톨게이트 하이패스 차로 번호: 고속도로로 들어가는지(입구) 나오는지(출구) 앞뒤 도로 이름으로 정해요
+  const hipassInfo = useMemo(() => {
+    if (!guide || guide.turn !== 'toll' || !route || !geo) return null
+    const roads = route.roads ?? []
+    const before = isExpressway(roadNameAt(roads, geo.cum, Math.max(0, guide.alongM - 80)))
+    const after = isExpressway(roadNameAt(roads, geo.cum, guide.alongM + 80))
+    const way = !before && after ? '입구' : before && !after ? '출구' : null
+    const later = geo.guides.filter((g) => g.alongM > guide.alongM).slice(0, 4)
+    const hints = [guide.guidance ?? '', guide.direction ?? '', ...later.flatMap((g) => [g.name ?? '', g.direction ?? '', g.guidance ?? '']), dest.name ?? '']
+    return hipassLaneInfo(guide.name, way, hints)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guide?.x, guide?.y, guide?.turn, route, geo])
+  const hipassLanes = hipassInfo?.lanes ?? null
+  // 톨게이트 차로 그림: 전체 차로를 회색으로, 하이패스 차로만 초록 (한국도로공사 영업소 차로 데이터 — 1번이 왼쪽)
+  //   음성은 톨게이트 안내 문장에서 이미 '하이패스 1, 2차로를 이용하세요'라고 읽어서 차로 음성은 따로 안 붙여요
+  const tollLane: LaneHint | null = (() => {
+    if (!hipassInfo || hipassInfo.total < 2 || hipassInfo.total > 12) return null
+    const active = hipassInfo.lanes.filter((n) => n >= 1 && n <= hipassInfo.total).map((n) => n - 1)
+    if (!active.length) return null
+    const mid = active.reduce((a, b) => a + b, 0) / active.length
+    return {
+      side: mid < (hipassInfo.total - 1) / 2 ? 'left' : 'right',
+      lanes: Array.from({ length: hipassInfo.total }, () => 'up' as const),
+      active,
+      text: `하이패스 ${active.map((i) => i + 1).join(', ')}차로`,
+      voice: '',
+      count: hipassInfo.total,
+    }
+  })()
   // 교차로 바로 앞에서 공식 도로 데이터를 못 찾아 차로 수를 1로 짐작했는데, 지금 달리는 같은 길(교차로로 이어지는 길)은
   //   차로 수를 알면 그 수로 다시 그려요 (예: 4차로 길에서 옆길로 빠질 때 1 · 2 · 3차로는 회색, 4차로만 초록)
   //   그래도 1차로뿐이면 고를 차로가 없어서 차로 안내를 하지 않아요 (칸 하나만 덩그러니 뜨던 것)
   const laneFor = (() => {
+    if (guide?.turn === 'toll') return tollLane
     if (!laneRaw || !guide) return laneRaw
     let h = laneRaw
     if (h.estimated && roadLanes && !roadLanes.assumed && roadLanes.count > h.lanes.length) h = estimatedLaneHint(roadLanes.count, guide.turn) ?? h
@@ -654,18 +684,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 이 안내 바로 뒤(300m 안)가 목적지면 — 휴게소 · 주차장 들어가는 '오른쪽 방향' 등 — 카드 이름은 목적지로 ('13km 망향휴게소')
   const arriveRightAfter = !!guide && !!afterGuide && afterGuide.turn === 'arrive' && afterGuide.alongM - guide.alongM <= 300
 
-  // 톨게이트 하이패스 차로 번호: 고속도로로 들어가는지(입구) 나오는지(출구) 앞뒤 도로 이름으로 정해요
-  const hipassLanes = useMemo(() => {
-    if (!guide || guide.turn !== 'toll' || !route || !geo) return null
-    const roads = route.roads ?? []
-    const before = isExpressway(roadNameAt(roads, geo.cum, Math.max(0, guide.alongM - 80)))
-    const after = isExpressway(roadNameAt(roads, geo.cum, guide.alongM + 80))
-    const way = !before && after ? '입구' : before && !after ? '출구' : null
-    const later = geo.guides.filter((g) => g.alongM > guide.alongM).slice(0, 4)
-    const hints = [guide.guidance ?? '', guide.direction ?? '', ...later.flatMap((g) => [g.name ?? '', g.direction ?? '', g.guidance ?? '']), dest.name ?? '']
-    return hipassLanesFor(guide.name, way, hints)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [guide?.x, guide?.y, guide?.turn, route, geo])
   const voiceOpts = guide ? { hipass: vehicle?.hipass, hipassLanes, lane: laneFor, then: chained, destSide, guideLine: guideLine?.name ?? null, arriveName: arriveRightAfter ? dest.name : null } : null
   useEffect(() => {
     if (!guide || !voiceOpts || guide.type === 0 || !voice.guideOn) return
@@ -920,7 +938,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const cardShown = coachAlert && coachAlert.style === 'card'
   const chipShown = coachAlert && coachAlert.style === 'chip'
   const mutedShown = !coach.on && !coachAlert
-  const showHipass = !!(vehicle?.hipass && route && route.toll > 0 && guide?.turn === 'toll' && guideDist < 2000)
+  // 하이패스 차량이 아니어도 보여 줘요 (톨게이트 2km 앞부터)
+  const showHipass = !!(route && route.toll > 0 && guide?.turn === 'toll' && guideDist < 2000)
 
   /* ---------- 화면 아래 상태 안내 ---------- */
   const liveText = liveStatusText(live.status)

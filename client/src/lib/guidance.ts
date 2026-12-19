@@ -424,7 +424,7 @@ export function onApproachRoad(path: LngLat[], cum: number[], fromM: number, toM
 
 /** 차로 그림을 보여 줄 거리 (고속도로 쪽은 더 멀리서부터) */
 export function laneShowM(g: GuideOnPath) {
-  return g.group === 'highway' ? 1200 : 600
+  return g.group === 'highway' || g.turn === 'toll' ? 1200 : 600
 }
 
 /* ---------- 긴 직진 · 도로 이름 ---------- */

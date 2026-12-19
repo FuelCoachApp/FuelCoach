@@ -37,6 +37,11 @@ const same = (a: number[], b: number[]) => a.length === b.length && a.every((x, 
  * @param hints  방향을 고를 때 쓸 글자들 (안내 문구 · 방면 · 다음 안내 이름 · 목적지)
  */
 export function hipassLanesFor(name: string | null | undefined, way: '입구' | '출구' | null, hints: string[]): number[] | null {
+  return hipassLaneInfo(name, way, hints)?.lanes ?? null
+}
+
+/** 하이패스 차로 번호와 그 방향 전체 차로 수 (차로 그림용). 모르거나 애매하면 null */
+export function hipassLaneInfo(name: string | null | undefined, way: '입구' | '출구' | null, hints: string[]): { lanes: number[]; total: number } | null {
   if (!name) return null
   const t = TABLE.get(normToll(name))
   if (!t) return null
@@ -53,7 +58,7 @@ export function hipassLanesFor(name: string | null | undefined, way: '입구' | 
   if (!pick.length) return null
   // 고른 줄들이 서로 다르면(이름이 겹친 영업소 등) 짐작하지 않아요
   if (!pick.every((r) => same(r[2], pick[0][2]))) return null
-  return pick[0][2]
+  return { lanes: pick[0][2], total: pick[0][3] }
 }
 
 /** "하이패스 1, 2차로를 이용하세요." */
