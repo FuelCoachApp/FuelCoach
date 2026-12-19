@@ -407,9 +407,17 @@ export function fetchOsmLanes(guide: GuideOnPath, path: LngLat[], cum: number[])
         if (exact) return exact
       }
       // 2) 차로 수만: 교차로 25m 앞에서 달리는 도로의 이 방향 차로 수 (표준노드링크 → 오픈스트리트맵)
-      const road = pickRoad(ways, before, heading)
+      //   25m 앞에서 못 찾으면 50 · 80m 앞에서도 찾아요 (공식 링크는 꺾인 길도 직선 두 점이라 교차로 근처에서 12m 넘게 벗어나기도 해요)
+      let found: number | null = null
+      for (const back of [25, 50, 80]) {
+        if (guide.alongM - back < 0) break
+        const at = back === 25 ? { point: before, heading } : pointAlong(path, cum, guide.alongM - back)
+        const road = pickRoad(ways, at.point, at.heading)
+        found = road ? laneCountOf(road.way.tags ?? {}, road.dir) : null
+        if (found) break
+      }
       // 근처에 2차로 이상 데이터가 없으면 1차로 길 (차로 타일이 있을 때만 — currentRoadLanes 와 같은 이유)
-      const count = (road ? laneCountOf(road.way.tags ?? {}, road.dir) : null) ?? (tileIndex ? 1 : null)
+      const count = found ?? (tileIndex ? 1 : null)
       return count ? estimatedLaneHint(count, guide.turn) : null
     } catch {
       cache.delete(key) // 네트워크 실패는 다음에 다시

@@ -14,7 +14,7 @@ import { guideLineFor } from '../../lib/colorGuide'
 import { hipassLanesFor } from '../../lib/hipassLanes'
 import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
 import { addCameraReport, camerasVersion, cheonanCameras, loadNationwideCameras, roadKey, subscribeCameras } from '../../lib/cameras'
-import { currentRoadLanes, fetchOsmLanes, laneDataVersion, subscribeLaneData } from '../../lib/osmLanes'
+import { currentRoadLanes, estimatedLaneHint, fetchOsmLanes, laneDataVersion, subscribeLaneData } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, HazardSign, RouteProgress, ExitPanel, CarDistance, type HazardKind, LaneStrip, CameraReportButton, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
@@ -462,8 +462,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 차로 정보가 없는 곳은 차로 안내(카드 차로 줄 · 차로 음성)를 하지 않고 위 회전 안내만 해요
   // 그 교차로로 들어가는 길 위에 있을 때만 (안내 없이 꺾이는 길을 아직 안 지났으면 지금 길 차로를 보여 줘요 — onApproachRoad)
   const approach = !!guide && !!geo && !!route && guideDist <= 1500 && onApproachRoad(route.path, geo.cum, myAlong, guide.alongM)
-  const laneFor = guide && approach && osmLane?.key === laneKey ? osmLane.hint : null
-  const lane = guide && guideDist <= laneShowM(guide) ? laneFor : null
+  const laneRaw = guide && approach && osmLane?.key === laneKey ? osmLane.hint : null
   // 지금 달리는 도로의 차로 수 (약 10m · 10° 움직일 때마다, 근처 차로 타일을 새로 받았을 때 다시 찾아요)
   const lanesVer = useSyncExternalStore(subscribeLaneData, laneDataVersion)
   const laneRoadKey = shownPos && shownHeading !== null && shownHeading !== undefined ? `${shownPos[0].toFixed(4)},${shownPos[1].toFixed(4)},${Math.round(shownHeading / 10)}` : ''
@@ -485,6 +484,16 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     angleDiff(shownHeading ?? 0, lastRoad.current.heading) < 30
   )
     roadLanes = lastRoad.current.v
+  // 교차로 바로 앞에서 공식 도로 데이터를 못 찾아 차로 수를 1로 짐작했는데, 지금 달리는 같은 길(교차로로 이어지는 길)은
+  //   차로 수를 알면 그 수로 다시 그려요 (예: 4차로 길에서 옆길로 빠질 때 1 · 2 · 3차로는 회색, 4차로만 초록)
+  //   그래도 1차로뿐이면 고를 차로가 없어서 차로 안내를 하지 않아요 (칸 하나만 덩그러니 뜨던 것)
+  const laneFor = (() => {
+    if (!laneRaw || !guide) return laneRaw
+    let h = laneRaw
+    if (h.estimated && roadLanes && !roadLanes.assumed && roadLanes.count > h.lanes.length) h = estimatedLaneHint(roadLanes.count, guide.turn) ?? h
+    return h.lanes.length >= 2 ? h : null
+  })()
+  const lane = guide && guideDist <= laneShowM(guide) ? laneFor : null
   // 차로 표시 (티맵처럼 교차로 앞에서만 — 평소엔 숨겨요)
   //   1) 회전 · 분기 안내 앞(시내 600m · 고속도로 1.2km): 갈 차로를 초록색으로 (차로 데이터가 있을 때)
   //   2) 그 밖에 직진으로 지나가는 교차로: 지금 달리는 길에 차로 화살표 데이터(교차로 앞 노면 화살표)가 있으면
