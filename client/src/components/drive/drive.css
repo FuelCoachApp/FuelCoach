@@ -1251,7 +1251,7 @@
 /* ---------- 차로 칸 (Frame 39): 카드 오른쪽 아래 · 화면 가운데 아래 ---------- */
 .lane-tiles {
   display: flex;
-  gap: 4px;
+  gap: 3px;
   margin-left: auto;
   min-width: 0;
 }
@@ -1275,20 +1275,23 @@
   background: #2b7de9;
 }
 .lane-tiles__num {
+  /* 숫자는 한글 글꼴(Noto Sans KR 굵게)보다 깔끔한 시스템 숫자 글꼴로 */
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
   font-size: 13px;
-  font-weight: 900;
+  font-weight: 600;
   line-height: 1;
 }
 .lane-tiles--big .lane-tiles__num {
-  font-size: 17px;
+  font-size: 16px;
 }
 .lane-tiles--big {
-  gap: 6px;
+  gap: 4px;
 }
 .lane-tiles--big .lane-tiles__lane {
-  flex: 0 0 34px;
-  width: 34px;
-  height: 34px;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
   border-radius: 7px;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
 }
