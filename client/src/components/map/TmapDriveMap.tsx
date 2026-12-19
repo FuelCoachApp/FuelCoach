@@ -652,6 +652,7 @@ export default function TmapDriveMap({
   const anchorY = driveView?.anchorY ?? 0.5
   // driveView 가 없으면 북쪽 위. bearing 이 null 이면 지금 각도 그대로 (손으로 둘러보는 중)
   const targetBearing = driveView ? driveView.bearing : 0
+  const carAlongRef = useRef<{ path: LngLat[]; alongM: number } | null>(null)
   const shownCarRef = useRef<LngLat | null>(null) // 따라가는 동안 화면에 보이는 내 차 위치 (애니메이션 중간값)
   const pathCum = useMemo(() => (path && path.length >= 2 ? cumulative(path) : null), [path])
   useEffect(() => {
@@ -725,13 +726,16 @@ export default function TmapDriveMap({
     const far = !shownCarRef.current && distanceM(guessed, toCar) > JUMP_IF_FARTHER_M
     const fromCar = far ? toCar : guessed
     // 두 위치가 다 경로선 위면 '경로선을 따라' 미끄러져요 — 직선으로 이으면 모퉁이에서 내 차가 경로 밖(안쪽)을 가로질렀어요
-    const alongOf = (p: LngLat) => {
+    // U턴 경로처럼 가는 줄 · 오는 줄이 겹치면 직전 자리 근처에서 찾아요 (반대편 줄로 튀어 내 차가 뒤로 미끄러지지 않게)
+    const hint = carAlongRef.current && carAlongRef.current.path === path ? carAlongRef.current.alongM : null
+    const alongOf = (p: LngLat, near: number | null) => {
       if (!path || !pathCum) return null
-      const pr = projectOnPath(path, pathCum, p)
+      const pr = projectOnPath(path, pathCum, p, near === null ? undefined : { alongM: near, maxOffsetM: 3 })
       return pr && pr.offsetM < 3 ? pr.alongM : null
     }
-    const a0 = far ? null : alongOf(fromCar)
-    const a1 = far ? null : alongOf(toCar)
+    const a0 = far ? null : alongOf(fromCar, hint)
+    const a1 = far ? null : alongOf(toCar, a0 ?? hint)
+    if (path && a1 !== null) carAlongRef.current = { path, alongM: a1 }
     const onPath = a0 !== null && a1 !== null && a1 >= a0 && a1 - a0 < 400
     const lerpCar = (t: number): LngLat =>
       onPath && path && pathCum

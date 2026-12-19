@@ -44,13 +44,42 @@ export type Projection = {
 }
 
 /** 점 p를 경로선 위로 옮겼을 때의 위치 (가장 가까운 곳) */
-export function projectOnPath(path: LngLat[], cum: number[], p: LngLat): Projection | null {
+export function projectOnPath(
+  path: LngLat[],
+  cum: number[],
+  p: LngLat,
+  /** 직전 자리 근처(뒤 back m ~ 앞 ahead m)에서만 찾기 — U턴처럼 경로가 겹치는 곳에서 반대편 줄로 튀지 않게.
+   *  그 안에서 maxOffsetM 안으로 못 찾으면(경로를 벗어났거나 크게 건너뜀) 경로 전체에서 다시 찾아요 */
+  near?: { alongM: number; back?: number; ahead?: number; maxOffsetM?: number },
+): Projection | null {
   if (path.length < 2) return null
+  if (near) {
+    const lo = near.alongM - (near.back ?? 60)
+    const hi = near.alongM + (near.ahead ?? 400)
+    const hit = projectWindow(path, cum, p, lo, hi, near.alongM)
+    if (hit && hit.offsetM <= (near.maxOffsetM ?? 60)) return hit
+  }
+  return projectWindow(path, cum, p, -Infinity, Infinity)
+}
+
+/** 구간 [lo, hi] 안에서 가장 가까운 점. pref 가 있으면 거의 같은 거리(3m 안)인 점이 여럿일 때
+ *  (가는 줄 · 오는 줄이 같은 길을 지날 때) pref 에서 앞쪽으로 가장 가까운 점을 골라요 (뒤쪽은 3배 멀게 쳐서) */
+function projectWindow(path: LngLat[], cum: number[], p: LngLat, lo: number, hi: number, pref?: number): Projection | null {
+  const all: Projection[] = []
+  const one = projectWindowAll(path, cum, p, lo, hi, all)
+  if (!one || pref === undefined) return one
+  const close = all.filter((c) => c.offsetM <= one.offsetM + 3)
+  const cost = (c: Projection) => (c.alongM >= pref ? c.alongM - pref : (pref - c.alongM) * 3)
+  return close.reduce((b, c) => (cost(c) < cost(b) ? c : b), close[0])
+}
+
+function projectWindowAll(path: LngLat[], cum: number[], p: LngLat, lo: number, hi: number, out: Projection[]): Projection | null {
   // 점 p 근처를 평면으로 펴서 계산해요 (몇 km 안에서는 충분히 정확해요)
   const kx = Math.cos(rad(p[1])) * rad(1) * R
   const ky = rad(1) * R
   let best: Projection | null = null
   for (let i = 0; i + 1 < path.length; i++) {
+    if (cum[i + 1] < lo || cum[i] > hi) continue
     const ax = (path[i][0] - p[0]) * kx
     const ay = (path[i][1] - p[1]) * ky
     const bx = (path[i + 1][0] - p[0]) * kx
@@ -62,14 +91,14 @@ export function projectOnPath(path: LngLat[], cum: number[], p: LngLat): Project
     const qx = ax + t * dx
     const qy = ay + t * dy
     const d = Math.hypot(qx, qy)
-    if (!best || d < best.offsetM) {
-      best = {
-        alongM: cum[i] + t * (cum[i + 1] - cum[i]),
-        offsetM: d,
-        index: i,
-        point: [p[0] + qx / kx, p[1] + qy / ky],
-      }
+    const cand: Projection = {
+      alongM: cum[i] + t * (cum[i + 1] - cum[i]),
+      offsetM: d,
+      index: i,
+      point: [p[0] + qx / kx, p[1] + qy / ky],
     }
+    out.push(cand)
+    if (!best || d < best.offsetM) best = cand
   }
   return best
 }

@@ -300,7 +300,12 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     ]
   }, [route, start.at, dest.lngLat])
 
-  const gpsProg = geo && route && live.pos ? projectOnPath(route.path, geo.cum, live.pos) : null
+  // 경로 위 내 자리: 직전 자리 근처에서 먼저 찾아요 — U턴 경로처럼 가는 줄 · 오는 줄이 겹치면 경로 전체에서 가장 가까운 점이
+  //   반대편 줄로 왔다 갔다 해서 지도 · 내 차가 빙글빙글 돌았어요 (경로가 바뀌면 처음부터)
+  const lastAlong = useRef<{ path: LngLat[]; alongM: number } | null>(null)
+  const nearHint = route && lastAlong.current?.path === route.path ? { alongM: lastAlong.current.alongM } : undefined
+  const gpsProg = geo && route && live.pos ? projectOnPath(route.path, geo.cum, live.pos, nearHint) : null
+  if (route && gpsProg) lastAlong.current = { path: route.path, alongM: gpsProg.alongM }
   /* ---------- 터널 · 지하차도: GPS 가 끊기면 경로를 따라 마지막 속도로 이어 가요 (실제 주행) ----------
      정확한 위치(정확도 60m 안)가 DR_AFTER_MS 넘게 안 오면, 마지막으로 경로 위에 있던 자리에서 그때 속도로 경로선을 따라 움직여요.
      GPS 가 다시 잡히면 그 위치로 바로 돌아가요. 3분 · 5km 넘게 못 받으면 멈춰요 (그동안 재탐색도 안 해요) */
