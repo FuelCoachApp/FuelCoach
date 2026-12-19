@@ -71,18 +71,23 @@ def code_of(value, section_pos):
 
 
 def section_of(value, place=""):
-    """단속구간위치구분 (1/01 시점 · 2/02 종점) → 'S' · 'E' · None — 칸이 비면 설치장소 글의 '시점' · '종점'"""
+    """단속구간위치구분 (1/01 시점 · 2/02 종점) → 'S' · 'E' · None
+    칸이 비면 설치장소 글의 '시점' · '종점'. 칸과 글이 서로 다르면(칸은 시점인데 글은 종점) 믿을 수 없어서 None"""
     s = (text(value) or "").upper().replace(" ", "").lstrip("0")
+    col = None
     if s in ("1",) or s.startswith("S") or "시점" in s:
-        return "S"
-    if s in ("2",) or s.startswith("E") or "종점" in s:
-        return "E"
+        col = "S"
+    elif s in ("2",) or s.startswith("E") or "종점" in s:
+        col = "E"
     p = place or ""
+    txt = None
     if "시점" in p and "종점" not in p:
-        return "S"
-    if "종점" in p and "시점" not in p:
-        return "E"
-    return None
+        txt = "S"
+    elif "종점" in p and "시점" not in p:
+        txt = "E"
+    if col and txt and col != txt:
+        return None
+    return col or txt
 
 
 REGION_ADDR = {"경기": r"^\s*경기", "천안": r"(충청남도|충남)\s*천안"}
@@ -104,6 +109,7 @@ def main():
     ap.add_argument("csv")
     ap.add_argument("--nodelink", help="표준노드링크 zip (또는 압축 푼 폴더) — 찍는 방향 계산")
     ap.add_argument("--out", default=str(OUT))
+    ap.add_argument("--osm-places", help="오픈스트리트맵 지명 표 (build_osm_places.py) — 방향 계산에 지명을 더 써요")
     ap.add_argument("--region", help="파일에 이 지역만 (예: 경기) — 전국 파일을 덮어써요")
     ap.add_argument("--dry-run", action="store_true", help="파일은 안 만들고 결과만")
     args = ap.parse_args()
@@ -185,7 +191,7 @@ def main():
         from camera_dirs import NodeLink, camera_headings, fix_positions
 
         print("[표준노드링크] 카메라 근처 도로 읽는 중…")
-        nl = NodeLink(args.nodelink, rows)
+        nl = NodeLink(args.nodelink, rows, osm_places=args.osm_places)
         print("[방향] 찍는 방향 계산 중…")
         dirs, pairs = camera_headings(nl, rows)
         print("[좌표] 신호 카메라는 교차로 정지선으로, 길에서 먼 카메라는 길 위로…")
@@ -229,7 +235,12 @@ def main():
         cams.append(cam)
         out_dirs.append(m["dir"])
 
-    out = {"source": "공공데이터포털 전국무인교통단속카메라표준데이터 (15028200)" + (f" — {args.region}" if args.region else ""),
+    src = "공공데이터포털 전국무인교통단속카메라표준데이터 (15028200)" + (f" — {args.region}" if args.region else "")
+    if args.nodelink:
+        src += " · 방향 · 좌표 보정: 국토교통부 표준노드링크"
+    if args.osm_places:
+        src += " · 방향 계산 지명 일부: © OpenStreetMap contributors (ODbL 1.0)"
+    out = {"source": src,
            "builtAt": date.today().isoformat(), "roads": roads, "cams": cams}
     if args.dry_run:
         kinds = {k: sum(1 for c in cams if c[2] == k) for k in (1, 2, 99)}

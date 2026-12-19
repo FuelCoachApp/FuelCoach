@@ -4,6 +4,7 @@
 #      - 저장소 Secret DATA_GO_KR_KEY(공공데이터포털 일반 인증키)가 있으면 오픈API 로 최신 데이터 (data/fetch_cameras_api.py)
 #      - 없으면 릴리스 'lane-data' 에 올려 둔 가장 최근 .csv (전국무인교통단속카메라표준데이터)
 #   2) 릴리스 'lane-data' 의 국토교통부 표준노드링크 zip 으로 찍는 방향 · 구간단속 짝 · 좌표 보정 (data/build_cameras.py --nodelink)
+#      방향 계산 지명에 오픈스트리트맵 장소 이름도 써요 (Geofabrik → data/build_osm_places.py, © OpenStreetMap contributors, ODbL)
 #   3) client/public/data/cameras.json 이 바뀌었으면 커밋 → Vercel 다시 배포
 #      카메라 수가 지난번보다 20% 넘게 줄면 데이터가 이상한 것으로 보고 올리지 않아요
 #   결과 기록은 릴리스 'lane-data' 의 camera-build.log 에 올려요 (Actions 화면을 못 보는 사람도 볼 수 있게)
@@ -70,7 +71,7 @@ jobs:
           fi
           ls -lh cams.csv
 
-      - name: 오픈스트리트맵 장소 이름 뽑기 (Geofabrik 대한민국 → 릴리스 osm-places.tsv.gz)
+      - name: 오픈스트리트맵 장소 이름 뽑기 (Geofabrik 대한민국 → osm-places.tsv.gz, 릴리스에도)
         if: env.SKIP != '1'
         continue-on-error: true
         env:
@@ -91,7 +92,9 @@ jobs:
         working-directory: data
         run: |
           set -o pipefail
-          python build_cameras.py ../cams.csv --nodelink ../nodelink.zip 2>&1 | tee -a ../camera-build.log
+          OSMP=""
+          if [ -s ../osm-places.tsv.gz ]; then OSMP="--osm-places ../osm-places.tsv.gz"; else echo "오픈스트리트맵 지명 없이 만들어요" | tee -a ../camera-build.log; fi
+          python build_cameras.py ../cams.csv --nodelink ../nodelink.zip $OSMP 2>&1 | tee -a ../camera-build.log
 
       - name: 확인 (카메라 수가 크게 줄면 멈춰요)
         if: env.SKIP != '1'

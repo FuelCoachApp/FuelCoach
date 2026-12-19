@@ -94,7 +94,7 @@ export const POLICIES: Record<PolicyId, Policy> = {
         '길찾기: 카카오모빌리티 길찾기 API',
         '경사(고도): Copernicus DEM GLO-90 (© DLR e.V. 2010-2014, © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA) via Open-Meteo.com — CC BY 4.0',
         '도로안전표지(굽은도로 · 오르막 · 내리막 · 과속방지턱): 공공데이터포털 전국도로안전표지표준데이터',
-        '단속카메라: 공공데이터포털 전국무인교통단속카메라표준데이터 · 충청남도 전국무인교통단속카메라 정보 (찍는 방향은 국토교통부 표준노드링크로 계산)',
+        '단속카메라: 공공데이터포털 전국무인교통단속카메라표준데이터 · 충청남도 전국무인교통단속카메라 정보. 찍는 방향 · 위치 보정은 국토교통부 표준노드링크와 © OpenStreetMap contributors(ODbL 1.0) 장소 이름으로 계산했고, 이 방향 데이터도 ODbL 1.0 을 따릅니다.',
         '차로 수: 국토교통부 표준노드링크 (공공데이터포털, 이용허락범위 제한 없음)',
         '차로 수 · 차로별 화살표 · 제한속도: © OpenStreetMap contributors — Open Database License(ODbL) 1.0 (openstreetmap.org/copyright). 전국 차로 정보는 오픈스트리트맵 데이터(Geofabrik 대한민국 추출본)로 만들었고, 이 차로 데이터도 ODbL 1.0 을 따릅니다.',
         '글꼴: Noto Sans KR — SIL Open Font License 1.1',

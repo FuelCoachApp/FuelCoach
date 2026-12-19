@@ -20,6 +20,7 @@
 정확도 확인 (천안 카메라의 카카오 검색 방향과 비교):
     python camera_dirs.py raw/2026-12-17.NODELINKDATA.zip raw/전국무인교통단속카메라표준데이터.csv
 """
+import gzip
 import io
 import math
 import re
@@ -36,6 +37,9 @@ NAMED_MAX_M = 8000.0  # 교차로 · 건물 이름은 카메라 8km 안에서
 AREA_MAX_M = 10000.0  # 동 · 리 이름은 10km 안에서
 ROAD_MAX_M = 3000.0  # 길 이름은 3km 안에서
 REGION_MIN_M = 3000.0  # 시 · 군 이름은 3km 넘게 떨어진 곳만 (그 시 안이면 방향이 안 나와요)
+# 흔한 이름일수록 카메라 가까이 있는 것만 그 지명으로 봐요 (같은 이름 수 → 최대 거리)
+#   하나뿐 8km · 30곳까지 3km · 100곳까지 2km · 그보다 흔하면(편의점 · 경로당 …) 1km
+NAME_LIMITS = ((3, NAMED_MAX_M), (30, 3000.0), (100, 2000.0), (10 ** 9, 1000.0))
 SIDEWAYS_DEG = 75.0
 AGREE_DEG = 60.0
 
@@ -84,8 +88,8 @@ def _reader(path, layer):
 
 # ---------- 지명 → 자리 ----------
 
-def place_variants(name):
-    """설치장소 글의 지명 → 찾아볼 이름들 (먼저 나온 것부터)"""
+def place_variants(name, guess=False):
+    """설치장소 글의 지명 → 찾아볼 이름들 (먼저 나온 것부터). guess=True: '사거리' · '교차로' 를 붙여 본 이름"""
     n = clean(name)
     n = re.sub(r"\(.*?\)|\[.*?\]|【.*?】|<.*?>", "", n)
     n = re.sub(r"(방향|방면|쪽|행)$", "", n)
@@ -97,13 +101,16 @@ def place_variants(name):
                  ("나들목", "IC"), ("IC", "나들목")):
         if n.endswith(a):
             out.append(n[: -len(a)] + b)
-    if not re.search(r"(사거리|삼거리|오거리|교차로|IC|JC)$", n):
-        out += [n + "사거리", n + "교차로", n + "삼거리"]
-    return [v for i, v in enumerate(out) if v and v not in out[:i]]
+    out = [v for i, v in enumerate(out) if v and v not in out[:i]]
+    if guess:
+        return [n + "사거리", n + "교차로", n + "삼거리"] if not re.search(r"(사거리|삼거리|오거리|교차로|IC|JC)$", n) else []
+    return out
 
 
 class Places:
-    def __init__(self, nodelink, tf_to_xy=None, regions=None):
+    """지명 → 자리. 표준노드링크 노드 이름 + (있으면) 오픈스트리트맵 장소 이름(build_osm_places.py, ODbL)"""
+
+    def __init__(self, nodelink, tf_to_xy=None, regions=None, osm=None):
         r, _ = _reader(nodelink, "MOCT_NODE")
         fields = [f[0].upper() for f in r.fields[1:]]
         iN = fields.index("NODE_NAME")
@@ -130,15 +137,88 @@ class Places:
                 self.named[base].append((x, y))
         self.regions = regions or {}  # 이름 → (x, y)
         self.tf = tf_to_xy
+        self._clusters = {}
+        self.n_osm = 0
+        if osm:
+            self.add_osm(osm)
+
+    def add_osm(self, path):
+        names, lons, lats = [], [], []
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) != 3:
+                    continue
+                try:
+                    lons.append(float(parts[1]))
+                    lats.append(float(parts[2]))
+                except ValueError:
+                    continue
+                names.append(parts[0])
+        xs, ys = self.tf.transform(lons, lats)
+        for n, x, y in zip(names, xs, ys):
+            k = clean(n)
+            self.named[k].append((x, y))
+            base = re.sub(r"\(.*?\)", "", k)
+            if base != k:
+                self.named[base].append((x, y))
+        self.n_osm = len(names)
+
+    def clusters(self, v):
+        """같은 이름 점들을 한 장소(700m 안)씩 묶은 가운데 자리들 — 역 · 학교는 OSM 에 점이 여러 개라서"""
+        c = self._clusters.get(v)
+        if c is None:
+            pts = self.named.get(v, ())
+            if len(pts) > 300:
+                c = [(p[0], p[1], 1) for p in pts]  # 아주 흔한 이름은 묶지 않아요 (어차피 1km 안만 봐요)
+            else:
+                groups = []
+                for p in pts:
+                    for g in groups:
+                        if math.hypot(g[0] / g[2] - p[0], g[1] / g[2] - p[1]) <= 700:
+                            g[0] += p[0]
+                            g[1] += p[1]
+                            g[2] += 1
+                            break
+                    else:
+                        groups.append([p[0], p[1], 1])
+                c = [(g[0] / g[2], g[1] / g[2], g[2]) for g in groups]
+            self._clusters[v] = c
+        return c
+
+    def _nearest_place(self, v, x, y):
+        """이름 v 의 카메라 가까운 장소 → 자리 · None(멀어요) · 'ambiguous'(같은 이름이 비슷한 거리에 다른 쪽으로 또)"""
+        cl = self.clusters(v)
+        near = sorted(cl, key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2)[:2]
+        d1 = math.hypot(near[0][0] - x, near[0][1] - y)
+        limit = next(m for n, m in NAME_LIMITS if len(cl) <= n)
+        if d1 > limit:
+            return None
+        if len(near) > 1:
+            d2 = math.hypot(near[1][0] - x, near[1][1] - y)
+            if d2 < d1 * 1.5 + 300 and angle_diff(bearing_xy(x, y, *near[0][:2]), bearing_xy(x, y, *near[1][:2])) > 60:
+                return "ambiguous"
+        return near[0][:2]
 
     def find(self, name, x, y, road_points):
         """카메라(x, y) 근처의 지명 자리 (x, y) 또는 None"""
-        for v in place_variants(name):
-            pts = self.named.get(v)
-            if pts:
-                best = min(pts, key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2)
-                if math.hypot(best[0] - x, best[1] - y) <= NAMED_MAX_M:
-                    return best
+        # '(가남읍 → 이천)' · '(목포→서울)' 처럼 시 · 군 이름이면 그 시 · 군 자리 먼저 (같은 이름 작은 마을과 헷갈리지 않게)
+        vs = place_variants(name)
+        if not vs:
+            return None
+        n0 = vs[0]
+        for v in (n0, re.sub(r"(시|군)$", "", n0)):
+            p = self.regions.get(v)
+            if p and len(v) >= 2 and math.hypot(p[0] - x, p[1] - y) >= REGION_MIN_M:
+                return p
+        # 이름 그대로(· 초교 ↔ 초등학교 같은 줄임말) 먼저, 하나도 없을 때만 '사거리' · '교차로' 를 붙여 봐요
+        base = [v for v in place_variants(name) if v in self.named]
+        for v in base or [v for v in place_variants(name, guess=True) if v in self.named]:
+            hit = self._nearest_place(v, x, y)
+            if hit == "ambiguous":
+                return None
+            if hit:
+                return hit
         n = place_variants(name)[0]
         for v in (n, n + "동", n + "읍", n + "면", n + "리"):
             pts = [p for p in self.area.get(v, ()) if math.hypot(p[0] - x, p[1] - y) <= AREA_MAX_M]
@@ -182,10 +262,11 @@ class NodeLink:
 
     REACH = 4  # 칸(50m) — 200m 안까지 찾을 수 있게
 
-    def __init__(self, path, cams, log=print):
+    def __init__(self, path, cams, log=print, osm_places=None):
         from pyproj import CRS, Transformer
 
         self.path = path
+        self.osm_places = osm_places
         r, prj = _reader(path, "MOCT_LINK")
         crs = CRS.from_wkt(prj.decode("utf-8", "replace")) if prj else CRS.from_epsg(5186)
         self.tf = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
@@ -251,7 +332,7 @@ class NodeLink:
 
     def places(self):
         if self._places is None:
-            self._places = Places(self.path)
+            self._places = Places(self.path, self.tf, osm=self.osm_places)
         return self._places
 
     def segs(self, x, y, reach=2):
@@ -319,9 +400,11 @@ def camera_headings(nl, cams, log=print):
         if full in regions and short not in regions:
             regions[short] = regions[full]
 
-    log("  노드 이름 읽는 중…")
+    log("  지명 읽는 중 (표준노드링크 노드 이름" + (" + 오픈스트리트맵 장소" if nl.osm_places else "") + ")…")
     places = nl.places()
     places.regions = regions
+    if places.n_osm:
+        log(f"  오픈스트리트맵 지명 {places.n_osm:,}줄")
 
     out = []
     stats = defaultdict(int)
@@ -375,6 +458,10 @@ def camera_headings(nl, cams, log=print):
         best = None
         for ei in ends:
             if road and clean(cams[ei].get("road")) != road:
+                continue
+            # 글의 목적지가 다르면 다른 방향 구간 ('(구리→포천)' 시점과 '(구리→용인)' 종점은 짝이 아니에요)
+            tS, tE = parse_text(cams[si].get("text")), parse_text(cams[ei].get("text"))
+            if isinstance(tS, tuple) and isinstance(tE, tuple) and tS[1] and tE[1] and clean(tS[1]) != clean(tE[1]):
                 continue
             D = math.hypot(pts[ei][0] - sx, pts[ei][1] - sy)
             if D < 400 or D > 40000:
