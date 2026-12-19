@@ -1270,6 +1270,18 @@
 .lane-tiles__lane--on {
   background: var(--lane-on, #68b069);
 }
+/* 톨게이트 하이패스 차로: 번호 칸, 하이패스 차로는 파란색 */
+.lane-tiles--hipass .lane-tiles__lane--on {
+  background: #2b7de9;
+}
+.lane-tiles__num {
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+}
+.lane-tiles--big .lane-tiles__num {
+  font-size: 17px;
+}
 .lane-tiles--big {
   gap: 6px;
 }

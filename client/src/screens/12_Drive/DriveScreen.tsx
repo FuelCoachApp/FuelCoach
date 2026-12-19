@@ -498,10 +498,12 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     const after = range(40, 1000).some((d) => hwyAt(guide.alongM + d))
     let way: '입구' | '출구' | null = !before && after ? '입구' : before && !after ? '출구' : null
     // 도로 이름으로 못 정하면 톨게이트 다음 안내로: 고속도로 JC · IC · 휴게소면 들어가는 길(입구), 시내 회전이면 나오는 길(출구)
+    //   톨게이트 바로 뒤 램프에서 좌 · 우로 갈라지는 안내가 먼저 나올 수 있어서(북수원: 톨게이트 → 좌회전 680m → 신갈JC 11km)
+    //   다음 안내 4개 안에 고속도로 JC · IC · 휴게소가 있으면 입구, 없으면 출구
     if (!way) {
-      const nextG = geo.guides.find((g) => g.alongM > guide.alongM + 30 && g.turn !== 'toll')
-      if (nextG && (nextG.group === 'highway' || nextG.turn === 'rest')) way = '입구'
-      else if (nextG && nextG.group === 'turn') way = '출구'
+      const nextGs = geo.guides.filter((g) => g.alongM > guide.alongM + 30 && g.turn !== 'toll').slice(0, 4)
+      if (nextGs.some((g) => g.group === 'highway' || g.turn === 'rest')) way = '입구'
+      else if (nextGs.length) way = '출구'
     }
     const later = geo.guides.filter((g) => g.alongM > guide.alongM).slice(0, 4)
     const hints = [guide.guidance ?? '', guide.direction ?? '', ...later.flatMap((g) => [g.name ?? '', g.direction ?? '', g.guidance ?? '']), dest.name ?? '']
@@ -550,7 +552,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (!active.length || active.length === ls.length) return null
     return { lanes: ls, active, text: null }
   })()
-  const cardLanes = lane ? { lanes: fillLanes(lane.lanes), active: lane.active, text: lane.text } : straightLanes
+  const cardLanes = lane ? { lanes: fillLanes(lane.lanes), active: lane.active, text: lane.text, hipass: guide?.turn === 'toll' && lane === tollLane } : straightLanes
   // 고속도로 출구 · 분기점 노면 색깔 유도선 (2km 앞부터, 한국도로공사 데이터에 있을 때만)
   const guideLine = guide && guideDist <= 2000 ? guideLineFor(guide) : null
   // 차로 그림은 길안내 카드 아래 차로 띠 하나만 (지도 위 교차로 옆 차로 그림은 겹쳐서 뺐어요)
@@ -1226,7 +1228,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
       {/* 차로 띠: 카드 아래와 같은 것을 내 위치 밑 화면 가운데 아래에도 */}
       {cardLanes && (
-        <LaneStrip lanes={cardLanes.lanes} active={cardLanes.active} text={cardLanes.text} color={guideLine?.color} bottom />
+        <LaneStrip lanes={cardLanes.lanes} active={cardLanes.active} text={cardLanes.text} color={guideLine?.color} hipass={'hipass' in cardLanes && cardLanes.hipass} bottom />
       )}
       <SearchFab onClick={() => setPicker('dest')} style={{ left: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
       <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
