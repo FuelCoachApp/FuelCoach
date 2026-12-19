@@ -13,6 +13,7 @@ import { CoachWaveCanvas } from './CoachWaveCanvas'
 import { MapLaneChip } from './MapLaneChip'
 import { MapTurnSign } from './MapTurnSign'
 import { MapCarOverlay } from './MapCarOverlay'
+import { MapMarkersOverlay } from './MapMarkersOverlay'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
 import { continuousDeg, cumulative, distanceM, pointAlong, projectOnPath } from '../../lib/geo'
@@ -544,7 +545,8 @@ export default function TmapDriveMap({
   useEffect(() => {
     const map = mapRef.current
     const T = window.Tmapv3
-    if (!ready || !map || !T || !markers?.length) return
+    // 경로선을 캔버스에 그릴 때는 캔버스 위 HTML(MapMarkersOverlay)로 그려요 — 지도 안 표시는 경로선 밑에 가려져요
+    if (!ready || !map || !T || !markers?.length || canProject) return
     const list = markers
       .filter((m) => m.type !== 'UPHILL')
       .map(
@@ -559,7 +561,7 @@ export default function TmapDriveMap({
           }),
       )
     return () => list.forEach(detach)
-  }, [ready, styleRev, markers])
+  }, [ready, styleRev, markers, canProject])
 
   /* 5) 카메라 — 경로 전체 보기 또는 내 차 따라가기 */
   const engineRef = useRef<Engine | null>(null) // findEngine 결과 (없으면 티맵 공개 함수로)
@@ -879,6 +881,7 @@ export default function TmapDriveMap({
           ]}
         />
       ) : null}
+      {canProject && markers?.length ? <MapMarkersOverlay markers={markers} project={projectWave} /> : null}
       {canProject && mapLane ? <MapLaneChip lane={mapLane} project={projectWave} /> : null}
       {canProject && mapTurn ? <MapTurnSign turn={mapTurn} project={projectWave} /> : null}
       {canProject && vehicle ? (
