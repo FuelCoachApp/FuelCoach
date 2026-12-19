@@ -485,14 +485,21 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     angleDiff(shownHeading ?? 0, lastRoad.current.heading) < 30
   )
     roadLanes = lastRoad.current.v
-  // 카드 아래 차로 띠 (티맵처럼 늘): 회전 앞이면 갈 차로 안내, 아니면 지금 달리는 길의 차로 (화살표 데이터가 없으면 직진 ↑)
-  //   표시 없는 차로(데이터에서 빈 칸)도 직진 ↑ 으로 채워요
+  // 차로 표시 (티맵처럼 교차로 앞에서만 — 평소엔 숨겨요)
+  //   1) 회전 · 분기 안내 앞(시내 600m · 고속도로 1.2km): 갈 차로를 초록색으로 (차로 데이터가 있을 때)
+  //   2) 그 밖에 직진으로 지나가는 교차로: 지금 달리는 길에 차로 화살표 데이터(교차로 앞 노면 화살표)가 있으면
+  //      직진 차로를 초록색으로. 모든 차로가 직진이면 차로를 고를 필요가 없어서 안 보여 줘요
+  //   회전 안내 앞인데 차로 데이터가 없으면 직진 차로를 잘못 켜지 않도록 아무것도 안 보여 줘요
   const fillLanes = (ls: readonly LaneArrow[]) => ls.map((l) => (l === 'none' ? 'up' : l))
-  const cardLanes = lane
-    ? { lanes: fillLanes(lane.lanes), active: lane.active, text: lane.text }
-    : roadLanes && roadLanes.count >= 1 && roadLanes.count <= 10
-      ? { lanes: fillLanes(roadLanes.arrows ?? Array.from({ length: roadLanes.count }, () => 'up' as const)), active: [] as number[], text: null }
-      : null
+  const turnAhead = !!guide && (guide.group === 'turn' || guide.group === 'highway') && guide.turn !== 'straight' && guideDist <= laneShowM(guide) && approach
+  const straightLanes = (() => {
+    if (turnAhead || lane || !roadLanes?.arrows || roadLanes.arrows.length < 2 || roadLanes.arrows.length > 10) return null
+    const ls = fillLanes(roadLanes.arrows)
+    const active = ls.flatMap((l, i) => (l === 'up' || l === 'up-left' || l === 'up-right' ? [i] : []))
+    if (!active.length || active.length === ls.length) return null
+    return { lanes: ls, active, text: null }
+  })()
+  const cardLanes = lane ? { lanes: fillLanes(lane.lanes), active: lane.active, text: lane.text } : straightLanes
   // 고속도로 출구 · 분기점 노면 색깔 유도선 (2km 앞부터, 한국도로공사 데이터에 있을 때만)
   const guideLine = guide && guideDist <= 2000 ? guideLineFor(guide) : null
   // 차로 그림은 길안내 카드 아래 차로 띠 하나만 (지도 위 교차로 옆 차로 그림은 겹쳐서 뺐어요)
@@ -1197,7 +1204,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       )}
 
       {/* 차로 띠: 카드 아래와 같은 것을 내 위치 밑 화면 가운데 아래에도 */}
-      {guide && cardLanes && (
+      {cardLanes && (
         <LaneStrip lanes={cardLanes.lanes} active={cardLanes.active} text={cardLanes.text} color={guideLine?.color} bottom />
       )}
       <SearchFab onClick={() => setPicker('dest')} style={{ left: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
