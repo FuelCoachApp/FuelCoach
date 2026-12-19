@@ -34,8 +34,7 @@ export function SettingsScreen() {
   }
   const previewCoach = (vol: number) => {
     stopSpeaking()
-    ding(vol)
-    speak('코칭 음성 크기예요', vol)
+    ding(vol) // 코칭은 말 없이 '띵' 소리만 나요
   }
 
   const handleTheme = (mode: ThemeMode) => {
