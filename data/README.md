@@ -191,21 +191,30 @@ python load_car_models.py discontinued_cars.csv                                 
 
 ## 전국 단속카메라 · 주의 표지 (공공데이터)
 
-앱에는 천안 단속카메라만 들어 있어요 (`client/src/data/cheonanCameras.json`). 전국으로 넓히려면 파일 두 개만 받아서 돌리면 돼요.
+앱에는 천안 단속카메라(`client/src/data/cheonanCameras.json`)와 전국 단속카메라(`client/public/data/cameras.json`, 2026-12 데이터 약 3만 곳)가 들어 있어요.
 
-### 단속카메라 — `build_cameras.py`
+### 단속카메라 — `build_cameras.py` (+ 찍는 방향 `camera_dirs.py`)
 1. 공공데이터포털 **전국무인교통단속카메라표준데이터**(15028200) CSV를 받아 `data/raw/` 에 둬요
-2. `python build_cameras.py raw/받은파일.csv` → `client/public/data/cameras.json` (약 1MB)
-3. 그 파일을 커밋해서 올리면, 앱이 주행 시작할 때 받아서 천안 카메라에 더해요 (`client/src/lib/cameras.ts`)
-   - 과속 · 신호 · 구간단속만 (불법주정차는 빼요), 같은 자리 5m 안은 천안 것(찍는 방향까지 계산해 둔 것)을 그대로 써요
-   - 구간단속은 시점 · 종점을 묶어 주행 화면에서 구간 평균 속도를 보여 줘요
+2. 릴리스 `lane-data` 의 표준노드링크 zip(`2026-12-17.NODELINKDATA.zip`)도 `data/raw/` 에 둬요 (방향 계산용)
+3. `python build_cameras.py raw/받은파일.csv --nodelink raw/2026-12-17.NODELINKDATA.zip` → `client/public/data/cameras.json` (약 1.2MB, 1~2분)
+4. 그 파일을 커밋해서 올리면, 앱이 주행 시작할 때 받아서 천안 카메라에 더해요 (`client/src/lib/cameras.ts`)
+   - 과속 · 신호 · 구간단속만 (불법주정차 · 그 밖의 단속은 빼요). 데이터 코드 '01+02'(과속+신호)는 신호, '02' 처럼 앞의 0 은 떼요
+   - 천안 카메라 근처(30m 안, 같은 길 · 같은 종류면 100m 안)는 빼요 — 천안 것(카카오로 방향까지 계산해 둔 것)을 써요
+   - 같은 자리(8m 안)에 차로마다 따로 적힌 줄은 하나로
+   - **찍는 방향(`dirs`)**: 설치장소 글의 "(A→B)" · "B방향" 지명을 표준노드링크의 노드 이름 · 도로 이름 · 시군구에서 찾아,
+     카메라가 선 길의 두 방향 중 B 쪽을 골라요. 전국 약 46%가 정해지고, A · B 둘 다 찾은 곳은 94%가 서로 같은 방향이에요
+     (다르면 null). 모르면 null = 앱은 양방향으로 알려요
+   - **구간단속 짝(`pairs`)**: 같은 길에서 구간 길이(과속단속구간길이)만큼 떨어진 종점을 찾아요.
+     앱은 이 짝으로만 구간을 만들어서, 중앙분리 도로의 반대쪽 시점 · 종점과 섞이지 않아요.
+     시점 · 종점을 모르는 구간단속 줄은 과속 카메라로 넣어요
+   - 카메라가 길의 어느 쪽에 찍혀 있는지(우측통행)로 방향을 정하는 것도 해 봤는데, 데이터 좌표가 기둥 자리가 아니라 55%만 맞아서 안 써요
 
 ### 주의 표지(굽은도로 · 오르막 · 내리막 · 과속방지턱) — `load_road_signs.py --all`
 1. 공공데이터포털 **전국도로안전표지표준데이터**(15028194) CSV
 2. `python load_road_signs.py raw/받은파일.csv --all --dry-run` 으로 개수 확인 → `--dry-run` 빼고 다시 (DB에 넣어요, 여러 번 돌려도 중복 안 생김)
 3. 서버가 길찾기 때 경로 둘레 표지만 꺼내 써요 — 앱은 고칠 것 없어요
 
-## 경기도로 넓히기 (지금 진행 중인 방식)
+## 경기도로 넓히기
 
 천안 데이터는 그대로 두고 경기도를 더해요. 두 파일 다 공공데이터포털에서 **CSV** 로 받아 `data/raw/` 에 둬요.
 
@@ -214,16 +223,19 @@ python load_car_models.py discontinued_cars.csv                                 
 | 전국무인교통단속카메라표준데이터 | 15028200 | 아무나 (결과 파일을 커밋) |
 | 전국도로안전표지표준데이터 | 15028194 | **C만** (공유 DB에 넣어요) |
 
-### 1) 단속카메라 (위치 · 제한속도 · 찍는 방향) — 아무나
+### 1) 단속카메라 — 경기도 포함 전국이 이미 들어가 있어요 (2026-12-19)
+`client/public/data/cameras.json` 에 전국 약 3만 곳(경기 포함)과 찍는 방향(표준노드링크로 계산), 구간단속 짝이 들어 있어요.
+**`--region 경기` 로 다시 만들면 전국 파일이 경기만으로 바뀌니 쓰지 마세요.**
+경기도 방향을 카카오 검색으로 더 채우고 싶으면 (전국 파일은 그대로, 경기만 검색 · 10~30분):
 ```bash
 cd data
-python build_cameras.py raw/전국무인교통단속카메라표준데이터.csv --region 경기 --dry-run              # 개수 확인 (검색 안 함)
-python build_cameras.py raw/전국무인교통단속카메라표준데이터.csv --region 경기 --directions          # 방향까지 (10~30분)
-git add ../client/public/data/cameras.json && git commit -m "경기도 단속카메라" && git push
+python build_cameras.py raw/전국무인교통단속카메라표준데이터.csv --nodelink raw/2026-12-17.NODELINKDATA.zip --directions --kakao-region 경기 --dry-run
+python build_cameras.py raw/전국무인교통단속카메라표준데이터.csv --nodelink raw/2026-12-17.NODELINKDATA.zip --directions --kakao-region 경기
+git add ../client/public/data/cameras.json && git commit -m "경기도 단속카메라 방향 (카카오)" && git push
 ```
-- 방향은 설치장소 글로 계산해요: `(A→B)` → B 쪽으로 가는 차, `OO방향 · OO방면` → 그쪽으로 가는 차, 구간단속은 시점 → 종점.
-  못 정한 카메라는 양방향으로 안내해요. 카카오 키는 `server/.env` 에서 읽고 화면에 찍지 않아요
-- 끝나면 `[방향] {...}` 줄에 방향을 정한 수가 나와요
+- 카카오 방향: `(A→B)` → B 쪽으로 가는 차, `OO방향 · OO방면` → 그쪽으로 가는 차 (구간단속은 표준노드링크 짝으로 정해요)
+- 표준노드링크 방향과 같으면 그대로, 노드링크로 못 정한 곳만 카카오 방향, 둘이 반대면 null(양방향). 카카오 키는 `server/.env` 에서 읽고 화면에 찍지 않아요
+- 끝나면 `[카카오 방향] {...}` 줄에 새로 정한 수가 나와요
 
 ### 2) 주의 표지 (굽은도로 · 오르막 · 내리막 · 과속방지턱) — C만
 ```bash

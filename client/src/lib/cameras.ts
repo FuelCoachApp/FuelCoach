@@ -53,6 +53,8 @@ for (const [i, u] of (userCams as UserCam[]).entries()) {
 /* ---------- 전국 카메라 (있으면) ----------
    public/data/cameras.json — 공공데이터포털 '전국무인교통단속카메라표준데이터'를 data/build_cameras.py 로 만든 파일.
    주행을 시작할 때 한 번 받아서 천안 카메라에 더해요. 같은 자리(5m 안)는 천안 것(찍는 방향까지 계산해 둔 것)을 그대로 써요.
+     dirs: 찍는 방향 — 설치장소 '(A→B)' 지명을 표준노드링크에서 찾아 계산 (data/camera_dirs.py). 모르면 null = 양방향
+     pairs: 구간단속 [시점, 종점] 짝 — 반대쪽 차로의 시점 · 종점과 섞이지 않게
    파일이 없으면(아직 안 만들었으면) 천안 카메라만 써요 */
 let extra: CoachPoint[] = []
 let loadJob: Promise<void> | null = null
@@ -70,8 +72,9 @@ export function loadNationwideCameras(): Promise<void> {
     try {
       const res = await fetch('/data/cameras.json')
       if (!res.ok) return
-      // 없으면 Vercel 이 index.html 을 줘서 여기서 실패해요. dirs: 찍는 방향(도, 북=0 · 모르면 null) — data/build_cameras.py --directions
-      const data = (await res.json()) as { roads: string[]; cams: Row[]; dirs?: (number | null)[] }
+      // 없으면 Vercel 이 index.html 을 줘서 여기서 실패해요
+      const data = (await res.json()) as { roads: string[]; cams: Row[]; dirs?: (number | null)[]; pairs?: [number, number][] }
+      const endOf = new Map((data.pairs ?? []).map(([s, e]) => [s, e]))
       const grid = new Map<string, CoachPoint[]>()
       for (const c of CAMS) {
         const k = cellOf(c.y, c.x)
@@ -90,7 +93,8 @@ export function loadNationwideCameras(): Promise<void> {
         const heading = data.dirs?.[i] ?? undefined
         const k = cellOf(lat, lng)
         // 같은 자리에 과속 · 신호가 따로 있으면 하나로 (신호 쪽), 방향이 다르면 양방향 — 천안 데이터와 같게
-        const dup = (mine.get(k) ?? []).find((c) => distanceM([c.x, c.y], [lng, lat]) < 5)
+        //   구간단속 시점 · 종점은 합치지 않아요 (pairs 의 짝 id 가 사라지지 않게)
+        const dup = se ? undefined : (mine.get(k) ?? []).find((c) => !c.attrs?.enforcement?.startsWith('구간') && distanceM([c.x, c.y], [lng, lat]) < 5)
         if (dup) {
           if (code === 2 && !dup.attrs?.enforcement?.includes('신호')) dup.attrs = { ...dup.attrs, enforcement: kind(code, se), limitKmh: limit || undefined }
           if (dup.attrs?.heading !== undefined && (heading === undefined || Math.abs(((dup.attrs.heading - heading + 540) % 360) - 180) > 45)) dup.attrs = { ...dup.attrs, heading: undefined }
@@ -101,7 +105,14 @@ export function loadNationwideCameras(): Promise<void> {
           type: 'CAMERA',
           x: lng,
           y: lat,
-          attrs: { limitKmh: limit || undefined, enforcement: kind(code, se), road: data.roads[ri] ?? '', heading, headingTol: 90 },
+          attrs: {
+            limitKmh: limit || undefined,
+            enforcement: kind(code, se),
+            road: data.roads[ri] ?? '',
+            heading,
+            headingTol: 90,
+            sectionEnd: endOf.has(i) ? `cam-kr-${endOf.get(i)}` : undefined,
+          },
         }
         out.push(cam)
         mine.set(k, [...(mine.get(k) ?? []), cam])

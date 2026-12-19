@@ -27,6 +27,8 @@ export type CoachPoint = {
     heading?: number
     /** heading 과 이만큼(도) 넘게 다르게 달리면 내 방향 카메라가 아니에요 (직접 추가 60 · 지명으로 계산한 방향 90) */
     headingTol?: number
+    /** 구간단속 시점: 짝인 종점 카메라 id (전국 데이터에서 같은 길 · 구간 길이로 찾은 것) */
+    sectionEnd?: string
     /** 경로에서 만든 지점: 카드 큰 글씨 옆 ('앞 우회전') */
     label?: string
     /** 이 지점에서 맞출 속도 (서행 · 정체 구간은 그 구간 속도, 급커브는 편하게 도는 속도) */

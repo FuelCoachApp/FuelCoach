@@ -272,7 +272,11 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     const out: { key: string; startM: number; endM: number; limit: number | null }[] = []
     for (const s0 of cams) {
       if (s0.attrs?.enforcement !== '구간단속 시점') continue
-      const e = cams.find((c) => c.attrs?.enforcement === '구간단속 종점' && c.alongM > s0.alongM + 300 && c.alongM - s0.alongM < 60_000)
+      // 짝을 아는 시점(전국 데이터)은 그 종점까지만 — 경로에 그 종점이 없으면(구간 중간에 빠지면) 구간이 아니에요
+      const pairEnd = s0.attrs?.sectionEnd
+      const e = pairEnd
+        ? cams.find((c) => c.id === pairEnd && c.alongM > s0.alongM + 300)
+        : cams.find((c) => c.attrs?.enforcement === '구간단속 종점' && c.alongM > s0.alongM + 300 && c.alongM - s0.alongM < 60_000)
       if (!e) continue
       out.push({ key: `${s0.id}>${e.id}`, startM: s0.alongM, endM: e.alongM, limit: (s0.attrs?.limitKmh as number | undefined) ?? (e.attrs?.limitKmh as number | undefined) ?? null })
     }
