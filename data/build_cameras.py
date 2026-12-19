@@ -42,6 +42,16 @@ OUT = Path(__file__).resolve().parent.parent / "client" / "public" / "data" / "c
 def code_of(value, section_pos):
     """단속구분 → 1 과속 · 2 신호 · 99 구간단속 · None(빼요)"""
     s = (text(value) or "").replace(" ", "")
+    # '01+02' 처럼 여러 단속을 겸하면: 구간 > 신호 > 과속 (경기도 데이터에 있어요)
+    if "+" in s:
+        parts = {int(n) for n in (num(x) for x in s.split("+")) if n is not None}
+        if 99 in parts or section_pos:
+            return 99
+        if 2 in parts:
+            return 2
+        if 1 in parts:
+            return 1
+        return None
     n = num(s)
     if n is not None:
         n = int(n)
