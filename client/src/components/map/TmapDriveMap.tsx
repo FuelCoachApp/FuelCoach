@@ -13,7 +13,7 @@ import { CoachWaveCanvas } from './CoachWaveCanvas'
 import { MapLaneChip } from './MapLaneChip'
 import { MapTurnSign } from './MapTurnSign'
 import { MapCarOverlay } from './MapCarOverlay'
-import { MapMarkersOverlay } from './MapMarkersOverlay'
+import { MapHtmlOverlay, coachMarkerItems, type MapHtmlItem } from './MapMarkersOverlay'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { themeStore } from '../../lib/theme'
 import { continuousDeg, cumulative, distanceM, pointAlong, projectOnPath } from '../../lib/geo'
@@ -506,7 +506,8 @@ export default function TmapDriveMap({
   useEffect(() => {
     const map = mapRef.current
     const T = window.Tmapv3
-    if (!ready || !map || !T || !routePoints?.length) return
+    // 경로선을 캔버스에 그릴 때는 캔버스 위 HTML(MapHtmlOverlay)로 그려요 — 지도 안 표시는 경로선 · 지나간 회색 경로 밑에 가려져요
+    if (!ready || !map || !T || !routePoints?.length || canProject) return
     const list = routePoints.map(
       (rp) =>
         new T.Marker({
@@ -519,14 +520,14 @@ export default function TmapDriveMap({
     )
     return () => list.forEach(detach)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, styleRev, rpKey, path])
+  }, [ready, styleRev, rpKey, path, canProject])
 
   /* 3-2) 경로 앞 주유소 가격표 ('휘 1,597') */
   const priceKey = (priceTags ?? []).map((t) => `${t.id}:${t.label}`).join('|')
   useEffect(() => {
     const map = mapRef.current
     const T = window.Tmapv3
-    if (!ready || !map || !T || !priceTags?.length) return
+    if (!ready || !map || !T || !priceTags?.length || canProject) return
     const list = priceTags.map(
       (t) =>
         new T.Marker({
@@ -539,7 +540,7 @@ export default function TmapDriveMap({
     )
     return () => list.forEach(detach)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, styleRev, priceKey])
+  }, [ready, styleRev, priceKey, canProject])
 
   /* 4) 코칭 지점 (단속 · 방지턱 등) */
   useEffect(() => {
@@ -862,6 +863,22 @@ export default function TmapDriveMap({
     return () => ro.disconnect()
   }, [ready])
 
+  // 캔버스 위에 그릴 표시: 주유소 가격표 → 코칭 지점 → 출발 · 경유 · 도착 (뒤일수록 위)
+  const overlayItems: MapHtmlItem[] = canProject
+    ? [
+        ...(priceTags ?? []).map((t): MapHtmlItem => ({ key: `p:${t.id}`, at: [t.x, t.y], html: `<div class="map-price">${escapeHtml(t.label)}</div>`, anchor: 'bottom' })),
+        ...coachMarkerItems(markers ?? []),
+        ...[...(routePoints ?? [])]
+          .sort((a, b) => (a.kind === 'end' ? 1 : 0) - (b.kind === 'end' ? 1 : 0))
+          .map((rp): MapHtmlItem => ({
+            key: `r:${rp.kind}:${rp.x},${rp.y}`,
+            at: routeEndOf(rp, path),
+            html: `<div class="map-rpoint map-rpoint--${rp.kind} map-rpoint--tmap">${routePointHtml(rp)}</div>`,
+            anchor: rp.kind === 'start' ? 'center' : 'bottom',
+          })),
+      ]
+    : []
+
   return (
     <div ref={rootRef} className="map map--real map--tmap" aria-label="지도">
       <div ref={boxRef} className="map__tmap" />
@@ -881,7 +898,7 @@ export default function TmapDriveMap({
           ]}
         />
       ) : null}
-      {canProject && markers?.length ? <MapMarkersOverlay markers={markers} project={projectWave} /> : null}
+      {canProject && overlayItems.length ? <MapHtmlOverlay items={overlayItems} project={projectWave} /> : null}
       {canProject && mapLane ? <MapLaneChip lane={mapLane} project={projectWave} /> : null}
       {canProject && mapTurn ? <MapTurnSign turn={mapTurn} project={projectWave} /> : null}
       {canProject && vehicle ? (
