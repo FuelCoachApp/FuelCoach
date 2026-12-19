@@ -8,6 +8,7 @@ import { ding, speak, stopSpeaking, updateVoice, voiceSettings } from '../../lib
 import { appSettings, updateAppSettings } from '../../lib/appSettings'
 import { themeStore, updateTheme, type ThemeMode } from '../../lib/theme'
 import type { PolicyId } from '../../lib/policies'
+import { cameraReports, reportsAsUserCameras } from '../../lib/cameras'
 
 function SettingRow({ title, sub, checked, onChange }: { title: string; sub?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -27,6 +28,19 @@ export function SettingsScreen() {
   const v = voiceSettings.useValue()
   const s = appSettings.useValue()
   const theme = themeStore.useValue()
+  const reports = cameraReports.useValue()
+  const setReport = (id: string, patch: Partial<(typeof reports)[number]>) =>
+    cameraReports.set((l) => l.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+  // 기록한 카메라를 팀 데이터(data/userCameras.json) 형식으로 복사 — 그 파일에 붙여 넣어 올리면 모두에게 반영돼요
+  const copyReports = async () => {
+    const text = JSON.stringify(reportsAsUserCameras(), null, 2)
+    try {
+      await navigator.clipboard.writeText(text)
+      window.alert(`${reports.length}곳을 복사했어요. data/userCameras.json 목록에 붙여 넣어 올리면 모두에게 반영돼요.`)
+    } catch {
+      window.prompt('아래 글을 복사해 주세요', text)
+    }
+  }
 
   // 볼륨을 놓으면 그 크기로 바로 들려줘요
   const previewGuide = (vol: number) => {
@@ -103,6 +117,51 @@ export function SettingsScreen() {
           />
         </div>
         <SettingRow title="도착하면 리포트로 자동 이동" sub="10초 뒤 넘어가요" checked={s.autoReport} onChange={(on) => updateAppSettings({ autoReport: on })} />
+      </Card>
+
+      <p className="section-label" style={{ margin: '24px 0 8px' }}>기록한 단속카메라</p>
+      <Card className="settings-card">
+        {reports.length === 0 ? (
+          <p className="hint" style={{ margin: 0, borderTop: 'none' }}>
+            주행 · 안심주행 화면 오른쪽 아래 빨간 [기록] 버튼을 단속카메라 밑을 지날 때 누르면, 그 자리와 달리던 방향이 여기에 쌓여요.
+          </p>
+        ) : (
+          <>
+            {reports.map((r, i) => (
+              <div key={r.id} className="setting-row" style={{ display: 'block' }}>
+                <div className="setting-row__title">
+                  {i + 1}. {r.at.slice(5, 16).replace('T', ' ')} 기록 {r.heading !== null ? `· 방향 ${r.heading}°` : '· 방향 모름'}
+                </div>
+                <div className="setting-row__sub">
+                  {r.lat.toFixed(5)}, {r.lng.toFixed(5)}
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
+                  <select
+                    aria-label="제한속도"
+                    value={r.limitKmh ?? ''}
+                    onChange={(e) => setReport(r.id, { limitKmh: e.target.value ? Number(e.target.value) : null })}
+                  >
+                    <option value="">제한속도 모름</option>
+                    {[30, 40, 50, 60, 70, 80, 90, 100, 110].map((n) => (
+                      <option key={n} value={n}>
+                        {n}km/h
+                      </option>
+                    ))}
+                  </select>
+                  <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                    <input type="checkbox" checked={r.signal} onChange={(e) => setReport(r.id, { signal: e.target.checked })} /> 신호 단속도
+                  </label>
+                  <button type="button" className="settings-palette-link" style={{ marginLeft: 'auto' }} onClick={() => cameraReports.set((l) => l.filter((x) => x.id !== r.id))}>
+                    지우기
+                  </button>
+                </div>
+              </div>
+            ))}
+            <button type="button" className="settings-palette-link" onClick={copyReports}>
+              팀 데이터로 복사 ({reports.length}곳) ›
+            </button>
+          </>
+        )}
       </Card>
 
       <p className="section-label" style={{ margin: '24px 0 8px' }}>화면</p>

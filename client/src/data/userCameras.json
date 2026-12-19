@@ -7,5 +7,93 @@
     "limitKmh": 50,
     "heading": 194,
     "note": "천호지삼거리(망향로·천호지길) 바로 앞, 남쪽(단대로 쪽)으로 가는 방향 — 사용자 제보 2026-12-17 (공공데이터에 없음)"
+  },
+  {
+    "lat": 36.833575,
+    "lng": 127.116129,
+    "enforcement": "과속",
+    "limitKmh": 70,
+    "source": "OSM",
+    "note": "OpenStreetMap highway=speed_camera (2026-12-19 확인) — 공공데이터(충남 2026-09-14)에 없는 자리, 양방향으로 안내"
+  },
+  {
+    "lat": 36.914363,
+    "lng": 127.230607,
+    "enforcement": "과속",
+    "limitKmh": 70,
+    "source": "OSM",
+    "note": "OpenStreetMap highway=speed_camera (2026-12-19 확인) — 공공데이터(충남 2026-09-14)에 없는 자리, 양방향으로 안내"
+  },
+  {
+    "lat": 36.919765,
+    "lng": 127.223419,
+    "enforcement": "과속",
+    "limitKmh": 60,
+    "source": "OSM",
+    "note": "OpenStreetMap highway=speed_camera (2026-12-19 확인) — 공공데이터(충남 2026-09-14)에 없는 자리, 양방향으로 안내"
+  },
+  {
+    "lat": 36.878554,
+    "lng": 127.192589,
+    "enforcement": "과속",
+    "limitKmh": 70,
+    "source": "OSM",
+    "note": "OpenStreetMap highway=speed_camera (2026-12-19 확인) — 공공데이터(충남 2026-09-14)에 없는 자리, 양방향으로 안내"
+  },
+  {
+    "lat": 36.857015,
+    "lng": 127.137151,
+    "enforcement": "과속",
+    "limitKmh": 80,
+    "source": "OSM",
+    "note": "OpenStreetMap highway=speed_camera (2026-12-19 확인) — 공공데이터(충남 2026-09-14)에 없는 자리, 양방향으로 안내"
+  },
+  {
+    "lat": 36.825809,
+    "lng": 127.137318,
+    "enforcement": "과속",
+    "limitKmh": 60,
+    "source": "OSM",
+    "note": "OpenStreetMap highway=speed_camera (2026-12-19 확인) — 공공데이터(충남 2026-09-14)에 없는 자리, 양방향으로 안내"
+  },
+  {
+    "lat": 36.818871,
+    "lng": 127.117217,
+    "enforcement": "과속",
+    "limitKmh": 50,
+    "source": "OSM",
+    "note": "OpenStreetMap highway=speed_camera (2026-12-19 확인) — 공공데이터(충남 2026-09-14)에 없는 자리, 양방향으로 안내"
+  },
+  {
+    "lat": 36.935873,
+    "lng": 127.240233,
+    "enforcement": "과속",
+    "limitKmh": 70,
+    "source": "OSM",
+    "note": "OpenStreetMap highway=speed_camera (2026-12-19 확인) — 공공데이터(충남 2026-09-14)에 없는 자리, 양방향으로 안내"
+  },
+  {
+    "lat": 36.913278,
+    "lng": 127.230132,
+    "enforcement": "과속",
+    "limitKmh": 70,
+    "source": "OSM",
+    "note": "OpenStreetMap highway=speed_camera (2026-12-19 확인) — 공공데이터(충남 2026-09-14)에 없는 자리, 양방향으로 안내"
+  },
+  {
+    "lat": 36.979384,
+    "lng": 127.259301,
+    "enforcement": "과속",
+    "limitKmh": 50,
+    "source": "OSM",
+    "note": "OpenStreetMap highway=speed_camera (2026-12-19 확인) — 공공데이터(충남 2026-09-14)에 없는 자리, 양방향으로 안내"
+  },
+  {
+    "lat": 36.979405,
+    "lng": 127.258943,
+    "enforcement": "과속",
+    "limitKmh": 50,
+    "source": "OSM",
+    "note": "OpenStreetMap highway=speed_camera (2026-12-19 확인) — 공공데이터(충남 2026-09-14)에 없는 자리, 양방향으로 안내"
   }
 ]
