@@ -17,7 +17,7 @@ import { camerasVersion, cheonanCameras, loadNationwideCameras, roadKey, subscri
 import { currentRoadLanes, estimatedLaneHint, fetchOsmLanes, laneDataVersion, subscribeLaneData } from '../../lib/osmLanes'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, HazardSign, RouteProgress, ExitPanel, CarDistance, type HazardKind, LaneStrip, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, HipassChip, LocateButton, HazardSign, RouteProgress, ExitPanel, type HazardKind, LaneStrip, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { trafficColor, type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
@@ -1178,7 +1178,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
       {route && geo && prog && !overview && <RouteProgress along={myAlong} total={totalM} segs={progressSegs} />}
       {exitPanel && <ExitPanel name={exitPanel.name} distance={exitPanel.distance} />}
-      {following && guide && guideDist > 0 && !mapTurn && <CarDistance distance={formatDistance(guideDist)} top={`calc(${CAR_ANCHOR_Y * 100}% + 30px)`} />}
 
       {camera === 'overview' && route && (
         <button className="drive-overview-chip" onClick={() => setCamera('follow')}>

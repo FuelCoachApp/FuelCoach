@@ -735,15 +735,6 @@ export function VoiceCommandButton({ onText, onError, style }: { onText: (text: 
   )
 }
 
-/** 내 차 화살표 바로 아래 — 다음 안내까지 거리 */
-export function CarDistance({ distance, top }: { distance: string; top: string }) {
-  return (
-    <div className="car-dist" style={{ top }} aria-hidden="true">
-      {distance}
-    </div>
-  )
-}
-
 /* ---------------- 하이패스 요금 표시 ---------------- */
 export function HipassChip({ label, fee }: { label: string; fee: string }) {
   return (
