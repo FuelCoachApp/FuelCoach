@@ -1274,6 +1274,18 @@
 .lane-tiles--hipass .lane-tiles__lane--on {
   background: #2b7de9;
 }
+/* 하이패스 차로 칸은 일반 차로 칸과 같은 크기(23px)로 — 차로가 많아도 줄어들지 않고, 대신 길안내 카드가 옆으로 넓어져요 */
+.lane-tiles--hipass .lane-tiles__lane {
+  flex: 0 0 23px;
+}
+.lane-tiles--big.lane-tiles--hipass .lane-tiles__lane {
+  flex: 0 0 30px;
+}
+.nav-card.nc:has(.lane-tiles--hipass) {
+  width: max-content;
+  min-width: min(272px, calc(100% - 20px));
+  max-width: calc(100% - 20px);
+}
 .lane-tiles__num {
   /* 숫자는 한글 글꼴(Noto Sans KR 굵게)보다 깔끔한 시스템 숫자 글꼴로 */
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', Roboto, 'Helvetica Neue', Arial, sans-serif;
