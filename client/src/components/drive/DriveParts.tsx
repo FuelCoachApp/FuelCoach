@@ -649,7 +649,7 @@ export function HazardSign({ kind, distM }: { kind: HazardKind; distM: number })
       <svg width="58" height="52" viewBox="0 0 58 52" aria-hidden="true">
         <path d="M29 3 55 48H3Z" fill="#FFD43B" stroke="#E03131" strokeWidth="5" strokeLinejoin="round" />
         {kind === 'BUMP' && <path d="M13 40H45M18 40C18 31 40 31 40 40" stroke="#15191D" strokeWidth="3.4" fill="none" strokeLinecap="round" />}
-        {kind === 'CURVE' && <path d="M24 42V33C24 28 34 27 34 21V17M29 15 34 10 39 15" stroke="#15191D" strokeWidth="3.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />}
+        {kind === 'CURVE' && <path d="M24.5 42V35C24.5 30 32 30 32 25V19.5M29 22 32 18.5 35 22" stroke="#15191D" strokeWidth="3.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />}
         {kind === 'SCHOOL_ZONE' && (
           <g fill="#15191D">
             <circle cx="24" cy="21" r="3.2" />
