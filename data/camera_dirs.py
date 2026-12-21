@@ -40,6 +40,12 @@ REGION_MIN_M = 3000.0  # 시 · 군 이름은 3km 넘게 떨어진 곳만 (그 �
 # 흔한 이름일수록 카메라 가까이 있는 것만 그 지명으로 봐요 (같은 이름 수 → 최대 거리)
 #   하나뿐 8km · 30곳까지 3km · 100곳까지 2km · 그보다 흔하면(편의점 · 경로당 …) 1km
 NAME_LIMITS = ((3, NAMED_MAX_M), (30, 3000.0), (100, 2000.0), (10 ** 9, 1000.0))
+# 역 · IC · 시청 · 교차로 같은 큰 지명이 아니면(아파트 · 빌딩 · 가게 · 성당 …) 하나뿐이어도 3km 안만 — 동네 지명이에요
+BIG_PLACE = re.compile(r"(역|IC|JC|TG|톨게이트|나들목|분기점|터미널|시청|군청|구청|도청|청사|대학교|대학|공항|항|휴게소|대교|터널|"
+                       r"사거리|삼거리|오거리|교차로|로터리|광장|공원|산업단지|IC입구)$")
+LOCAL_MAX_M = 3000.0
+NEAR_PLACE_M = 300.0  # 지명이 이보다 가까우면 길 방향과 45° 안으로 맞을 때만 (바로 옆 건물은 방향을 잘 못 알려 줘요)
+NEAR_SIDEWAYS_DEG = 45.0
 SIDEWAYS_DEG = 75.0
 AGREE_DEG = 60.0
 
@@ -97,6 +103,7 @@ def place_variants(name, guess=False):
     n = n.replace("4거리", "사거리").replace("3거리", "삼거리").replace("5거리", "오거리")
     out = [n]
     for a, b in (("초교", "초등학교"), ("초등학교", "초교"), ("중학교", "중"), ("고교", "고등학교"), ("고등학교", "고"),
+                 ("초", "초등학교"), ("중", "중학교"), ("고", "고등학교"),
                  ("사거리", "교차로"), ("교차로", "사거리"), ("삼거리", "교차로"), ("TG", "톨게이트"), ("톨게이트", "TG"),
                  ("나들목", "IC"), ("IC", "나들목")):
         if n.endswith(a):
@@ -192,6 +199,8 @@ class Places:
         near = sorted(cl, key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2)[:2]
         d1 = math.hypot(near[0][0] - x, near[0][1] - y)
         limit = next(m for n, m in NAME_LIMITS if len(cl) <= n)
+        if not BIG_PLACE.search(v):
+            limit = min(limit, LOCAL_MAX_M)
         if d1 > limit:
             return None
         if len(near) > 1:
@@ -425,14 +434,16 @@ def camera_headings(nl, cams, log=print):
             if not name:
                 continue
             p = places.find(name, x, y, road_points)
-            if not p or math.hypot(p[0] - x, p[1] - y) < MIN_PLACE_M:
+            dp = math.hypot(p[0] - x, p[1] - y) if p else 0
+            if not p or dp < MIN_PLACE_M:
                 continue
             t = bearing_xy(x, y, p[0], p[1]) if toward else bearing_xy(p[0], p[1], x, y)
             if road_h is None:
-                hs.append(t)
+                if dp >= NEAR_PLACE_M:
+                    hs.append(t)
                 continue
             h = min((road_h, (road_h + 180) % 360), key=lambda v: angle_diff(v, t))
-            if angle_diff(h, t) <= SIDEWAYS_DEG:
+            if angle_diff(h, t) <= (SIDEWAYS_DEG if dp >= NEAR_PLACE_M else NEAR_SIDEWAYS_DEG):
                 hs.append(h)
         if not hs:
             stats["지명 못 찾음"] += 1
