@@ -781,9 +781,10 @@ const SWAP_MS = 5000 // 목적지 ↔ 현재 위치 바꾸는 간격
 /** 아래 시간 칸: 도착 예정 시각('오후 3:38') ↔ 남은 시간('02:25 소요'). 누를 때마다 바뀌고, 고른 쪽을 기억해요 */
 export const etaView = createStore<{ mode: 'arrive' | 'left' }>('soz.etaView', { mode: 'arrive' })
 type BottomBarProps = {
+  /** 목적지 이름만 보여요 (주소 같은 세부 위치는 안 보여요) */
   destName: string
-  destArea: string
-  /** 지금 달리는 도로 이름 (모르면 목적지만 보여요) */
+  destArea?: string
+  /** 지금 있는 곳 — 달리는 도로 이름이나 동네 이름 하나만 보여요 (모르면 목적지만 보여요) */
   hereName?: string | null
   hereArea?: string | null
   arrive: string
@@ -793,7 +794,7 @@ type BottomBarProps = {
   onRefresh?: () => void
   onMenu?: () => void
 }
-export function DriveBottomBar({ destName, destArea, hereName, hereArea, arrive, remainS, remainKm, onRefresh, onMenu }: BottomBarProps) {
+export function DriveBottomBar({ destName, hereName, arrive, remainS, remainKm, onRefresh, onMenu }: BottomBarProps) {
   const etaMode = etaView.useValue().mode
   const toggleEta = () => etaView.set((v) => ({ mode: v.mode === 'arrive' ? 'left' : 'arrive' }))
   // 5초마다 목적지 ↔ 현재 위치를 번갈아 보여요
@@ -829,12 +830,12 @@ export function DriveBottomBar({ destName, destArea, hereName, hereArea, arrive,
           {here ? (
             <>
               <span className="drive-bar__tag">현위치</span>
-              {hereName} {hereArea && <small>{hereArea}</small>}
+              {hereName}
             </>
           ) : (
             <>
               {hereName && <span className="drive-bar__tag">목적지</span>}
-              {destName} <small>{destArea}</small>
+              {destName}
             </>
           )}
         </div>
