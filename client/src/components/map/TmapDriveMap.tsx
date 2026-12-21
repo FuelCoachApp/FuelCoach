@@ -399,16 +399,15 @@ export default function TmapDriveMap({
     const T = window.Tmapv3
     if (!ready || !map || !T || !path || path.length < 2) return
     const pts = path.map(([x, y]) => new T.LatLng(y, x))
-    // 바깥 테두리: 경로선 색보다 어두운 같은 계열 색 (티맵처럼), 안쪽 선은 굵게 — 위에 진행 방향 화살표를 그려요
-    // 정체 정보가 있으면 구간마다 정체 색(원활 = 테마색 · 서행 노랑 · 정체 빨강)으로, 테두리도 그 색을 어둡게 (티맵처럼)
+    // 바깥 테두리: 경로 전체를 한 줄로, 경로선 색보다 어두운 색 — 위에 안쪽 선(굵게)과 진행 방향 화살표를 그려요
+    // 정체 정보가 있으면 안쪽 선만 구간마다 정체 색(원활 = 테마색 · 서행 노랑 · 정체 빨강)으로 나눠 그려요.
+    // (예전엔 테두리도 구간마다 정체 색을 어둡게 해서 따로 그렸더니, 색이 바뀌는 곳의 둥근 끝과 경로가 다시 지나가는 곳
+    //  — 램프 · JC 고리 · 같은 길 되돌아오기 — 에서 다른 구간의 주황 · 빨강 테두리가 민트 선 가장자리로 삐져나와 경로가 겹친 것처럼 보였어요)
     const pieces = segColors.length
       ? runsOf(segColors).map((r) => ({ pts: pts.slice(r.from, r.to + 1), color: r.color }))
       : [{ pts, color: routeColor() }]
     const lines: any[] = []
-    for (const p of pieces) {
-      if (p.pts.length < 2) continue
-      lines.push(new T.Polyline({ path: p.pts, strokeColor: darken(p.color, 0.38), strokeWeight: 12, strokeOpacity: 1, zIndex: 1, map }))
-    }
+    lines.push(new T.Polyline({ path: pts, strokeColor: darken(routeColor(), 0.38), strokeWeight: 12, strokeOpacity: 1, zIndex: 1, map }))
     for (const p of pieces) {
       if (p.pts.length < 2) continue
       lines.push(new T.Polyline({ path: p.pts, strokeColor: p.color, strokeWeight: 8, strokeOpacity: 1, zIndex: 2, map }))
