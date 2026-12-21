@@ -2,22 +2,25 @@
 천안 단속카메라가 '어느 방향으로 달리는 차'를 찍는지 계산해서 앱 데이터에 넣어요.
 (client/src/data/cheonanCameras.json 의 dirs — 도, 북=0. 모르면 null = 양방향으로 안내)
 
-어떻게:
-  공공데이터 '설치장소' 글에 "(북일고야구장→두정역사거리)" 처럼 화살표가 있으면
-  카카오 장소 검색으로 두 지명을 카메라 근처(3km 안)에서 찾아, A→B 로 가는 방향을 카메라 방향으로 써요.
-    - B 를 찾으면: 카메라 → B 방향
-    - A 만 찾으면: A → 카메라 방향
-    - 둘 다 찾았는데 두 방향이 60° 넘게 다르면: 믿을 수 없어서 null
+어떻게 (2026-12-21 부터 카카오 없이 — 전국 카메라와 같은 방법, camera_dirs.py):
+  공공데이터 '설치장소' 글에 "(북일고야구장→두정역사거리)" 처럼 화살표가 있으면 두 지명을
+  국토교통부 표준노드링크(노드 · 도로 이름)와 오픈스트리트맵 장소 이름에서 찾아,
+  카메라가 선 길의 두 방향 중 B 쪽(A 에서 멀어지는 쪽)을 카메라 방향으로 써요.
+    - A · B 가 서로 다른 방향을 가리키면 믿을 수 없어서 null
   같은 자리에 반대 방향 카메라가 또 있거나(앞 · 건너편) 화살표가 없으면 null
-  고속도로 구간단속은 '서울방향' · '부산방향' 글로 정해요 (시점 → 종점 좌표로 계산)
+  고속도로 구간단속은 '서울방향' · '부산방향' 글로 정해요 (같은 방향 시점 → 종점 좌표로 계산)
 
-준비:
-  1) 공공데이터포털 '충청남도_전국무인교통단속카메라 정보'(15118678) CSV 를 받아 data/raw/ 에 둬요
-  2) 카카오 REST API 키: server/.env 의 KAKAO_REST_API_KEY 를 그대로 읽어요 (키를 화면에 찍지 않아요)
+  예전에는 카카오 장소 검색 좌표로 계산했는데, 카카오 로컬 API 결과(좌표)와 그걸로 가공한 값은
+  저장 · 정적 파일 공개가 안 된다고 카카오가 안내해서 바꿨어요 (devtalk.kakao.com/t/api-id/152228).
+
+준비 (data/raw/ 에):
+  1) 공공데이터포털 '충청남도_전국무인교통단속카메라 정보'(15118678) CSV
+  2) 표준노드링크 zip — GitHub 릴리스 lane-data 의 2026-12-17.NODELINKDATA.zip
+  3) (있으면 더 좋아요) 오픈스트리트맵 지명 — 릴리스 lane-data 의 osm-places.tsv.gz
 
 사용법 (data 폴더에서, 가상환경 켠 상태):
-    python camera_directions.py raw/충남카메라.csv --dry-run   # 파일은 안 바꾸고 결과만 보기
-    python camera_directions.py raw/충남카메라.csv             # cheonanCameras.json 의 dirs 를 채워요
+    python camera_directions.py raw/충남카메라.csv --nodelink raw/2026-12-17.NODELINKDATA.zip --osm-places raw/osm-places.tsv.gz --dry-run
+    python camera_directions.py raw/충남카메라.csv --nodelink raw/2026-12-17.NODELINKDATA.zip --osm-places raw/osm-places.tsv.gz
 """
 import argparse
 import csv
@@ -26,28 +29,10 @@ import math
 import os
 import re
 import sys
-import time
-import urllib.parse
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 JSON_PATH = ROOT / "client" / "src" / "data" / "cheonanCameras.json"
-ENV_PATHS = [ROOT / "server" / ".env", ROOT / "data" / ".env"]
-SEARCH_RADIUS_M = 3000
-MIN_DIST_M = 30  # 지명이 카메라와 이보다 가까우면 방향을 못 정해요
-AGREE_DEG = 60
-
-
-def read_key():
-    for p in ENV_PATHS:
-        if not p.exists():
-            continue
-        for line in p.read_text(encoding="utf-8").splitlines():
-            m = re.match(r"\s*KAKAO_REST_API_KEY\s*=\s*(.+)\s*$", line)
-            if m:
-                return m.group(1).strip().strip('"').strip("'")
-    sys.exit("[오류] server/.env 에 KAKAO_REST_API_KEY 가 없어요.")
 
 
 def read_csv(path):
@@ -81,39 +66,6 @@ def adiff(a, b):
 _cache = {}
 
 
-def find_place(key, name, near):
-    """카메라 근처에서 지명 찾기 (카카오 키워드 검색, 가까운 순 첫 결과)"""
-    ck = (name, round(near[0], 3), round(near[1], 3))
-    if ck in _cache:
-        return _cache[ck]
-    q = urllib.parse.urlencode({"query": name, "x": near[0], "y": near[1], "radius": SEARCH_RADIUS_M, "sort": "distance", "size": 1})
-    req = urllib.request.Request(f"https://dapi.kakao.com/v2/local/search/keyword.json?{q}", headers={"Authorization": f"KakaoAK {key}"})
-    try:
-        with urllib.request.urlopen(req, timeout=10) as res:
-            docs = json.load(res).get("documents", [])
-    except Exception as e:  # noqa: BLE001
-        print(f"  [검색 실패] {name}: {e}")
-        docs = []
-    hit = (float(docs[0]["x"]), float(docs[0]["y"])) if docs else None
-    _cache[ck] = hit
-    time.sleep(0.1)
-    return hit
-
-
-def arrow_dir(key, place, cam):
-    m = re.search(r"\(([^()]*?)\s*(?:→|->)\s*([^()]*?)\)", place)
-    if not m:
-        return None
-    a_name, b_name = m.group(1).strip(), m.group(2).strip()
-    a = find_place(key, a_name, cam) if a_name else None
-    b = find_place(key, b_name, cam) if b_name else None
-    d_b = bearing(cam, b) if b and dist(cam, b) >= MIN_DIST_M else None
-    d_a = bearing(a, cam) if a and dist(cam, a) >= MIN_DIST_M else None
-    if d_a is not None and d_b is not None:
-        return None if adiff(d_a, d_b) > AGREE_DEG else d_b
-    return d_b if d_b is not None else d_a
-
-
 def num(v):
     """'1' · '1.0' · ' 50 ' → '1' · '1' · '50'"""
     try:
@@ -133,6 +85,8 @@ def row_key(r):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("csv")
+    ap.add_argument("--nodelink", required=True, help="표준노드링크 zip (또는 압축 푼 폴더)")
+    ap.add_argument("--osm-places", help="오픈스트리트맵 지명 표 (build_osm_places.py)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -171,7 +125,19 @@ def main():
         if r.get("단속구분") == "99" and m:
             hw.setdefault(m.group(1), {})["S" if "시점" in p else "E"] = (float(r["경도"]), float(r["위도"]))
 
-    key = None
+    # 화살표 글 방향: 충남 전체 줄로 계산해요 (시 · 군 이름 자리를 알려면 다른 시 · 군 카메라도 필요해서)
+    from camera_dirs import NodeLink, camera_headings
+
+    arrow_rows = [r for r in all_rows if r.get("위도") and r.get("경도") and re.search(r"→|->", r.get("설치장소") or "")]
+    cams_in = [{"lat": float(r["위도"]), "lng": float(r["경도"]), "road": r.get("도로노선명") or "", "text": r.get("설치장소") or "",
+                "sigungu": r.get("시군구명") or "", "sido": r.get("시도명") or ""} for r in all_rows if r.get("위도") and r.get("경도")]
+    print(f"[방향] 충남 {len(cams_in):,}줄로 지명 · 도로 읽는 중 (화살표 글 {len(arrow_rows):,}줄)…")
+    nl = NodeLink(args.nodelink, cams_in, osm_places=args.osm_places)
+    heads, _ = camera_headings(nl, cams_in)
+    head_of = {}
+    for c, h in zip(cams_in, heads):
+        head_of[(f"{c['lat']:.6f},{c['lng']:.6f}", c["text"])] = h
+
     dirs = []
     stats = {"화살표": 0, "방향 계산됨": 0, "구간단속": 0, "양방향/모름": 0}
     for k in keys:
@@ -190,8 +156,7 @@ def main():
                 p = r.get("설치장소") or ""
                 if re.search(r"→|->", p):
                     stats["화살표"] += 1
-                    key = key or read_key()
-                    found.append(arrow_dir(key, p, cam))
+                    found.append(head_of.get((f"{float(r['위도']):.6f},{float(r['경도']):.6f}", p)))
                 else:
                     found.append(None)
             # 한 자리에 여러 줄이면: 모두 방향이 있고 서로 비슷해야 그 방향

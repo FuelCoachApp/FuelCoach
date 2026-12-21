@@ -52,21 +52,24 @@ pip install -r requirements.txt
 - 저장 형식: `type: "CAMERA"`, `location: {type: "Point", coordinates: [경도, 위도]}`, `attrs`(제한속도, 단속구분, 방향 등)
 - 방지턱·졸음쉼터·급커브도 같은 형식으로 `type`만 바꿔서 넣으면 서버 길찾기 응답에 자동으로 함께 나와요.
 
-## 단속카메라 찍는 방향 채우기 (`camera_directions.py`)
+## 단속카메라 찍는 방향 채우기 (`camera_directions.py`) — 천안
 
-> ⚠️ 이 스크립트는 카카오 장소 검색 좌표로 방향을 계산해 `cheonanCameras.json` 에 저장해요.
-> 카카오 로컬 API 결과(좌표)와 그걸로 가공한 값은 저장해서 쓸 수 없다고 카카오가 안내하고 있어서 새로 돌리지 마세요.
-> 전국 카메라 방향은 `camera_dirs.py`(공공데이터)로 계산해요.
-
-앱(주행 화면)은 이제 서버 DB 대신 `client/src/data/cheonanCameras.json`(천안 카메라 공공데이터)을 써요.
+앱(주행 화면)은 서버 DB 대신 `client/src/data/cheonanCameras.json`(천안 카메라 공공데이터)을 써요.
 이 스크립트는 카메라마다 **어느 방향으로 달리는 차를 찍는지**(`dirs`)를 채워서, 반대편 차로 카메라가 안내되지 않게 해요.
+전국 카메라와 같은 방법(`camera_dirs.py`)으로, **카카오 없이** 공공데이터 · 오픈스트리트맵만 써요.
 
-1. 공공데이터포털 **충청남도_전국무인교통단속카메라 정보**(15118678) CSV를 `raw/`에 넣어요.
-2. `server/.env`에 `KAKAO_REST_API_KEY`가 있어야 해요 (설치장소 글의 `(A→B)` 지명을 카카오 장소 검색으로 찾아요).
-3. 미리보기 → 실행 → 바뀐 `client/src/data/cheonanCameras.json`을 커밋해서 올려요.
+> 2026-12-21: 예전에 카카오 장소 검색 좌표로 계산한 천안 방향 182곳을 뺐어요 (그 카메라는 지금 양방향 안내).
+> 카카오 로컬 API 결과(좌표)와 그걸로 가공한 값은 저장 · 정적 파일 공개가 안 된다고 카카오가 안내해서예요.
+> 아래처럼 다시 돌리면 공공데이터 방식으로 다시 채워져요. 고속도로 구간단속 4곳은 CSV 좌표로 계산한 거라 그대로예요.
+
+1. `raw/`에 넣어요
+   - 공공데이터포털 **충청남도_전국무인교통단속카메라 정보**(15118678) CSV
+   - GitHub 릴리스 `lane-data` 의 `2026-12-17.NODELINKDATA.zip` (표준노드링크)
+   - (있으면 더 좋아요) 같은 릴리스의 `osm-places.tsv.gz` (오픈스트리트맵 지명, 매달 자동 갱신 때 새로 만들어져요)
+2. 미리보기 → 실행 → 바뀐 `client/src/data/cheonanCameras.json`을 커밋해서 올려요.
    ```bash
-   python camera_directions.py raw/파일이름.csv --dry-run
-   python camera_directions.py raw/파일이름.csv
+   python camera_directions.py raw/파일이름.csv --nodelink raw/2026-12-17.NODELINKDATA.zip --osm-places raw/osm-places.tsv.gz --dry-run
+   python camera_directions.py raw/파일이름.csv --nodelink raw/2026-12-17.NODELINKDATA.zip --osm-places raw/osm-places.tsv.gz
    ```
 - 지명을 못 찾거나, 두 지명 방향이 안 맞거나, 같은 자리에 반대 방향 카메라가 있으면 `null`(양방향으로 안내)로 둬요.
 
