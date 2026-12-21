@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { FASTER_CHECK_MS, FASTER_MIN_REMAIN_S, fasterBy } from '../../lib/fasterRoute'
 import { apiFetch } from '../../lib/auth'
 import { guideLineFor } from '../../lib/colorGuide'
-import { hipassLaneInfo } from '../../lib/hipassLanes'
+import { hipassLaneInfo, isClosedToll } from '../../lib/hipassLanes'
 import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
 import { camerasVersion, cheonanCameras, loadNationwideCameras, roadKey, subscribeCameras } from '../../lib/cameras'
 import { currentRoadLanes, estimatedLaneHint, fetchOsmLanes, laneDataVersion, subscribeLaneData } from '../../lib/osmLanes'
@@ -485,7 +485,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   )
     roadLanes = lastRoad.current.v
   // 톨게이트 하이패스 차로 번호: 고속도로로 들어가는지(입구) 나오는지(출구) 앞뒤 도로 이름으로 정해요
-  const hipassInfo = useMemo(() => {
+  const tollGate = useMemo(() => {
     if (!guide || guide.turn !== 'toll' || !route || !geo) return null
     const roads = route.roads ?? []
     // 톨게이트 앞뒤 80m 만 보면 IC 램프 · 이름 없는 구간에 걸려 입구 · 출구를 못 정했어요 (북수원 등) → 앞 300m · 뒤 1km 까지 봐요
@@ -507,9 +507,13 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     }
     const later = geo.guides.filter((g) => g.alongM > guide.alongM).slice(0, 4)
     const hints = [guide.guidance ?? '', guide.direction ?? '', ...later.flatMap((g) => [g.name ?? '', g.direction ?? '', g.guidance ?? '']), dest.name ?? '']
-    return hipassLaneInfo(guide.name, way, hints)
+    return { way, info: hipassLaneInfo(guide.name, way, hints) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guide?.x, guide?.y, guide?.turn, route, geo])
+  const hipassInfo = tollGate?.info ?? null
+  // 폐쇄식 톨게이트 입구는 통행권만 받고(하이패스는 그냥 지나가고) 돈은 나갈 때 내요 → 입구에선 통행료를 안 보여요
+  //   (한국도로공사 차로 데이터에서 입구 · 출구로 나뉜 곳 = 폐쇄식, '부산' · '서울'처럼 방향으로 나뉜 곳 = 개방식이라 지날 때마다 내요)
+  const tollAtEntry = !!guide && tollGate?.way === '입구' && isClosedToll(guide.name)
   const hipassLanes = hipassInfo?.lanes ?? null
   // 톨게이트 차로 그림: 전체 차로를 회색으로, 하이패스 차로만 초록 (한국도로공사 영업소 차로 데이터 — 1번이 왼쪽)
   //   음성은 톨게이트 안내 문장에서 이미 '하이패스 1, 2차로를 이용하세요'라고 읽어서 차로 음성은 따로 안 붙여요
@@ -953,7 +957,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const chipShown = coachAlert && coachAlert.style === 'chip'
   const mutedShown = !coach.on && !coachAlert
   // 하이패스 차량이 아니어도 보여 줘요 (톨게이트 2km 앞부터)
-  const showHipass = !!(route && route.toll > 0 && guide?.turn === 'toll' && guideDist < 2000)
+  const showHipass = !!(route && route.toll > 0 && guide?.turn === 'toll' && guideDist < 2000 && !tollAtEntry)
 
   /* ---------- 화면 아래 상태 안내 ---------- */
   const liveText = liveStatusText(live.status)
@@ -1173,7 +1177,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
               guide.turn === 'toll' && vehicle?.hipass ? 'hipass' : guide.turn === 'arrive' ? 'arrive' : guide.turn === 'waypoint' ? 'waypoint' : undefined
             }
             title={guide.turn === 'arrive' || arriveRightAfter ? dest.name : guideTitle(guide)}
-            toll={guide.turn === 'toll' && route && route.toll > 0 ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
+            toll={guide.turn === 'toll' && route && route.toll > 0 && !tollAtEntry ? `${route.toll.toLocaleString('ko-KR')}원` : undefined}
             distance={formatDistance(guideDist)}
             followers={followers}
             glyph={guide.glyph}

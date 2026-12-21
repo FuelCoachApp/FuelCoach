@@ -33,6 +33,13 @@ for (const [name, rows] of Object.entries(RAW)) {
 
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
+/** 폐쇄식 톨게이트인지: 한국도로공사 차로 데이터에서 '입구' · '출구'로만 나뉜 곳 (개방식은 '부산' · '서울'처럼 방향으로 나뉘어요). 모르면 false */
+export function isClosedToll(name: string | null | undefined): boolean {
+  if (!name) return false
+  const t = TABLE.get(normToll(name))
+  return !!t && t.rows.length > 0 && t.rows.every((r) => r[1] === '입구' || r[1] === '출구')
+}
+
 /**
  * 이 톨게이트의 하이패스 차로 번호. 모르거나 애매하면 null
  * @param name   길안내 톨게이트 이름
