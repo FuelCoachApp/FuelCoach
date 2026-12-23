@@ -1,6 +1,9 @@
 // 3D 진입로 그림 — 고속도로 출구 · 입구 · 분기점 · 갈림길 앞에서 갈림 모양을 운전자 눈높이 원근 그림으로
 //   장면(길 모양 · 차로 수 · 표지판 글자)은 lib/junctionView.ts 가 경로선 · 차로 데이터로 만들어요
 //   그림은 장면이 바뀔 때 한 번만 그리고, 남은 거리 막대만 움직여요 (주행 중 부담 없게)
+//   모양: 상용 내비 진입로 그림처럼 — 낮은 눈높이에서 갈림 지점 가까이를 넓게, 도로 위에 칠한 파란 화살표가
+//   화면 아래 끝에서 차로를 따라 진입로로, 낮 하늘 · 가로수 · 건물 · 중앙분리대 · 가드레일 · 가로등 · 충격흡수대
+//   (다른 회사 그림을 가져온 게 아니라 이 장면 데이터로 직접 그려요)
 import { useEffect, useRef } from 'react'
 import { formatDistance } from '../../lib/geo'
 import { LANE_W, type JunctionScene, type XY } from '../../lib/junctionView'
@@ -27,7 +30,7 @@ export function JunctionView({ scene, distM, showM, lineColor }: Props) {
       const W = Math.round(w.clientWidth)
       if (!W || W === lastW) return
       lastW = W
-      const H = Math.round(W * 0.56)
+      const H = Math.round(W * 0.6)
       const dpr = Math.min(3, window.devicePixelRatio || 1)
       c.width = W * dpr
       c.height = H * dpr
@@ -60,13 +63,11 @@ export function JunctionView({ scene, distM, showM, lineColor }: Props) {
 
 /* ---------------- 그리기 ---------------- */
 
-// 카메라: 갈림 지점 65m 앞, 높이 11m 에서 12° 내려다봐요 (상용 내비 진입로 그림처럼 조금 위에서)
-//   → 지평선은 그림 위 27%, 갈림 지점은 가운데쯤, 화살표 시작(갈림 40m 앞)은 그림 아래쪽
-//   (낮고 수평으로 보면 갈라지는 구간이 지평선 밑 얇은 띠에 몰려 화살표가 찌그러져요)
-const CAM_BACK = 65
-const CAM_H = 11
-const PITCH = (12 * Math.PI) / 180
-const ARROW = '#c4f04e'
+// 카메라: 갈림 지점 24m 앞, 높이 4.2m (운전석 조금 위), 넓은 화각 — 갈림 지점이 그림 가운데, 지평선은 위 30%
+const CAM_BACK = 24
+const CAM_H = 4.2
+const PITCH = (1.5 * Math.PI) / 180
+const HORIZON = 0.3
 
 type P3 = [number, number, number] // 화면 x, y, 깊이
 
@@ -102,326 +103,473 @@ function cut(pts: XY[], fromM: number, toM: number): XY[] {
   return out
 }
 
-/** 선을 y(앞) 범위로 자르기 (다가오는 길) */
-function yRange(pts: XY[], y0: number, y1: number) {
-  return pts.filter((p) => p[1] >= y0 && p[1] <= y1)
+/** 선을 step 간격으로 다시 찍기 */
+function resample<T extends [number, number]>(pts: T[], step: number): T[] {
+  if (pts.length < 2) return pts
+  const out: T[] = [pts[0]]
+  let carry = 0
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1]
+    const [bx, by] = pts[i]
+    const L = Math.hypot(bx - ax, by - ay)
+    if (L < 1e-6) continue
+    let t = step - carry
+    while (t <= L) {
+      out.push([ax + ((bx - ax) * t) / L, ay + ((by - ay) * t) / L] as T)
+      t += step
+    }
+    carry = L - (t - step)
+  }
+  out.push(pts[pts.length - 1])
+  return out
+}
+
+/** 꺾인 점을 부드럽게 (양 끝은 그대로) */
+function smooth<T extends [number, number]>(pts: T[], passes: number): T[] {
+  let cur = pts
+  for (let k = 0; k < passes; k++) {
+    cur = cur.map((p, i) =>
+      i === 0 || i === cur.length - 1 ? p : ([(cur[i - 1][0] + 2 * p[0] + cur[i + 1][0]) / 4, (cur[i - 1][1] + 2 * p[1] + cur[i + 1][1]) / 4] as T),
+    )
+  }
+  return cur
+}
+
+/** 장면마다 같은 그림이 나오게 하는 난수 */
+function rng(seed: string) {
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619)
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507)
+    h = Math.imul(h ^ (h >>> 13), 3266489909)
+    h ^= h >>> 16
+    return (h >>> 0) / 4294967296
+  }
 }
 
 export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number, sc: JunctionScene, lineColor: string | null, font: string) {
   const s = sc.side === 'right' ? 1 : -1
   const { main, go, other } = sc.lanes
   const exitLike = sc.kind !== 'fork'
-  // 카메라는 갈 차로 쪽에서 봐요 (출구: 본선과 감속차로 경계 · 갈림길: 두 갈래 경계)
-  //   가운데서 보면 오른쪽 차로를 곧게 따라가는 화살표가 원근 때문에 왼쪽(소실점)으로 기울어 보여요
-  const camX = exitLike ? s * (main * LANE_W / 2 + go * LANE_W * 0.3) : s * (main * LANE_W / 2 - go * LANE_W)
-  const f = W * 0.9
+  const rand = rng(sc.key)
+  const mainW = main * LANE_W
+  const goW = go * LANE_W
+  const otherW = other * LANE_W
+  // 카메라 옆 위치: 출구는 본선과 감속차로 경계 쪽 · 갈림길은 두 갈래 경계 (갈 쪽이 오른쪽 · 왼쪽으로 잘 보이게)
+  const camX = exitLike ? s * (mainW / 2 + goW * 0.1) : s * (mainW / 2 - goW)
+  const f = W * 0.72
   const cx = W / 2
-  const cy = H * 0.27 + f * Math.tan(PITCH) // 지평선을 그림 위 27% 에
+  const horizon = H * HORIZON
+  const cy = horizon + f * Math.tan(PITCH)
   const cosP = Math.cos(PITCH)
   const sinP = Math.sin(PITCH)
-  const horizon = cy - f * Math.tan(PITCH)
-
   const proj = (x: number, y: number, z = 0): P3 | null => {
     const X = x - camX
     const Y = y + CAM_BACK
     const Z = z - CAM_H
     const depth = Y * cosP - Z * sinP
-    if (depth < 2) return null
+    if (depth < 1.2) return null
     const up = Y * sinP + Z * cosP
     return [cx + (f * X) / depth, cy - (f * up) / depth, depth]
   }
-
-  /* 하늘 · 산 · 땅 */
-  const sky = ctx.createLinearGradient(0, 0, 0, horizon)
-  sky.addColorStop(0, '#0d1a2e')
-  sky.addColorStop(0.65, '#23406a')
-  sky.addColorStop(1, '#4b6f9b')
-  ctx.fillStyle = sky
-  ctx.fillRect(0, 0, W, horizon + 1)
-  const hills = (amp: number, phase: number, color: string) => {
+  const fill = (pts: (P3 | null)[], color: string | CanvasGradient) => {
+    const P = pts.filter(Boolean) as P3[]
+    if (P.length < 3) return
     ctx.beginPath()
-    ctx.moveTo(0, horizon + 1)
-    for (let x = 0; x <= W + 4; x += 4) {
-      const t = x / W
-      const h = amp * (0.55 + 0.3 * Math.sin(t * 7 + phase) + 0.18 * Math.sin(t * 17 + phase * 2) + 0.08 * Math.sin(t * 41 + phase))
-      ctx.lineTo(x, horizon - h)
-    }
-    ctx.lineTo(W, horizon + 1)
+    P.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])))
     ctx.closePath()
     ctx.fillStyle = color
     ctx.fill()
   }
-  hills(H * 0.13, 1.3, '#22385a')
-  hills(H * 0.08, 4.1, '#1a2c45')
+  /** 길 위 띠 (왼쪽 선 · 오른쪽 선 사이) */
+  const band = (left: XY[], right: XY[], color: string | CanvasGradient, z = 0) => {
+    const n = Math.min(left.length, right.length)
+    for (let i = 1; i < n; i++) {
+      // 조각마다 그려야 카메라 뒤로 넘어가는 점이 있어도 모양이 안 깨져요
+      const q = [proj(left[i - 1][0], left[i - 1][1], z), proj(left[i][0], left[i][1], z), proj(right[i][0], right[i][1], z), proj(right[i - 1][0], right[i - 1][1], z)]
+      if (q.some((p) => !p)) continue
+      fill(q, color)
+    }
+  }
+  const ribbon = (c: XY[], l: number | ((i: number) => number), r: number | ((i: number) => number), color: string | CanvasGradient, z = 0) =>
+    band(offset(c, l), offset(c, r), color, z)
+
+  /* ---------- 하늘 · 구름 ---------- */
+  const sky = ctx.createLinearGradient(0, 0, 0, horizon)
+  sky.addColorStop(0, '#5fa8e6')
+  sky.addColorStop(0.7, '#a9d3f2')
+  sky.addColorStop(1, '#e3f1f8')
+  ctx.fillStyle = sky
+  ctx.fillRect(0, 0, W, horizon + 1)
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'
+  for (let i = 0; i < 5; i++) {
+    const x = rand() * W
+    const y = horizon * (0.25 + rand() * 0.45)
+    const r = W * (0.03 + rand() * 0.04)
+    ctx.beginPath()
+    ctx.ellipse(x, y, r * 2.2, r * 0.55, 0, 0, Math.PI * 2)
+    ctx.ellipse(x + r, y - r * 0.25, r * 1.3, r * 0.5, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  /* ---------- 먼 건물 · 숲 (지평선) ---------- */
+  for (let x = -10; x < W; ) {
+    const bw = W * (0.025 + rand() * 0.05)
+    const bh = H * (0.03 + rand() * 0.11)
+    const tone = 185 + Math.floor(rand() * 30)
+    ctx.fillStyle = `rgb(${tone - 18},${tone - 8},${tone + 4})`
+    ctx.fillRect(x, horizon - bh, bw, bh + 1)
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'
+    for (let wy = horizon - bh + 3; wy < horizon - 2; wy += 4) ctx.fillRect(x + 2, wy, bw - 4, 1)
+    x += bw + rand() * W * 0.03
+  }
+  ctx.fillStyle = '#7fa36f'
+  ctx.beginPath()
+  ctx.moveTo(0, horizon + 1)
+  for (let x = 0; x <= W + 6; x += 6) ctx.lineTo(x, horizon - 2 - rand() * H * 0.03)
+  ctx.lineTo(W, horizon + 1)
+  ctx.closePath()
+  ctx.fill()
+
+  /* ---------- 땅 (풀) ---------- */
   const ground = ctx.createLinearGradient(0, horizon, 0, H)
-  ground.addColorStop(0, '#3a5045')
-  ground.addColorStop(1, '#26382c')
+  ground.addColorStop(0, '#8fb07a')
+  ground.addColorStop(0.35, '#6c9a55')
+  ground.addColorStop(1, '#4d7a3a')
   ctx.fillStyle = ground
   ctx.fillRect(0, horizon, W, H - horizon)
 
-  /* 길 모양 */
-  const approach = yRange(sc.approach, -CAM_BACK - 60, 0)
-  const goC = sc.go
-  const otherC = sc.other
-  const mainW = main * LANE_W
-  const goW = go * LANE_W
-  const otherW = other * LANE_W
-  // 출구 · 분기점: 갈 차로(감속차로)가 갈림 지점 110m 앞부터 본선 옆에 생겨요 (60m 동안 넓어지며)
+  /* ---------- 길 모양 ---------- */
+  const approach = resample(sc.approach.filter((p) => p[1] >= -CAM_BACK - 10 && p[1] <= 0), 2)
+  const goC = resample(sc.go, 2)
+  const otherC = resample(sc.other, 2)
   const TAPER_FROM = -110
   const taper = (y: number) => Math.max(0, Math.min(1, (y - TAPER_FROM) / 60))
+  const laneOut = (i: number) => s * (mainW / 2 + goW * taper(approach[i][1]))
+  const appL = (i: number) => (s < 0 && exitLike ? laneOut(i) : -mainW / 2)
+  const appR = (i: number) => (s > 0 && exitLike ? laneOut(i) : mainW / 2)
 
-  const polygon = (left: XY[], right: XY[], fill: string) => {
-    const L = left.map((p) => proj(p[0], p[1])).filter(Boolean) as P3[]
-    const R = right.map((p) => proj(p[0], p[1])).filter(Boolean) as P3[]
-    if (L.length < 2 || R.length < 2) return
-    ctx.beginPath()
-    L.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])))
-    for (let i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1])
-    ctx.closePath()
-    ctx.fillStyle = fill
-    ctx.fill()
-  }
-  const ribbon = (c: XY[], l: number | ((i: number) => number), r: number | ((i: number) => number), fill: string) =>
-    polygon(offset(c, l), offset(c, r), fill)
+  // 갓길 (밝은 회색) → 아스팔트 (가까울수록 진하게)
+  const asphalt = ctx.createLinearGradient(0, horizon, 0, H)
+  asphalt.addColorStop(0, '#8a9098')
+  asphalt.addColorStop(0.25, '#6a7078')
+  asphalt.addColorStop(1, '#4f545b')
+  const shoulder = '#a3a8ad'
+  ribbon(otherC, -otherW / 2 - 1.6, otherW / 2 + 1.6, shoulder)
+  ribbon(goC, -goW / 2 - 1.4, goW / 2 + 1.4, shoulder)
+  ribbon(approach, (i) => appL(i) - 1.6, (i) => appR(i) + 1.6, shoulder)
+  ribbon(otherC, -otherW / 2, otherW / 2, asphalt)
+  ribbon(goC, -goW / 2, goW / 2, asphalt)
+  ribbon(approach, appL, appR, asphalt)
 
-  // 갓길(조금 넓게, 어둡게) → 아스팔트
-  const mainL = -mainW / 2
-  const mainR = mainW / 2
-  const laneOut = (i: number) => s * (mainW / 2 + goW * taper(approach[i][1])) // 감속차로 바깥 가장자리
-  for (const [pad, color] of [
-    [1.6, '#2b3036'],
-    [0, '#3c424b'],
-  ] as const) {
-    ribbon(otherC, -otherW / 2 - pad, otherW / 2 + pad, color)
-    ribbon(goC, -goW / 2 - pad, goW / 2 + pad, color)
-    if (exitLike) {
-      ribbon(
-        approach,
-        (i) => Math.min(mainL, s < 0 ? laneOut(i) : mainL) - pad,
-        (i) => Math.max(mainR, s > 0 ? laneOut(i) : mainR) + pad,
-        color,
-      )
-    } else ribbon(approach, mainL - pad, mainR + pad, color)
-  }
-
-  /* 갈림 구역 (빗금) */
+  /* ---------- 갈림 구역: 빗금 ---------- */
   const goInner = offset(goC, -s * (goW / 2))
   const otherInner = offset(otherC, s * (otherW / 2))
-  const goreEnd = goInner.findIndex((p, i) => Math.abs(p[0] - (otherInner[i]?.[0] ?? p[0])) > 22)
-  const gn = goreEnd < 0 ? Math.min(goInner.length, otherInner.length, 30) : Math.max(3, goreEnd)
-  const gA = goInner.slice(0, gn)
-  const gB = otherInner.filter((p) => p[1] <= (gA[gA.length - 1]?.[1] ?? 0))
-  polygon(gA, gB, '#4a515b')
-  ctx.strokeStyle = 'rgba(255,255,255,0.8)'
-  for (let i = 2; i < gA.length - 1; i += 2) {
-    const a = gA[i]
-    const bIdx = Math.min(gB.length - 1, Math.max(0, i - 2))
-    const b = gB[bIdx]
-    if (!b) continue
-    const pa = proj(a[0], a[1])
-    const pb = proj(b[0], b[1])
-    if (!pa || !pb) continue
-    ctx.lineWidth = Math.max(0.6, Math.min(3, (f * 0.3) / ((pa[2] + pb[2]) / 2)))
-    ctx.beginPath()
-    ctx.moveTo(pa[0], pa[1])
-    ctx.lineTo(pb[0], pb[1])
-    ctx.stroke()
+  const goreY = (p: XY) => p[1]
+  const gN = goInner.findIndex((p) => {
+    const o = otherInner.reduce((b, q) => (Math.abs(q[1] - p[1]) < Math.abs(b[1] - p[1]) ? q : b), otherInner[0])
+    return Math.abs(p[0] - o[0]) > 16
+  })
+  const gA = goInner.slice(0, gN < 0 ? 40 : Math.max(4, gN))
+  const gEnd = goreY(gA[gA.length - 1])
+  const gB = otherInner.filter((p) => p[1] >= 0 && p[1] <= gEnd)
+  const goreAt = (y: number): [XY, XY] | null => {
+    const a = gA.reduce((b, q) => (Math.abs(q[1] - y) < Math.abs(b[1] - y) ? q : b), gA[0])
+    const o = gB.reduce((b, q) => (Math.abs(q[1] - y) < Math.abs(b[1] - y) ? q : b), gB[0] ?? a)
+    return a && o ? [a, o] : null
   }
-
-  /* 차선 */
-  const line = (pts: XY[], widthM: number, color: string, dash?: [number, number], z = 0) => {
-    ctx.strokeStyle = color
-    ctx.lineCap = 'butt'
-    let along = 0
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1]
-      const b = pts[i]
-      const segL = Math.hypot(b[0] - a[0], b[1] - a[1])
-      if (dash) {
-        // 점선: 칠한 길이 · 빈 길이 (m)
-        const per = dash[0] + dash[1]
-        let t = 0
-        while (t < segL) {
-          const ph = (along + t) % per
-          const on = ph < dash[0]
-          const step = Math.min(segL - t, on ? dash[0] - ph : per - ph)
-          if (on) {
-            const p0 = proj(a[0] + ((b[0] - a[0]) * t) / segL, a[1] + ((b[1] - a[1]) * t) / segL, z)
-            const p1 = proj(a[0] + ((b[0] - a[0]) * (t + step)) / segL, a[1] + ((b[1] - a[1]) * (t + step)) / segL, z)
-            if (p0 && p1) {
-              ctx.lineWidth = Math.max(0.5, Math.min(4, (f * widthM) / p0[2]))
-              ctx.beginPath()
-              ctx.moveTo(p0[0], p0[1])
-              ctx.lineTo(p1[0], p1[1])
-              ctx.stroke()
-            }
-          }
-          t += Math.max(step, 0.01)
-        }
-      } else {
-        const p0 = proj(a[0], a[1], z)
-        const p1 = proj(b[0], b[1], z)
-        if (p0 && p1) {
-          ctx.lineWidth = Math.max(0.5, Math.min(4, (f * widthM) / p0[2]))
-          ctx.beginPath()
-          ctx.moveTo(p0[0], p0[1])
-          ctx.lineTo(p1[0], p1[1])
-          ctx.stroke()
-        }
-      }
-      along += segL
-    }
-  }
-  const WHITE = 'rgba(255,255,255,0.92)'
-  const DASH: [number, number] = exitLike ? [8, 12] : [5, 8]
-  // 다가오는 길: 바깥 실선 + 차로 점선
-  if (exitLike) {
-    line(offset(approach, -s * (mainW / 2)), 0.18, WHITE)
-    line(offset(approach, laneOut), 0.18, WHITE)
-    for (let k = 1; k < main; k++) line(offset(approach, -mainW / 2 + k * LANE_W), 0.14, WHITE, DASH)
-    // 본선과 감속차로 사이: 굵은 점선
-    line(offset(approach.filter((p) => p[1] > TAPER_FROM + 20), s * (mainW / 2)), 0.3, WHITE, [4, 4])
-  } else {
-    line(offset(approach, -mainW / 2), 0.18, WHITE)
-    line(offset(approach, mainW / 2), 0.18, WHITE)
-    for (let k = 1; k < main; k++) line(offset(approach, -mainW / 2 + k * LANE_W), 0.14, WHITE, DASH)
-  }
-  // 갈 길 · 안 가는 길
-  for (const [c, n, w] of [
-    [goC, go, goW],
-    [otherC, other, otherW],
-  ] as const) {
-    line(offset(c, -w / 2), 0.18, WHITE)
-    line(offset(c, w / 2), 0.18, WHITE)
-    for (let k = 1; k < n; k++) line(offset(c, -w / 2 + k * LANE_W), 0.14, WHITE, DASH)
-  }
-
-  /* 노면 색깔 유도선 (분홍 · 초록 …) */
-  if (lineColor) {
-    const laneX = exitLike ? s * (mainW / 2 + goW / 2) : s * (mainW / 2 - goW / 2)
-    const before = offset(
-      approach.filter((p) => p[1] >= (exitLike ? TAPER_FROM + 30 : -90)),
-      laneX,
-    )
-    const g = cut(goC, 0, 200)
-    const path = [...before, ...g]
-    ctx.globalAlpha = 0.95
-    line(path, 0.35, lineColor)
-    ctx.globalAlpha = 1
-  }
-
-  /* 가드레일 (높이 0.8m) — 바깥 가장자리 */
-  const rail = (pts: XY[]) => {
-    line(pts, 0.12, 'rgba(190,200,212,0.55)', undefined, 0.8)
-    pts.forEach((p, i) => {
-      if (i % 2) return
-      const a = proj(p[0], p[1], 0)
-      const b = proj(p[0], p[1], 0.8)
-      if (!a || !b || a[2] > 90) return
-      ctx.strokeStyle = 'rgba(160,170,182,0.5)'
-      ctx.lineWidth = Math.max(0.5, Math.min(2, (f * 0.1) / a[2]))
+  if (gA.length > 2 && gB.length > 2) {
+    fill([...gA.map((p) => proj(p[0], p[1])), ...gB.slice().reverse().map((p) => proj(p[0], p[1]))], '#7b8087')
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+    for (let y = 4; y < gEnd; y += 6) {
+      const g1 = goreAt(y)
+      const g2 = goreAt(y + 4)
+      if (!g1 || !g2) continue
+      const a = proj(g1[1][0], g1[1][1])
+      const b = proj(g2[0][0], g2[0][1])
+      if (!a || !b) continue
+      ctx.lineWidth = Math.max(0.5, Math.min(3, (f * 0.2) / a[2]))
       ctx.beginPath()
       ctx.moveTo(a[0], a[1])
       ctx.lineTo(b[0], b[1])
       ctx.stroke()
-    })
-  }
-  rail(offset(approach, -s * (mainW / 2 + 2)))
-  rail(offset(otherC, -s * (otherW / 2 + 2)))
-  rail(offset(goC, s * (goW / 2 + 2)))
-
-  /* 먼 곳 안개 */
-  const fog = ctx.createLinearGradient(0, horizon, 0, horizon + H * 0.22)
-  fog.addColorStop(0, 'rgba(75,111,155,0.55)')
-  fog.addColorStop(1, 'rgba(75,111,155,0)')
-  ctx.fillStyle = fog
-  ctx.fillRect(0, horizon, W, H * 0.22)
-
-  /* 갈 길 화살표 — 상용 내비처럼: 매끈한 곡선 · 굵기는 조금만 줄고 · 큰 화살촉 · 흰 테두리 · 아래 두께(입체) */
-  {
-    // 출구 · 분기점: 열리는 감속차로 가운데(노면 유도선 위)를 따라가요. 갈림길: 갈 쪽 차로 가운데
-    const startY = -40
-    const laneAt = (y: number) => (exitLike ? s * (mainW / 2 + (goW * Math.max(0.35, taper(y))) / 2) : s * (mainW / 2 - goW / 2))
-    const lead = approach.filter((p) => p[1] >= startY && p[1] < 0).map((p) => [p[0] + laneAt(p[1]), p[1]] as XY)
-    const world = [...lead, ...cut(goC, 4, 60)]
-    const raw = world.map((p) => proj(p[0], p[1], 0.3)).filter(Boolean).map((p) => [p![0], p![1]] as [number, number])
-    const pts = smooth(resample(raw, 3), 6)
-    if (pts.length >= 8) {
-      // 길이 · 굵기 (가까운 쪽 24px → 먼 쪽 13px, 고르게 줄어요)
-      const cum = [0]
-      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
-      const total = cum[cum.length - 1]
-      const scale = Math.min(1, W / 360)
-      const wNear = 24 * scale
-      const wFar = 13 * scale
-      const width = (i: number) => wNear + (wFar - wNear) * (cum[i] / total)
-      // 화살촉: 끝에서 HL 만큼 뒤가 촉 밑동
-      const HL = Math.min(total * 0.35, Math.max(22, wFar * 2.1))
-      let bi = pts.length - 1
-      while (bi > 1 && total - cum[bi] < HL) bi--
-      const base = pts[bi]
-      const end = pts[pts.length - 1]
-      const L = Math.hypot(end[0] - base[0], end[1] - base[1]) || 1
-      const ux = (end[0] - base[0]) / L
-      const uy = (end[1] - base[1]) / L
-      const tip: [number, number] = [base[0] + ux * HL, base[1] + uy * HL]
-      const HW = Math.max(wFar * 1.25, 15 * scale)
-      const left: [number, number][] = []
-      const right: [number, number][] = []
-      for (let i = 0; i <= bi; i++) {
-        const a = pts[Math.max(0, i - 2)]
-        const b = pts[Math.min(bi, i + 2)]
-        const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-        const nx = -(b[1] - a[1]) / l
-        const ny = (b[0] - a[0]) / l
-        const w = width(i) / 2
-        left.push([pts[i][0] + nx * w, pts[i][1] + ny * w])
-        right.push([pts[i][0] - nx * w, pts[i][1] - ny * w])
-      }
-      const outline: [number, number][] = [
-        ...left,
-        [base[0] - uy * HW, base[1] + ux * HW],
-        tip,
-        [base[0] + uy * HW, base[1] - ux * HW],
-        ...right.slice().reverse(),
-      ]
-      const trace = (dx: number, dy: number) => {
-        ctx.beginPath()
-        outline.forEach((p, i) => (i ? ctx.lineTo(p[0] + dx, p[1] + dy) : ctx.moveTo(p[0] + dx, p[1] + dy)))
-        ctx.closePath()
-      }
-      ctx.lineJoin = 'round'
-      // 바닥 그림자
-      ctx.save()
-      ctx.shadowColor = 'rgba(0,0,0,0.45)'
-      ctx.shadowBlur = 10
-      ctx.shadowOffsetY = 6
-      trace(0, 5)
-      ctx.fillStyle = 'rgba(0,0,0,0.25)'
-      ctx.fill()
-      ctx.restore()
-      // 두께 (아래로 4px, 어두운 연두)
-      trace(0, 4)
-      ctx.fillStyle = '#6f8f1c'
-      ctx.fill()
-      // 윗면: 연두 그라데이션 + 흰 테두리
-      trace(0, 0)
-      const grad = ctx.createLinearGradient(0, pts[0][1], 0, tip[1])
-      grad.addColorStop(0, '#b6e43a')
-      grad.addColorStop(1, '#dcff72')
-      ctx.fillStyle = grad
-      ctx.fill()
-      ctx.lineWidth = 2.2
-      ctx.strokeStyle = 'rgba(255,255,255,0.95)'
-      ctx.stroke()
     }
   }
 
-  /* 표지판 (도로공사 안내 표지 모양: 초록 판 · 흰 글자) */
-  const board = (x: number, title: string, sub: string | null, arrow: 'up' | 'right' | 'left', on: boolean) => {
-    const maxW = W * 0.44
-    let tSize = Math.round(W * 0.046)
-    const sSize = Math.round(W * 0.032)
+  /* ---------- 차선 ---------- */
+  const line = (pts: XY[], widthM: number, color: string, dash?: [number, number]) => {
+    const p2 = resample(pts, 1)
+    const n = normals(p2)
+    let along = 0
+    for (let i = 1; i < p2.length; i++) {
+      const segL = Math.hypot(p2[i][0] - p2[i - 1][0], p2[i][1] - p2[i - 1][1])
+      const mid = along + segL / 2
+      along += segL
+      if (dash && mid % (dash[0] + dash[1]) > dash[0]) continue
+      const h = widthM / 2
+      fill(
+        [
+          proj(p2[i - 1][0] - n[i - 1][0] * h, p2[i - 1][1] - n[i - 1][1] * h, 0.01),
+          proj(p2[i][0] - n[i][0] * h, p2[i][1] - n[i][1] * h, 0.01),
+          proj(p2[i][0] + n[i][0] * h, p2[i][1] + n[i][1] * h, 0.01),
+          proj(p2[i - 1][0] + n[i - 1][0] * h, p2[i - 1][1] + n[i - 1][1] * h, 0.01),
+        ],
+        color,
+      )
+    }
+  }
+  const WHITE = 'rgba(255,255,255,0.95)'
+  const DASH: [number, number] = exitLike ? [8, 12] : [5, 7]
+  if (exitLike) {
+    line(offset(approach, -s * (mainW / 2)), 0.2, WHITE)
+    line(offset(approach, laneOut), 0.2, WHITE)
+    for (let k = 1; k < main; k++) line(offset(approach, -mainW / 2 + k * LANE_W), 0.15, WHITE, DASH)
+    line(offset(approach, s * (mainW / 2)), 0.3, WHITE, [3, 3]) // 본선 ↔ 감속차로: 굵은 점선
+  } else {
+    line(offset(approach, -mainW / 2), 0.2, WHITE)
+    line(offset(approach, mainW / 2), 0.2, WHITE)
+    for (let k = 1; k < main; k++) line(offset(approach, -mainW / 2 + k * LANE_W), 0.15, WHITE, DASH)
+  }
+  for (const [c, n, w] of [
+    [goC, go, goW],
+    [otherC, other, otherW],
+  ] as const) {
+    line(offset(c, -w / 2), 0.2, WHITE)
+    line(offset(c, w / 2), 0.2, WHITE)
+    for (let k = 1; k < n; k++) line(offset(c, -w / 2 + k * LANE_W), 0.15, WHITE, DASH)
+  }
+
+  /* ---------- 노면 화살표 (본선 직진 차로) ---------- */
+  const paintArrow = (x: number, y: number, len: number) => {
+    const sw = 0.25
+    const hw = 0.7
+    const hl = 1.8
+    fill(
+      [
+        proj(x - sw, y),
+        proj(x - sw, y + len - hl),
+        proj(x - hw, y + len - hl),
+        proj(x, y + len),
+        proj(x + hw, y + len - hl),
+        proj(x + sw, y + len - hl),
+        proj(x + sw, y),
+      ],
+      'rgba(255,255,255,0.9)',
+    )
+  }
+  for (let k = 0; k < (exitLike ? main : other); k++) {
+    const x = exitLike ? -mainW / 2 + LANE_W * (k + 0.5) : -s * (mainW / 2) + s * LANE_W * (k + 0.5)
+    paintArrow(x, -15, 5)
+  }
+
+  /* ---------- 노면 색깔 유도선 ---------- */
+  const laneAt = (y: number) => (exitLike ? s * (mainW / 2 + (goW * Math.max(0.35, taper(y))) / 2) : s * (mainW / 2 - goW / 2))
+  if (lineColor) {
+    const before = approach.map((p) => [p[0] + laneAt(p[1]), p[1]] as XY)
+    line([...before, ...cut(goC, 0, 200)], 0.45, lineColor)
+  }
+
+  /* ---------- 파란 화살표: 도로에 칠한 것처럼, 화면 아래 끝에서 갈 차로를 따라 진입로로 ---------- */
+  {
+    const lead = approach.filter((p) => p[1] < 0).map((p) => [p[0] + laneAt(p[1]), p[1]] as XY)
+    const center = smooth(resample([...lead, ...cut(goC, 2, 27)], 1), 8)
+    if (center.length > 10) {
+      const HALF = 0.85
+      const HEAD_L = 10
+      const HEAD_W = 3.6
+      // 끝에서 HEAD_L 앞이 화살촉 밑동
+      let acc = 0
+      let bi = center.length - 1
+      while (bi > 1 && acc < HEAD_L) {
+        acc += Math.hypot(center[bi][0] - center[bi - 1][0], center[bi][1] - center[bi - 1][1])
+        bi--
+      }
+      const shaft = center.slice(0, bi + 1)
+      const left = offset(shaft, -HALF)
+      const right = offset(shaft, HALF)
+      const base = center[bi]
+      const tip = center[center.length - 1]
+      const L = Math.hypot(tip[0] - base[0], tip[1] - base[1]) || 1
+      const ux = (tip[0] - base[0]) / L
+      const uy = (tip[1] - base[1]) / L
+      const headL: XY = [base[0] + uy * HEAD_W, base[1] - ux * HEAD_W]
+      const headR: XY = [base[0] - uy * HEAD_W, base[1] + ux * HEAD_W]
+      // 오른쪽 법선(uy, -ux) → headL 은 왼쪽, headR 은 오른쪽이 되게
+      const blue = ctx.createLinearGradient(0, H, 0, horizon)
+      blue.addColorStop(0, '#1463d6')
+      blue.addColorStop(1, '#3d9bff')
+      ctx.globalAlpha = 0.93
+      band(left, right, blue, 0.02)
+      fill([proj(headR[0], headR[1], 0.02), proj(tip[0], tip[1], 0.02), proj(headL[0], headL[1], 0.02)], blue)
+      // 왼쪽 가장자리를 밝게 (빛 받은 면처럼)
+      band(offset(shaft, -HALF), offset(shaft, -HALF * 0.35), 'rgba(140,200,255,0.55)', 0.03)
+      ctx.globalAlpha = 1
+    }
+  }
+
+  /* ---------- 중앙분리대 · 가드레일 · 가로등 · 충격흡수대 ---------- */
+  const wall = (pts: XY[], h0: number, h1: number, face: string, top: string) => {
+    const p2 = resample(pts, 2)
+    for (let i = 1; i < p2.length; i++) {
+      fill([proj(p2[i - 1][0], p2[i - 1][1], h0), proj(p2[i][0], p2[i][1], h0), proj(p2[i][0], p2[i][1], h1), proj(p2[i - 1][0], p2[i - 1][1], h1)], face)
+    }
+    ctx.strokeStyle = top
+    ctx.beginPath()
+    let started = false
+    for (const p of p2) {
+      const q = proj(p[0], p[1], h1)
+      if (!q) continue
+      if (started) ctx.lineTo(q[0], q[1])
+      else ctx.moveTo(q[0], q[1])
+      started = true
+    }
+    ctx.lineWidth = 1
+    ctx.stroke()
+  }
+  // 반대쪽(갈 쪽이 아닌 쪽) 바깥: 콘크리트 중앙분리대
+  const medianPts = [...offset(approach, -s * (mainW / 2 + 1.7)), ...offset(otherC, -s * (otherW / 2 + 1.7)).filter((p) => p[1] > 0)]
+  wall(medianPts, 0, 0.9, '#c7cbcf', '#eef0f2')
+  // 갈 쪽 바깥: 가드레일 (기둥 + 띠)
+  const railPts = [...offset(approach, (i) => appR(i) * (s > 0 ? 1 : 0) + appL(i) * (s < 0 ? 1 : 0) + s * 1.5), ...offset(goC, s * (goW / 2 + 1.5)).filter((p, i) => i > 0)]
+  {
+    const p2 = resample(railPts, 4)
+    for (const p of p2) {
+      const a = proj(p[0], p[1], 0)
+      const b = proj(p[0], p[1], 0.75)
+      if (!a || !b) continue
+      ctx.strokeStyle = '#8c949b'
+      ctx.lineWidth = Math.max(0.6, Math.min(3, (f * 0.12) / a[2]))
+      ctx.beginPath()
+      ctx.moveTo(a[0], a[1])
+      ctx.lineTo(b[0], b[1])
+      ctx.stroke()
+    }
+    wall(railPts, 0.45, 0.75, '#dfe3e6', '#ffffff')
+  }
+  // 가로등 (중앙분리대 위, 35m 마다)
+  for (let y = 8; y < 260; y += 35) {
+    const near = medianPts.reduce((b, q) => (Math.abs(q[1] - y) < Math.abs(b[1] - y) ? q : b), medianPts[0])
+    const a = proj(near[0], near[1], 0.9)
+    const top = proj(near[0], near[1], 10)
+    const arm = proj(near[0] + s * 2.2, near[1], 9.6)
+    if (!a || !top || !arm) continue
+    ctx.strokeStyle = '#9aa1a8'
+    ctx.lineWidth = Math.max(0.6, Math.min(3, (f * 0.18) / a[2]))
+    ctx.beginPath()
+    ctx.moveTo(a[0], a[1])
+    ctx.lineTo(top[0], top[1])
+    ctx.lineTo(arm[0], arm[1])
+    ctx.stroke()
+    ctx.fillStyle = '#f4f6f8'
+    ctx.fillRect(arm[0] - 2, arm[1] - 1, 4, 2)
+  }
+  // 충격흡수대 (갈림 구역 끝, 노랑 · 검정 줄무늬) + 갈림 구역 가장자리 시선유도봉
+  if (gA.length > 2 && gB.length > 2) {
+    const ny = Math.min(gEnd, 14)
+    const g = goreAt(ny)
+    if (g) {
+      const mx = (g[0][0] + g[1][0]) / 2
+      const a = proj(mx - 0.75, ny, 0)
+      const b = proj(mx + 0.75, ny, 1.1)
+      if (a && b) {
+        const x0 = Math.min(a[0], b[0])
+        const w = Math.abs(b[0] - a[0])
+        const y0 = b[1]
+        const h = a[1] - b[1]
+        ctx.fillStyle = '#f5c518'
+        ctx.fillRect(x0, y0, w, h)
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(x0, y0, w, h)
+        ctx.clip()
+        ctx.fillStyle = '#222'
+        for (let k = -2; k < 6; k++) {
+          const px = x0 + (k * w) / 3
+          ctx.beginPath()
+          ctx.moveTo(px, y0)
+          ctx.lineTo(px + w / 6, y0)
+          ctx.lineTo(px + w / 6 + (s * w) / 4, y0 + h / 2)
+          ctx.lineTo(px + w / 6, y0 + h)
+          ctx.lineTo(px, y0 + h)
+          ctx.lineTo(px + (s * w) / 4, y0 + h / 2)
+          ctx.closePath()
+          ctx.fill()
+        }
+        ctx.restore()
+      }
+    }
+    for (let y = 18; y < Math.min(gEnd, 70); y += 8) {
+      const g2 = goreAt(y)
+      if (!g2) continue
+      for (const p of g2) {
+        const a = proj(p[0], p[1], 0)
+        const b = proj(p[0], p[1], 0.9)
+        if (!a || !b) continue
+        ctx.strokeStyle = '#f08a00'
+        ctx.lineWidth = Math.max(0.8, Math.min(3, (f * 0.15) / a[2]))
+        ctx.beginPath()
+        ctx.moveTo(a[0], a[1])
+        ctx.lineTo(b[0], b[1])
+        ctx.stroke()
+      }
+    }
+  }
+
+  /* ---------- 가로수 (길에서 떨어진 곳, 먼 것부터) ---------- */
+  const roads: [XY[], number][] = [
+    [approach, mainW / 2 + goW + 4],
+    [otherC, otherW / 2 + 5],
+    [goC, goW / 2 + 5],
+  ]
+  const offRoad = (x: number, y: number) =>
+    roads.every(([c, hw]) => c.every((p) => Math.abs(p[1] - y) > 6 || Math.abs(p[0] - x) > hw))
+  const trees: { x: number; y: number; r: number; tone: number }[] = []
+  for (let i = 0; i < 90; i++) {
+    const y = -8 + rand() * 260
+    const sideT = rand() < 0.5 ? -1 : 1
+    const x = sideT * (12 + rand() * 45) + (sideT === s ? s * (y > 0 ? 0.3 * y : 0) : 0)
+    if (!offRoad(x, y)) continue
+    trees.push({ x, y, r: 2 + rand() * 1.8, tone: rand() })
+  }
+  trees.sort((a, b) => b.y - a.y)
+  for (const t of trees) {
+    const base = proj(t.x, t.y, 0)
+    const c = proj(t.x, t.y, 2.2 + t.r)
+    if (!base || !c) continue
+    const r = (f * t.r) / c[2]
+    if (r < 0.8) continue
+    ctx.strokeStyle = '#6b4f35'
+    ctx.lineWidth = Math.max(0.6, r * 0.18)
+    ctx.beginPath()
+    ctx.moveTo(base[0], base[1])
+    ctx.lineTo(c[0], c[1])
+    ctx.stroke()
+    const g = Math.round(95 + t.tone * 40)
+    ctx.fillStyle = `rgb(${Math.round(g * 0.42)},${g},${Math.round(g * 0.38)})`
+    ctx.beginPath()
+    ctx.arc(c[0], c[1], r, 0, Math.PI * 2)
+    ctx.arc(c[0] - r * 0.55, c[1] + r * 0.25, r * 0.75, 0, Math.PI * 2)
+    ctx.arc(c[0] + r * 0.55, c[1] + r * 0.2, r * 0.7, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'
+    ctx.beginPath()
+    ctx.arc(c[0] - r * 0.25, c[1] - r * 0.3, r * 0.45, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  /* ---------- 먼 곳 아지랑이 ---------- */
+  const haze = ctx.createLinearGradient(0, horizon - H * 0.05, 0, horizon + H * 0.16)
+  haze.addColorStop(0, 'rgba(227,241,248,0.0)')
+  haze.addColorStop(0.3, 'rgba(227,241,248,0.45)')
+  haze.addColorStop(1, 'rgba(227,241,248,0)')
+  ctx.fillStyle = haze
+  ctx.fillRect(0, horizon - H * 0.05, W, H * 0.21)
+
+  /* ---------- 위 안내 표지 (초록 판 · 흰 글자, 갈 쪽은 흰 테두리 굵게) ---------- */
+  const board = (x: -1 | 1, title: string, sub: string | null, arrow: 'up' | 'right' | 'left', on: boolean) => {
+    const maxW = W * 0.42
+    let tSize = Math.round(W * 0.043)
+    const sSize = Math.round(W * 0.03)
     ctx.font = `800 ${tSize}px ${font}`
     while (ctx.measureText(title).width > maxW - 34 && tSize > 10) {
       tSize -= 1
@@ -433,32 +581,33 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
     while (subText && ctx.measureText(subText).width > maxW - 34) subText = subText.slice(0, -2) + '…'
     const sW = subText ? ctx.measureText(subText).width : 0
     const bw = Math.min(maxW, Math.max(tW, sW) + 40)
-    const bh = subText ? tSize + sSize + 16 : tSize + 14
-    const bx = x === 1 ? W - bw - 10 - 14 : x === -1 ? 10 : (W - bw) / 2
-    const by = 10
-    ctx.globalAlpha = on ? 1 : 0.72
-    ctx.fillStyle = '#0f6b3a'
-    roundRect(ctx, bx, by, bw, bh, 5)
+    const bh = subText ? tSize + sSize + 14 : tSize + 12
+    const bx = x === 1 ? W - bw - 24 : 10
+    const by = 8
+    ctx.globalAlpha = on ? 1 : 0.85
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'
+    roundRect(ctx, bx + 1, by + 2, bw, bh, 4)
     ctx.fill()
-    ctx.lineWidth = on ? 2 : 1.2
-    ctx.strokeStyle = on ? ARROW : 'rgba(255,255,255,0.85)'
+    ctx.fillStyle = '#0b6a3a'
+    roundRect(ctx, bx, by, bw, bh, 4)
+    ctx.fill()
+    ctx.lineWidth = on ? 2 : 1
+    ctx.strokeStyle = '#ffffff'
+    roundRect(ctx, bx + 2, by + 2, bw - 4, bh - 4, 3)
     ctx.stroke()
     ctx.fillStyle = '#fff'
     ctx.textBaseline = 'top'
     ctx.font = `800 ${tSize}px ${font}`
-    ctx.fillText(title, bx + 30, by + 7)
+    ctx.fillText(title, bx + 30, by + 6)
     if (subText) {
       ctx.font = `600 ${sSize}px ${font}`
-      ctx.fillStyle = 'rgba(255,255,255,0.88)'
-      ctx.fillText(subText, bx + 30, by + 9 + tSize)
+      ctx.fillStyle = 'rgba(255,255,255,0.9)'
+      ctx.fillText(subText, bx + 30, by + 8 + tSize)
     }
-    // 화살표 그림
-    const ax = bx + 15
-    const ay = by + bh / 2
     ctx.save()
-    ctx.translate(ax, ay)
+    ctx.translate(bx + 15, by + bh / 2)
     ctx.rotate(arrow === 'up' ? 0 : arrow === 'right' ? Math.PI / 4 : -Math.PI / 4)
-    ctx.fillStyle = on ? ARROW : '#fff'
+    ctx.fillStyle = '#fff'
     ctx.beginPath()
     ctx.moveTo(0, -9)
     ctx.lineTo(6, -2)
@@ -473,45 +622,14 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
     ctx.globalAlpha = 1
   }
   board(s, sc.label, sc.sign, s > 0 ? 'right' : 'left', true)
-  if (sc.otherSign) board(-s, sc.otherSign, sc.kind === 'exit' || sc.kind === 'jc' ? '본선' : null, 'up', false)
+  if (sc.otherSign) board(-s as -1 | 1, sc.otherSign, sc.kind === 'exit' || sc.kind === 'jc' ? '본선' : null, 'up', false)
 
-  /* 아래쪽 살짝 어둡게 (글자 · 막대가 잘 보이게) */
-  const shade = ctx.createLinearGradient(0, H * 0.75, 0, H)
+  /* ---------- 아래쪽 살짝 어둡게 (거리 글자가 잘 보이게) ---------- */
+  const shade = ctx.createLinearGradient(0, H * 0.78, 0, H)
   shade.addColorStop(0, 'rgba(0,0,0,0)')
-  shade.addColorStop(1, 'rgba(0,0,0,0.35)')
+  shade.addColorStop(1, 'rgba(0,0,0,0.28)')
   ctx.fillStyle = shade
-  ctx.fillRect(0, H * 0.75, W, H * 0.25)
-}
-
-/** 화면 위 선을 step(px) 간격으로 다시 찍기 */
-function resample(pts: [number, number][], step: number): [number, number][] {
-  if (pts.length < 2) return pts
-  const out: [number, number][] = [pts[0]]
-  let carry = 0
-  for (let i = 1; i < pts.length; i++) {
-    const [ax, ay] = pts[i - 1]
-    const [bx, by] = pts[i]
-    const L = Math.hypot(bx - ax, by - ay)
-    let t = step - carry
-    while (t <= L) {
-      out.push([ax + ((bx - ax) * t) / L, ay + ((by - ay) * t) / L])
-      t += step
-    }
-    carry = L - (t - step)
-  }
-  out.push(pts[pts.length - 1])
-  return out
-}
-
-/** 꺾인 점을 부드럽게 (양 끝은 그대로) */
-function smooth(pts: [number, number][], passes: number): [number, number][] {
-  let cur = pts
-  for (let k = 0; k < passes; k++) {
-    cur = cur.map((p, i) =>
-      i === 0 || i === cur.length - 1 ? p : [(cur[i - 1][0] + 2 * p[0] + cur[i + 1][0]) / 4, (cur[i - 1][1] + 2 * p[1] + cur[i + 1][1]) / 4],
-    )
-  }
-  return cur
+  ctx.fillRect(0, H * 0.78, W, H * 0.22)
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
