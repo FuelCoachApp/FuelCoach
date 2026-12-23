@@ -330,9 +330,10 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
     line(offset(approach, mainW / 2), 0.2, WHITE)
     for (let k = 1; k < main; k++) line(offset(approach, -mainW / 2 + k * LANE_W), 0.15, WHITE, DASH)
   }
+  // 계속 가는 길은 이음선을 감추려고 갈림 12m 앞부터 바닥을 겹쳐 그렸어요 — 차선은 갈림 지점부터만
   for (const [c, n, w] of [
     [goC, go, goW],
-    [otherC, other, otherW],
+    [otherC.filter((p) => p[1] >= 0), other, otherW],
   ] as const) {
     line(offset(c, -w / 2), 0.2, WHITE)
     line(offset(c, w / 2), 0.2, WHITE)
@@ -365,19 +366,21 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
   /* ---------- 노면 색깔 유도선 ---------- */
   const laneAt = (y: number) => (exitLike ? s * (mainW / 2 + (goW * Math.max(0.35, taper(y))) / 2) : s * (mainW / 2 - goW / 2))
   if (lineColor) {
-    const before = approach.map((p) => [p[0] + laneAt(p[1]), p[1]] as XY)
+    const before = offset(approach, (i) => laneAt(approach[i][1]))
     line([...before, ...cut(goC, 0, 200)], 0.45, lineColor)
   }
 
-  /* ---------- 파란 화살표: 도로에 칠한 것처럼, 화면 아래 끝에서 갈 차로를 따라 진입로로 ---------- */
+  /* ---------- 파란 화살표: 길 위에 떠 있는 입체 화살표 (그림자 → 두께 → 윗면) ----------
+     윗면은 차로 가운데 길 바로 위(z 0)에 그리고, 두께 · 그림자를 아래로 내려 떠 있어 보이게 해요
+     (윗면을 1m 띄우면 원근 때문에 오른쪽 차로에서는 바깥으로 밀려 보여요) */
   {
-    const lead = approach.filter((p) => p[1] < 0).map((p) => [p[0] + laneAt(p[1]), p[1]] as XY)
-    const center = smooth(resample([...lead, ...cut(goC, 2, 27)], 1), 8)
+    const appIn = approach.filter((p) => p[1] < 0)
+    const lead = offset(appIn, (i) => laneAt(appIn[i][1])) // 차로 가운데: 길 방향에 수직으로
+    const center = smooth(resample([...lead, ...cut(goC, 2, 17)], 1), 4)
     if (center.length > 10) {
-      const HALF = 0.85
-      const HEAD_L = 10
-      const HEAD_W = 3.6
-      // 끝에서 HEAD_L 앞이 화살촉 밑동
+      const HALF = 0.8 // 몸통 폭 1.6m (차로의 절반쯤)
+      const HEAD_L = 7.5
+      const HEAD_W = 2.0
       let acc = 0
       let bi = center.length - 1
       while (bi > 1 && acc < HEAD_L) {
@@ -385,25 +388,47 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
         bi--
       }
       const shaft = center.slice(0, bi + 1)
-      const left = offset(shaft, -HALF)
-      const right = offset(shaft, HALF)
       const base = center[bi]
-      const tip = center[center.length - 1]
-      const L = Math.hypot(tip[0] - base[0], tip[1] - base[1]) || 1
-      const ux = (tip[0] - base[0]) / L
-      const uy = (tip[1] - base[1]) / L
-      const headL: XY = [base[0] + uy * HEAD_W, base[1] - ux * HEAD_W]
-      const headR: XY = [base[0] - uy * HEAD_W, base[1] + ux * HEAD_W]
-      // 오른쪽 법선(uy, -ux) → headL 은 왼쪽, headR 은 오른쪽이 되게
-      const blue = ctx.createLinearGradient(0, H, 0, horizon)
-      blue.addColorStop(0, '#1463d6')
-      blue.addColorStop(1, '#3d9bff')
-      ctx.globalAlpha = 0.93
-      band(left, right, blue, 0.02)
-      fill([proj(headR[0], headR[1], 0.02), proj(tip[0], tip[1], 0.02), proj(headL[0], headL[1], 0.02)], blue)
-      // 왼쪽 가장자리를 밝게 (빛 받은 면처럼)
-      band(offset(shaft, -HALF), offset(shaft, -HALF * 0.35), 'rgba(140,200,255,0.55)', 0.03)
-      ctx.globalAlpha = 1
+      const end = center[center.length - 1]
+      const L = Math.hypot(end[0] - base[0], end[1] - base[1]) || 1
+      const ux = (end[0] - base[0]) / L
+      const uy = (end[1] - base[1]) / L
+      const tip: XY = [base[0] + ux * HEAD_L, base[1] + uy * HEAD_L]
+      const hL: XY = [base[0] - uy * HEAD_W, base[1] + ux * HEAD_W]
+      const hR: XY = [base[0] + uy * HEAD_W, base[1] - ux * HEAD_W]
+      const outlineAt = (z: number) => {
+        const P = [
+          ...offset(shaft, -HALF).map((p) => proj(p[0], p[1], z)),
+          proj(hL[0], hL[1], z),
+          proj(tip[0], tip[1], z),
+          proj(hR[0], hR[1], z),
+          ...offset(shaft, HALF)
+            .reverse()
+            .map((p) => proj(p[0], p[1], z)),
+        ].filter(Boolean) as P3[]
+        ctx.beginPath()
+        P.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])))
+        ctx.closePath()
+      }
+      ctx.save()
+      ctx.filter = 'blur(2px)'
+      outlineAt(-0.8)
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'
+      ctx.fill()
+      ctx.restore()
+      outlineAt(-0.35)
+      ctx.fillStyle = '#123f95'
+      ctx.fill()
+      const top = ctx.createLinearGradient(0, H, 0, horizon)
+      top.addColorStop(0, '#2a7cf0')
+      top.addColorStop(1, '#5aaeff')
+      outlineAt(0.03)
+      ctx.fillStyle = top
+      ctx.fill()
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = 1.2
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)'
+      ctx.stroke()
     }
   }
 
