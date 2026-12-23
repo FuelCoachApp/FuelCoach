@@ -185,12 +185,12 @@ def _dist_m(a, b):
     return math.hypot(dx, dy)
 
 
-def pick_new(docs, collection, types):
+def pick_new(docs, collection, types, extra_query=None):
     """DB에 없는 표지만 골라요. DB는 읽기만 해요.
     돌려주는 것: (새로 넣을 것, 같은 표지가 있어서 건너뜀 수, 가까이에 같은 종류가 있어서 건너뜀 수)"""
     ids, grid = set(), {}
     fields = {"type": 1, "location.coordinates": 1, "source.dataset": 1, "source.sourceId": 1}
-    for e in collection.find({"type": {"$in": sorted(types)}}, fields):
+    for e in collection.find({"type": {"$in": sorted(types)}, **(extra_query or {})}, fields):
         src = e.get("source") or {}
         if src.get("dataset") and src.get("sourceId"):
             ids.add((src["dataset"], src["sourceId"]))

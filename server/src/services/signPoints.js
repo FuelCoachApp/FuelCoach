@@ -8,6 +8,7 @@
 //   2) 굽은도로: 표지 뒤 300m 안에서 내 경로가 실제로 휘는지 봐요
 //      - 안 휘면 빼요 (반대 방향 표지 · 내가 안 가는 길의 표지)
 //      - 휘면 휘기 시작하는 곳으로 옮기고, 목표 속도도 휜 정도(반지름)로 정해요 (고정 40km 대신)
+//   3) 방지턱 자체 위치 데이터(attrs.signName 없는 BUMP)가 60m 안에 있으면 표지로 짐작한 방지턱은 빼요
 //   좌표도 경로 위 새 자리로 바꿔요 — 앱은 좌표를 경로에 다시 올려서 거리를 재요 (DriveScreen)
 const { cumulative, pointAt, resample, projectOnPath } = require('./pathGeo');
 const { targetKmh, isManeuver } = require('./curves');
@@ -20,6 +21,7 @@ const CLEAR_TURN_DEG = 25; // 이만큼 도는 첫 곳을 표지가 말하는 �
 const GUIDE_CLEAR_M = 40; // 교차로 회전 · 출구 근처는 커브로 안 봐요 (길안내가 따로 해요)
 const BUMP_DEFAULT_AHEAD_M = 0; // 거리가 안 적힌 방지턱 표지는 그 자리
 const BUMP_PAIR_M = 120; // 한 쌍으로 볼 최대 간격
+const BUMP_REAL_M = 60; // 방지턱 자체 위치 데이터가 이 거리 안에 있으면 표지 쪽은 빼요
 const DEG = 180 / Math.PI;
 
 const wrap = (a) => {
@@ -169,7 +171,10 @@ function refineSignPoints(dbPoints, path, guides = []) {
       if (q.attrs.targetKmh < last.attrs.targetKmh) last.attrs = { ...last.attrs, targetKmh: q.attrs.targetKmh, radiusM: q.attrs.radiusM };
     } else curves.push(q);
   }
-  return [...rest, ...curves, ...refineBumpSigns(geo, bumps)].sort((a, b) => a.alongM - b.alongM);
+  // 방지턱 자체 위치 데이터(전국과속방지턱표준데이터)가 가까이 있으면 표지로 짐작한 방지턱은 빼요 (실제 자리가 더 정확해요)
+  const realBumps = rest.filter((p) => p.type === 'BUMP').map((p) => p.alongM);
+  const signBumps = refineBumpSigns(geo, bumps).filter((p) => !realBumps.some((a) => Math.abs(a - p.alongM) <= BUMP_REAL_M));
+  return [...rest, ...curves, ...signBumps].sort((a, b) => a.alongM - b.alongM);
 }
 
 module.exports = { refineSignPoints, aheadMOf, bendAfter, routeGeo };
