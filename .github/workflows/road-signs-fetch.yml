@@ -1,0 +1,52 @@
+# 도로안전표지 전국 받기 (오픈API)
+#   공공데이터포털 화면에서는 5만 줄까지만 받아져서, 전체는 오픈API 로 받아요 (data/fetch_road_signs_api.py)
+#   결과: 릴리스 'lane-data' 에 road-signs.csv.gz (공공데이터) · road-signs-fetch.log (키는 *** 로 가려져요)
+#   DB에 넣는 건 사람이 해요 (공유 DB 주소는 GitHub 에 두지 않아요):
+#     릴리스에서 road-signs.csv.gz 받기 → data/raw/ 에 두기 → python load_road_signs.py raw/road-signs.csv.gz --all
+#   GitHub > Actions > 이 작업 > Run workflow 로 다시 받을 수 있어요
+name: 도로안전표지 전국 받기 (오픈API)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - data/fetch_road_signs_api.py
+      - .github/workflows/road-signs-fetch.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: road-signs-fetch
+  cancel-in-progress: true
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 오픈API 로 전국 받기
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          SIGN_API_URL: ${{ vars.SIGN_API_URL }}
+        run: |
+          set -o pipefail
+          python data/fetch_road_signs_api.py --out road-signs.csv 2>&1 | tee road-signs-fetch.log
+          gzip -9 -f road-signs.csv
+          ls -lh road-signs.csv.gz
+
+      - name: 릴리스 lane-data 에 올리기
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "실행: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} · $(date -u +%FT%TZ)" >> road-signs-fetch.log
+          [ -f road-signs-fetch.log ] && gh release upload lane-data road-signs-fetch.log --clobber
+          [ -f road-signs.csv.gz ] && gh release upload lane-data road-signs.csv.gz --clobber || true

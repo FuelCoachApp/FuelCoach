@@ -141,8 +141,10 @@ python load_car_models.py discontinued_cars.csv                                 
 
 ## 도로안전표지 넣기 (`load_road_signs.py`) — 굽은도로 · 오르막 · 내리막 · 과속방지턱
 
-1. 공공데이터포털에서 **전국도로안전표지표준데이터**(15028194)를 CSV로 내려받아 `raw/` 폴더에 넣어요.
-   화면 표는 5만 건까지만 받아져요 → **파일 다운로드(CSV)** 버튼으로 전체를 받아 주세요.
+1. 전국 전체 CSV 받기 — **공공데이터포털 화면에서 받으면 5만 줄에서 잘려요** (2026-12 확인: 50,001줄).
+   전체는 오픈API 로만 받아져서 Actions **'도로안전표지 전국 받기 (오픈API)'** 가 받아 릴리스 `lane-data` 에 `road-signs.csv.gz` 로 올려요.
+   그 파일을 받아 `raw/` 에 넣어요 (`.csv.gz` 그대로 읽어요). 결과 기록은 같은 릴리스의 `road-signs-fetch.log`.
+   다시 받으려면 GitHub > Actions > 이 작업 > Run workflow (키는 Secret `DATA_GO_KR_KEY`, 15028194 오픈API 활용신청 필요)
 2. 미리보기 — 천안 표지 수, 종류별 개수, `[표지 번호 · 설명 → 종류]` 목록이 나와요. 번호와 설명이 맞게 묶였는지 봐 주세요.
    ```bash
    python load_road_signs.py raw/파일이름.csv --dry-run

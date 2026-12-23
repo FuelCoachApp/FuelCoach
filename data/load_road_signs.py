@@ -103,7 +103,8 @@ def build_docs(df, want, bbox=True):
     lng_c = find_col(df, "경도", required=True)
     code_c = find_col(df, "안전표지종별일련번호", "종별일련번호", "표지종별")
     desc_c = find_col(df, "안전표지설명", "표지설명", "설명")
-    id_c = find_col(df, "안전표지일련번호", "일련번호")
+    # 관리번호 칸 — '안전표지종별일련번호'(111 같은 종류 번호)를 잡지 않게 '종별'이 든 칸은 빼요
+    id_c = find_col(df, "안전표지일련번호") or next((c for c in df.columns if "일련번호" in str(c) and "종별" not in str(c)), None)
     org_c = find_col(df, "관리기관명")
     road_c = find_col(df, "도로노선명", "노선명")
     limit_c = find_col(df, "주행제한속도", "제한속도")
