@@ -19,7 +19,7 @@ import { junctionKind, junctionScene, junctionShowM } from '../../lib/junctionVi
 import { JunctionView } from '../../components/drive/JunctionView'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, LocateButton, HazardSign, RouteProgress, ExitPanel, type HazardKind, LaneStrip, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
+  BumpChip, CoachingCard, DriveBottomBar, HighwayStops, LocateButton, HazardSign, ExitPanel, type HazardKind, LaneStrip, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
 } from '../../components/drive/DriveParts'
 import { DriveMenuSheet, RouteChangeSheet } from '../../components/drive/DriveSheets'
 import { trafficColor, type Emphasis, type MapRoutePoint } from '../../components/map/MapView'
@@ -1371,7 +1371,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         </div>
       </div>
 
-      {route && geo && prog && !overview && <RouteProgress along={myAlong} total={totalM} segs={progressSegs} />}
       {exitPanel && !junction && <ExitPanel name={exitPanel.name} distance={exitPanel.distance} />}
 
       {camera === 'overview' && route && (
@@ -1409,6 +1408,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
       <DriveBottomBar
         progress={route && totalM > 0 ? myAlong / totalM : null}
+        traffic={totalM > 0 ? progressSegs.filter((g) => g.color !== 'var(--mint)').map((g) => ({ from: g.from / totalM, to: g.to / totalM, color: g.color })) : undefined}
         destName={dest.name}
         destArea={dest.area}
         hereName={hereName?.name}

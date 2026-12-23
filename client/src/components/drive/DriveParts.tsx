@@ -855,8 +855,10 @@ type BottomBarProps = {
   onMenu?: () => void
   /** 경로 진행률 0~1 — 카드 위 진행선 (지나온 길 회색 · 남은 길 보라) */
   progress?: number | null
+  /** 진행선 위 혼잡 구간 (0~1 비율, 서행 노랑 · 정체 빨강 …) */
+  traffic?: { from: number; to: number; color: string }[]
 }
-export function DriveBottomBar({ destName, hereName, arrive, remainS, remainKm, onRefresh, onMenu, progress }: BottomBarProps) {
+export function DriveBottomBar({ destName, hereName, arrive, remainS, remainKm, onRefresh, onMenu, progress, traffic }: BottomBarProps) {
   const etaMode = etaView.useValue().mode
   const toggleEta = () => etaView.set((v) => ({ mode: v.mode === 'arrive' ? 'left' : 'arrive' }))
   // 5초마다 목적지 ↔ 현재 위치를 번갈아 보여요
@@ -892,6 +894,9 @@ export function DriveBottomBar({ destName, hereName, arrive, remainS, remainKm, 
     <footer className="drive-card">
       {pct !== null && (
         <div className="drive-card__progress" role="progressbar" aria-label="경로 진행" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+          {traffic?.map((t, i) => (
+            <i key={i} className="drive-card__seg" style={{ left: `${t.from * 100}%`, width: `calc(${(t.to - t.from) * 100}% + 1px)`, background: t.color }} />
+          ))}
           <i className="drive-card__done" style={{ width: `${pct}%` }} />
           <i className="drive-card__knob" style={{ left: `${pct}%` }} />
         </div>

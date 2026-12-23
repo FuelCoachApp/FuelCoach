@@ -1377,6 +1377,12 @@
   margin: 0 42px 6px;
   border-radius: 3px;
   background: #7f77dd;
+  overflow: visible;
+}
+.drive-card__seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
 }
 .drive-card__done {
   position: absolute;
@@ -1400,16 +1406,26 @@
 .drive-card__row {
   display: flex;
   align-items: center;
+  padding: 0 44px;
 }
+/* 새로고침 · 메뉴: 카드 전체(진행선 포함) 세로 가운데 */
 .drive-card__btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
   width: 44px;
   height: 44px;
-  flex: 0 0 44px;
   display: grid;
   place-items: center;
   background: none;
   border: 0;
   color: var(--text);
+}
+.drive-card__row > .drive-card__btn:first-child {
+  left: 8px;
+}
+.drive-card__row > .drive-card__btn:last-child {
+  right: 8px;
 }
 .drive-card__center {
   flex: 1;
