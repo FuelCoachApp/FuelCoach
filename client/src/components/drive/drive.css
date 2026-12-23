@@ -1368,10 +1368,10 @@
   padding: 10px 8px 8px;
   /* 둥글기: 가로 · 세로가 다른 타원 모서리(36px / 15px)는 모서리가 길쭉하게 늘어나 보여서 같은 값으로 */
   border-radius: 22px;
-  /* 유리처럼: 뒤 지도를 흐리게 비추되, 카드색을 78% 깔아서 글자는 또렷하게 (테마 색을 따라가요) */
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  backdrop-filter: blur(16px) saturate(1.4);
+  /* 유리처럼: 뒤 지도를 흐리게 비춰요 (카드색 60% — 78% 는 너무 불투명해서 블러가 거의 안 보였어요) */
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
   border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text);
   box-shadow: 0 2px 14px rgba(0, 0, 0, 0.22);
