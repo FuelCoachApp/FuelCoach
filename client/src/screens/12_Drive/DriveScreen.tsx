@@ -1106,11 +1106,15 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 자동 확대 · 기울기: 회전 · 분기 · 출구 안내가 가까우면 가까이, 빠르면 멀리, 멈추면 가까이 (hooks/useAutoCamera)
   const settingsNow = appSettings.useValue()
   const camTurn = guide && (guide.group === 'turn' || guide.group === 'highway') && guide.turn !== 'straight' ? guide : null
+  const autoCamRouteKey = route ? `${route.path.length}:${route.path[0]?.join(',')}:${route.path[route.path.length - 1]?.join(',')}` : ''
   const autoCamRaw = useAutoCamera({
     speedKmh: live.speedKmh,
     basePitch: settingsNow.drivePitch ?? 30,
     turnDistM: camTurn ? guideDist : null,
     turnHighway: camTurn?.group === 'highway',
+    myAlongM: prog ? myAlong : null,
+    turnAlongM: camTurn ? camTurn.alongM : null,
+    routeKey: autoCamRouteKey,
     baseLevel: FOLLOW_LEVEL,
   })
   const autoCam = settingsNow.autoCamera === false ? { level: FOLLOW_LEVEL, pitch: settingsNow.drivePitch ?? 30 } : autoCamRaw

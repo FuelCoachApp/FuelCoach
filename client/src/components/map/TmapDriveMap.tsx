@@ -720,6 +720,12 @@ export default function TmapDriveMap({
       /* 눕히기를 못 하는 지도면 평평하게 */
       pitchRef.current = 0
     }
+    return () => {
+      if (pitchAnim.current) {
+        cancelAnimationFrame(pitchAnim.current)
+        pitchAnim.current = null
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, following, fx !== undefined, drivePitch, followPitch])
   const lastFollowAt = useRef(0)
