@@ -1,0 +1,46 @@
+# 톨게이트 하이패스 차로 데이터 갱신 (한국도로공사 '영업소 차로 운영현황')
+#   매주 화요일 낮 12:23 (한국 시간) — 사람이 받는 차로는 밤에 닫혀 빈칸으로 나와서, 차로가 다 열려 있는 낮에 받아요
+#   또는 GitHub > Actions > 이 작업 > Run workflow
+#   client/src/data/hipassLanes.json 이 바뀌었으면 커밋 → Vercel 다시 배포 (영업소가 300곳 미만이면 이상한 데이터로 보고 안 올려요)
+#   인증키: 저장소 Secret DATA_EX_KEY 가 있으면 그것, 없으면 포털 예시 키
+name: 하이패스 차로 데이터 갱신
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * 2'  # 화요일 12:23 (한국 시간)
+  push:
+    branches: [main]
+    paths:
+      - data/build_hipass_lanes.py
+      - .github/workflows/hipass-data.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hipass-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 받아서 만들기
+        env:
+          DATA_EX_KEY: ${{ secrets.DATA_EX_KEY }}
+        run: python data/build_hipass_lanes.py
+      - name: 바뀌었으면 올리기
+        run: |
+          if git diff --quiet -- client/src/data/hipassLanes.json; then echo "바뀐 것 없음"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add client/src/data/hipassLanes.json
+          git commit -m "하이패스 차로 데이터 자동 갱신 ($(TZ=Asia/Seoul date +%Y-%m-%d))"
+          git pull --rebase -q origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
