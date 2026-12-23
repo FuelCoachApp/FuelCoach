@@ -1,16 +1,16 @@
-# 과속방지턱 전국 받기 (오픈API)
-#   전국과속방지턱표준데이터(15028195) — 표지가 아니라 방지턱 자체 위치 (data/fetch_speed_bumps_api.py)
-#   결과: 릴리스 'lane-data' 에 speed-bumps.csv.gz (공공데이터) · speed-bumps-fetch.log (키는 *** 로 가려져요)
-#   키: Secret DATA_GO_KR_KEY — 15028195 오픈API 활용신청이 되어 있어야 해요
+# 과속방지턱 전국 받기
+#   전국과속방지턱표준데이터(15028195) — 표지가 아니라 방지턱 자체 위치 (data/fetch_speed_bumps.py)
+#   결과: 릴리스 'lane-data' 에 speed-bumps.csv.gz (공공데이터) · speed-bumps-fetch.log 
+#   오픈API 가 없는 데이터라 파일 주소(file.localdata.go.kr)에서 바로 받아요 — 키 · 활용신청 필요 없음
 #   GitHub > Actions > 이 작업 > Run workflow 로 다시 받을 수 있어요
-name: 과속방지턱 전국 받기 (오픈API)
+name: 과속방지턱 전국 받기
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - data/fetch_speed_bumps_api.py
+      - data/fetch_speed_bumps.py
       - .github/workflows/speed-bumps-fetch.yml
 
 permissions:
@@ -31,13 +31,11 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: 오픈API 로 전국 받기
+      - name: 전국 파일 받기
         env:
-          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-          SIGN_API_URL: ${{ vars.BUMP_API_URL }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          python data/fetch_speed_bumps_api.py --out speed-bumps.csv > speed-bumps-fetch.log 2>&1 &
+          python data/fetch_speed_bumps.py --out speed-bumps.csv > speed-bumps-fetch.log 2>&1 &
           pid=$!
           # 오래 걸려도 진행 상황을 볼 수 있게 3분마다 로그를 릴리스에 올려요
           while kill -0 $pid 2>/dev/null; do

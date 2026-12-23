@@ -259,10 +259,10 @@ python load_car_models.py discontinued_cars.csv                                 
 - 릴리스의 표준노드링크 zip 으로 방향 · 구간단속 짝 · 좌표 보정까지 해서, 바뀌었으면 `cameras.json` 을 커밋 → Vercel 배포
 - 카메라 수가 지난번보다 20% 넘게 줄면 올리지 않고 멈춰요. 결과 기록은 릴리스의 `camera-build.log`
 
-### 과속방지턱 위치 (전국과속방지턱표준데이터 15028195) — 준비 중
+### 과속방지턱 위치 (전국과속방지턱표준데이터 15028195) — 준비 중 (오픈API 없음 → 파일 주소에서 바로 받아요, 키 필요 없음)
 - 표지가 아니라 방지턱 자체 위치라 더 정확하고, 표지를 안 올린 지역도 채워 줄 수 있어요
-- Actions **'과속방지턱 전국 받기 (오픈API)'** 가 릴리스 `lane-data` 에 `speed-bumps.csv.gz` · `speed-bumps-fetch.log` 로 올려요
-  (키는 Secret `DATA_GO_KR_KEY`, 15028195 오픈API 활용신청 필요). DB에 넣는 스크립트는 받은 칸 이름을 보고 만들어요
+- Actions **'과속방지턱 전국 받기'** 가 릴리스 `lane-data` 에 `speed-bumps.csv.gz` · `speed-bumps-fetch.log` 로 올려요
+  DB에 넣는 스크립트는 받은 칸 이름을 보고 만들어요
 
 ### 주의 표지(굽은도로 · 오르막 · 내리막 · 과속방지턱) — `load_road_signs.py --all`
 1. 공공데이터포털 **전국도로안전표지표준데이터**(15028194) CSV
