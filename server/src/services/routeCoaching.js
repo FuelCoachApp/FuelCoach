@@ -6,7 +6,9 @@
 //   - 굽은도로 표지 뒤 250m 안에 경로로 찾은 커브가 있으면 표지는 빼요 (경로로 찾은 쪽이 위치 · 목표 속도가 정확해요)
 //   - 오르막 · 내리막 표지는 고도로 방향을 확인해서 맞는 것만 남겨요 (표지는 한쪽 방향 차만 보고 서 있어요)
 //     고도로 이미 찾은 같은 구간이면 표지는 빼요
+//   - 굽은도로 · 과속방지턱 표지는 위치 · 방향을 경로에 맞게 다듬어요 (signPoints.js)
 const { findCoachingPoints } = require('./coaching');
+const { refineSignPoints } = require('./signPoints');
 const { findCurves } = require('./curves');
 const { analyzeSlopes, slopeNear, profileForApp } = require('./slope');
 const { findCruise } = require('./cruise');
@@ -47,7 +49,17 @@ async function routeCoachingPoints(route) {
     kept.push(p);
   }
 
-  const points = [...kept, ...curves, ...slopes.points];
+  let signed = kept;
+  try {
+    // 옮긴 굽은도로 표지가 경로로 찾은 커브와 같은 곳이면 빼요 (경로로 찾은 쪽이 더 정확해요)
+    signed = refineSignPoints(kept, route.path, route.guides).filter(
+      (p) => !(p.type === 'CURVE' && p.attrs?.source === 'sign' && curves.some((c) => Math.abs(c.alongM - p.alongM) <= 80)),
+    );
+  } catch (err) {
+    console.warn(`[표지] 다듬기 실패 — ${err.message}`);
+  }
+
+  const points = [...signed, ...curves, ...slopes.points];
   // 막힘 없이 2km 넘게 이어지는 길: '일정한 속도로 가세요' (다른 코칭 · 회전 안내가 없는 곳만)
   let cruise = [];
   try {

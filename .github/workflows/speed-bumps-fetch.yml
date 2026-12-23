@@ -1,0 +1,60 @@
+# 과속방지턱 전국 받기 (오픈API)
+#   전국과속방지턱표준데이터(15028195) — 표지가 아니라 방지턱 자체 위치 (data/fetch_speed_bumps_api.py)
+#   결과: 릴리스 'lane-data' 에 speed-bumps.csv.gz (공공데이터) · speed-bumps-fetch.log (키는 *** 로 가려져요)
+#   키: Secret DATA_GO_KR_KEY — 15028195 오픈API 활용신청이 되어 있어야 해요
+#   GitHub > Actions > 이 작업 > Run workflow 로 다시 받을 수 있어요
+name: 과속방지턱 전국 받기 (오픈API)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - data/fetch_speed_bumps_api.py
+      - .github/workflows/speed-bumps-fetch.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: speed-bumps-fetch
+  cancel-in-progress: true
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 오픈API 로 전국 받기
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          SIGN_API_URL: ${{ vars.BUMP_API_URL }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python data/fetch_speed_bumps_api.py --out speed-bumps.csv > speed-bumps-fetch.log 2>&1 &
+          pid=$!
+          # 오래 걸려도 진행 상황을 볼 수 있게 3분마다 로그를 릴리스에 올려요
+          while kill -0 $pid 2>/dev/null; do
+            sleep 180
+            kill -0 $pid 2>/dev/null && gh release upload lane-data speed-bumps-fetch.log --clobber >/dev/null 2>&1 || true
+          done
+          wait $pid; code=$?
+          cat speed-bumps-fetch.log
+          [ $code -eq 0 ] || exit $code
+          gzip -9 -f speed-bumps.csv
+          ls -lh speed-bumps.csv.gz
+
+      - name: 릴리스 lane-data 에 올리기
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "실행: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} · $(date -u +%FT%TZ)" >> speed-bumps-fetch.log
+          [ -f speed-bumps-fetch.log ] && gh release upload lane-data speed-bumps-fetch.log --clobber
+          [ -f speed-bumps.csv.gz ] && gh release upload lane-data speed-bumps.csv.gz --clobber || true
