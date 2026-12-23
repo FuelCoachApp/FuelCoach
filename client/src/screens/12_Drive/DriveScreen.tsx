@@ -26,7 +26,7 @@ import { trafficColor, type Emphasis, type MapRoutePoint } from '../../component
 import { DriveMap } from '../../components/map/DriveMap'
 import { fetchRoute, useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
-import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, formatDistanceExact, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
+import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
 import { alertDistance, alertText, approachGradePct, cameraOnRoute, COACH_TARGET_KMH, nextHint, pickAlerts, spokenDistance, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
 import {
@@ -1312,7 +1312,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
               <span className="section-avg__label">구간단속</span>
               <b>{sectionAvg ?? '-'}</b>
               <span className="section-avg__unit">/{section.limit ?? '?'}</span>
-              <span className="section-avg__left">{formatDistanceExact(Math.max(0, section.endM - myAlong))}</span>
+              <span className="section-avg__left">{formatDistance(Math.max(0, section.endM - myAlong))}</span>
             </div>
           )}
         </div>

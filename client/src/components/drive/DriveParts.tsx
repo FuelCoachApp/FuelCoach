@@ -4,7 +4,7 @@ import { updateVoice, voiceSettings } from '../../lib/voice'
 import { Icon, type IconName } from '../ui'
 import { SheetIcon, type SheetIconName } from './guideIcons'
 import type { Maneuver } from '../../mocks/data'
-import { formatDistance, formatDistanceExact, splitDuration } from '../../lib/geo'
+import { formatDistance, splitDuration } from '../../lib/geo'
 import { createStore } from '../../lib/store'
 import type { Glyph, HighwayStop, LaneArrow, Turn } from '../../lib/guidance'
 import './drive.css'
@@ -474,10 +474,12 @@ export function HighwayStops({ stops }: { stops: HighwayStop[] }) {
   )
 }
 
-/** GPS/모의 주행 위치 갱신(0.5~1초) 사이에도 현재 속도로 1m 단위 부드러운 카운트다운을 유지해요 */
+const round10m = (m: number) => (m < 1000 ? Math.max(0, Math.round(m / 10) * 10) : m)
+
+/** GPS/모의 주행 위치 갱신(0.5~1초) 사이에도 현재 속도를 보간해 20m씩 건너뛰지 않고 10m 단위로 차근차근 줄어들게 해요 */
 function useSmoothDistanceM(distM: number | null | undefined, speedKmh = 0): number | null {
   const anchor = useRef<{ base: number; at: number } | null>(null)
-  const shownRef = useRef<number | null>(distM != null && distM > 0 ? Math.max(0, Math.round(distM)) : null)
+  const shownRef = useRef<number | null>(distM != null && distM > 0 ? round10m(distM) : null)
   const [shown, setShown] = useState<number | null>(shownRef.current)
   const speedRef = useRef(speedKmh)
   speedRef.current = speedKmh
@@ -491,9 +493,9 @@ function useSmoothDistanceM(distM: number | null | undefined, speedKmh = 0): num
     }
     const now = performance.now()
     anchor.current = { base: distM, at: now }
-    const next = Math.max(0, Math.round(distM))
-    // 같은 카메라 접근 중 감속으로 1~8m 정도만 뒤처진 추정치라면 숫자가 거꾸로 튀지 않게 잠깐 유지해요
-    if (shownRef.current === null || next < shownRef.current || next - shownRef.current > 12 || speedRef.current < 3) {
+    const next = round10m(distM)
+    // 같은 카메라 접근 중 감속으로 10~20m 정도만 뒤처진 추정치라면 숫자가 거꾸로 튀지 않게 잠깐 유지해요
+    if (shownRef.current === null || next < shownRef.current || next - shownRef.current > 20 || speedRef.current < 3) {
       shownRef.current = next
       setShown(next)
     }
@@ -509,7 +511,7 @@ function useSmoothDistanceM(distM: number | null | undefined, speedKmh = 0): num
       if (!a) return
       const dt = Math.min(1.5, Math.max(0, (performance.now() - a.at) / 1000))
       const mps = Math.max(0, speedRef.current) / 3.6
-      const est = Math.max(0, Math.round(a.base - mps * dt))
+      const est = round10m(Math.max(0, a.base - mps * dt))
       if (shownRef.current === null || est < shownRef.current) {
         shownRef.current = est
         setShown(est)
@@ -528,7 +530,7 @@ type CoachingCardProps = {
   target: string
   message: string
   nextHint?: string | null
-  /** 단속카메라 등 1m 단위 실시간 카운트다운이 필요할 때 넘겨요 */
+  /** 단속카메라 등 10m 단위 실시간 카운트다운이 필요할 때 넘겨요 */
   liveDistM?: number | null
   liveSpeedKmh?: number
   /** 위로 스와이프했을 때 호출 → 코칭 음성 끄기 */
@@ -540,7 +542,7 @@ type CoachingCardProps = {
 export function CoachingCard({ distance, target, message, nextHint, liveDistM, liveSpeedKmh = 0, onSwipeUp, style, badge = '탄력주행 코칭' }: CoachingCardProps) {
   const swipe = useVerticalSwipe('up', 40, onSwipeUp)
   const smoothM = useSmoothDistanceM(liveDistM, liveSpeedKmh)
-  const shownDistance = smoothM != null ? formatDistanceExact(smoothM) : distance
+  const shownDistance = smoothM != null ? formatDistance(smoothM) : distance
   return (
     <section className="coach-card" aria-label={`${badge} (위로 밀면 음성 끄기)`} aria-live="polite" style={style} {...swipe}>
       <div className="coach-card__top">
@@ -637,21 +639,21 @@ export function SpeedSign({
 }: {
   limit?: number | null
   current: number
-  /** 실제 GPS 속도(km/h) — 단속카메라 남은 거리를 1m 단위로 부드럽게 카운트다운할 때 써요 */
+  /** 실제 GPS 속도(km/h) — 단속카메라 남은 거리를 10m 단위로 부드럽게 카운트다운할 때 써요 */
   speedKmh?: number
   large?: boolean
   camera?: boolean
-  /** 카메라까지 남은 거리 — 표지 아래 빨간 칸 (티맵처럼, 1m 단위) */
+  /** 카메라까지 남은 거리 — 표지 아래 빨간 칸 (티맵처럼, 10m 단위) */
   distM?: number | null
   /** 신호 · 과속 겸용 카메라: 표지 위에 신호등 */
   signal?: boolean
 }) {
   // 제한속도와 같으면 괜찮고, 1이라도 넘으면 초과
   const over = !!limit && current > limit
-  // 제한속도 표지 (피그마 Frame 40): 흰 원 + 빨간 테두리, 오른쪽 아래로 빠져나온 빨간 꼬리 칸에 남은 거리 (1m 단위)
+  // 제한속도 표지 (피그마 Frame 40): 흰 원 + 빨간 테두리, 오른쪽 아래로 빠져나온 빨간 꼬리 칸에 남은 거리 (10m 단위)
   const smoothDist = useSmoothDistanceM(distM, speedKmh ?? current)
   const showDist = smoothDist != null && smoothDist > 0
-  const distText = showDist ? formatDistanceExact(smoothDist) : ''
+  const distText = showDist ? formatDistance(smoothDist) : ''
   const sign =
     limit || camera ? (
       <svg
