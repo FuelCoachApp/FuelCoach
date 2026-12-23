@@ -18,6 +18,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -25,6 +26,7 @@ DATASET = "15028194"
 ROWS = 1000
 BASE = "https://api.data.go.kr/openapi/"
 CANDIDATES = [
+    "tn_pubr_public_road_safety_mark_api",  # 2026-12 데이터 페이지에서 확인
     "tn_pubr_public_road_safety_sign_api",
     "tn_pubr_public_traffic_safety_sign_api",
     "tn_pubr_public_safety_sign_api",
@@ -63,6 +65,8 @@ PARTS = [
     (("sgn", "sn"), "안전표지일련번호"),
     (("sign", "sn"), "안전표지일련번호"),
     (("sign", "no"), "안전표지일련번호"),
+    (("mark", "sn"), "안전표지일련번호"),
+    (("mark", "no"), "안전표지일련번호"),
 ]
 SIGN_WORDS = re.compile(r"표지|굽은|방지턱|횡단보도|금지|제한|주의|보호|서행|정지|일방|양보|커브|오르막|내리막|교차로|최고속도")
 NEED = ("위도", "경도")
@@ -116,9 +120,17 @@ def call(url, page, rows):
                 return json.loads(raw), None
             except json.JSONDecodeError:
                 return None, raw[:600]  # 키 · 권한 · 주소 오류는 XML 로 와요
+        except urllib.error.HTTPError as e:
+            if 400 <= e.code < 500:  # 주소 · 키 문제는 다시 해도 같아요
+                try:
+                    detail = e.read().decode("utf-8", "replace")[:300]
+                except Exception:  # noqa: BLE001
+                    detail = ""
+                return None, f"HTTP {e.code} {detail}"
+            last = e
         except Exception as e:  # noqa: BLE001
             last = e
-            time.sleep(10 * (attempt + 1))
+        time.sleep(10 * (attempt + 1))
     return None, f"연결 실패: {type(last).__name__}: {last}"
 
 
@@ -139,7 +151,7 @@ def items_of(body):
 
 def pick_url():
     env = os.environ.get("SIGN_API_URL", "").strip()
-    names = ([env] if env else []) + [BASE + n for n in discover() if "sign" in n or "sgn" in n] + [BASE + n for n in CANDIDATES]
+    names = ([env] if env else []) + [BASE + n for n in discover()] + [BASE + n for n in CANDIDATES]
     tried = []
     for url in dict.fromkeys(names):
         body, err = call(url, 1, 5)
