@@ -29,7 +29,15 @@ def main():
     ap.add_argument("--url", default=URL)
     args = ap.parse_args()
 
-    req = urllib.request.Request(args.url, headers={"User-Agent": "Mozilla/5.0 (SOZ data script)"})
+    req = urllib.request.Request(
+        args.url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+            "Referer": "https://www.data.go.kr/data/15028195/standard.do",
+            "Accept": "text/csv,application/octet-stream,application/zip,*/*",
+            "Accept-Language": "ko-KR,ko;q=0.9",
+        },
+    )
     with urllib.request.urlopen(req, timeout=300) as res:
         raw = res.read()
         say(f"[받기] {args.url} — {len(raw)/1e6:.1f}MB, {res.headers.get('Content-Type')}, {res.headers.get('Content-Disposition')}")
