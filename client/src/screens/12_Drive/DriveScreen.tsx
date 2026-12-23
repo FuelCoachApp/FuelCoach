@@ -1114,6 +1114,31 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     baseLevel: FOLLOW_LEVEL,
   })
   const autoCam = settingsNow.autoCamera === false ? { level: FOLLOW_LEVEL, pitch: settingsNow.drivePitch ?? 30 } : autoCamRaw
+  // 티맵 지도 로고 · 저작권 표시(화면 왼쪽 아래 고정)가 아래 카드에 반쯤 가려 카드 가장자리로 삐져나와 보였어요
+  //   → 가리면 안 되는 표시라 카드 위로 올려요. 티맵이 만든 요소라 이름을 몰라서, 지도 안에서 왼쪽 아래 구석에 붙은 작은 요소를 찾아요
+  useEffect(() => {
+    const lift = () => {
+      const box = document.querySelector('.map__tmap')
+      const card = document.querySelector('.drive-card')
+      if (!box || !card) return
+      const top = card.getBoundingClientRect().top
+      const boxRect = box.getBoundingClientRect()
+      box.querySelectorAll<HTMLElement>('*').forEach((el) => {
+        if (el.closest('[data-lifted-logo]') || el.tagName === 'CANVAS') return
+        const r = el.getBoundingClientRect()
+        if (!r.width || !r.height || r.width > 220 || r.height > 60) return
+        // 지도 칸 왼쪽 아래 구석(아래 80px · 왼쪽 220px 안)에 붙어 있고 카드와 겹치는 것만
+        if (r.left - boxRect.left > 220 || boxRect.bottom - r.bottom > 80 || r.bottom <= top) return
+        const st = getComputedStyle(el)
+        if (st.position !== 'absolute' && st.position !== 'fixed') return
+        el.dataset.liftedLogo = '1'
+        el.style.transform = `translateY(${-Math.ceil(r.bottom - top + 8)}px)`
+      })
+    }
+    const id = setInterval(lift, 2000)
+    lift()
+    return () => clearInterval(id)
+  }, [])
   // 하이패스 차량이 아니어도 보여 줘요 (톨게이트 2km 앞부터)
   const showHipass = !!(route && route.toll > 0 && guide?.turn === 'toll' && guideDist < 2000 && !tollAtEntry)
 
