@@ -60,9 +60,12 @@ export function JunctionView({ scene, distM, showM, lineColor }: Props) {
 
 /* ---------------- 그리기 ---------------- */
 
-const CAM_BACK = 100 // 카메라: 갈림 지점 100m 앞
-const CAM_H = 7 // 높이 7m (운전석보다 조금 높게 — 갈라지는 모양이 잘 보이게)
-const PITCH = (8 * Math.PI) / 180
+// 카메라: 갈림 지점 65m 앞, 높이 11m 에서 12° 내려다봐요 (상용 내비 진입로 그림처럼 조금 위에서)
+//   → 지평선은 그림 위 27%, 갈림 지점은 가운데쯤, 화살표 시작(갈림 40m 앞)은 그림 아래쪽
+//   (낮고 수평으로 보면 갈라지는 구간이 지평선 밑 얇은 띠에 몰려 화살표가 찌그러져요)
+const CAM_BACK = 65
+const CAM_H = 11
+const PITCH = (12 * Math.PI) / 180
 const ARROW = '#c4f04e'
 
 type P3 = [number, number, number] // 화면 x, y, 깊이
@@ -108,10 +111,12 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
   const s = sc.side === 'right' ? 1 : -1
   const { main, go, other } = sc.lanes
   const exitLike = sc.kind !== 'fork'
-  const camX = s * 2.5 // 갈 쪽으로 조금 비켜서 보면 갈라지는 모양이 잘 보여요
+  // 카메라는 갈 차로 쪽에서 봐요 (출구: 본선과 감속차로 경계 · 갈림길: 두 갈래 경계)
+  //   가운데서 보면 오른쪽 차로를 곧게 따라가는 화살표가 원근 때문에 왼쪽(소실점)으로 기울어 보여요
+  const camX = exitLike ? s * (main * LANE_W / 2 + go * LANE_W * 0.3) : s * (main * LANE_W / 2 - go * LANE_W)
   const f = W * 0.9
   const cx = W / 2
-  const cy = H * 0.52
+  const cy = H * 0.27 + f * Math.tan(PITCH) // 지평선을 그림 위 27% 에
   const cosP = Math.cos(PITCH)
   const sinP = Math.sin(PITCH)
   const horizon = cy - f * Math.tan(PITCH)
@@ -332,70 +337,82 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
   ctx.fillStyle = fog
   ctx.fillRect(0, horizon, W, H * 0.22)
 
-  /* 갈 길 화살표 (도로 위에 그린 것처럼) */
+  /* 갈 길 화살표 — 상용 내비처럼: 매끈한 곡선 · 굵기는 조금만 줄고 · 큰 화살촉 · 흰 테두리 · 아래 두께(입체) */
   {
-    const laneX = exitLike ? s * (mainW / 2 + goW / 2) : s * (mainW / 2 - goW / 2)
-    const startY = -CAM_BACK + 12
-    const lead = approach
-      .filter((p) => p[1] >= startY && p[1] < 0)
-      .map((p) => {
-        // 감속차로가 생기기 전에는 본선 맨 바깥 차로에서 출발해 감속차로로 옮겨 가요
-        const k = exitLike ? taper(p[1]) : 1
-        const x0 = s * (mainW / 2 - LANE_W / 2)
-        return [p[0] + x0 + (laneX - x0) * k, p[1]] as XY
-      })
-    const shaft = [...lead, ...cut(goC, 0, 72)]
-    // 화면에서 굵기를 정하는 화살표: 길 위 선을 화면에 옮긴 뒤, 가까운 곳은 굵게 · 먼 곳도 너무 가늘지 않게 (상용 내비처럼 또렷하게)
-    const P = shaft.map((p) => proj(p[0], p[1], 0.05)).filter(Boolean) as P3[]
-    if (P.length >= 3) {
-      const wOf = (p: P3) => Math.max(7, Math.min(28, (f * 2.8) / p[2]))
-      const dir = (i: number) => {
-        const a = P[Math.max(0, i - 1)]
-        const b = P[Math.min(P.length - 1, i + 1)]
-        const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-        return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]
-      }
+    // 출구 · 분기점: 열리는 감속차로 가운데(노면 유도선 위)를 따라가요. 갈림길: 갈 쪽 차로 가운데
+    const startY = -40
+    const laneAt = (y: number) => (exitLike ? s * (mainW / 2 + (goW * Math.max(0.35, taper(y))) / 2) : s * (mainW / 2 - goW / 2))
+    const lead = approach.filter((p) => p[1] >= startY && p[1] < 0).map((p) => [p[0] + laneAt(p[1]), p[1]] as XY)
+    const world = [...lead, ...cut(goC, 4, 60)]
+    const raw = world.map((p) => proj(p[0], p[1], 0.3)).filter(Boolean).map((p) => [p![0], p![1]] as [number, number])
+    const pts = smooth(resample(raw, 3), 6)
+    if (pts.length >= 8) {
+      // 길이 · 굵기 (가까운 쪽 24px → 먼 쪽 13px, 고르게 줄어요)
+      const cum = [0]
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+      const total = cum[cum.length - 1]
+      const scale = Math.min(1, W / 360)
+      const wNear = 24 * scale
+      const wFar = 13 * scale
+      const width = (i: number) => wNear + (wFar - wNear) * (cum[i] / total)
+      // 화살촉: 끝에서 HL 만큼 뒤가 촉 밑동
+      const HL = Math.min(total * 0.35, Math.max(22, wFar * 2.1))
+      let bi = pts.length - 1
+      while (bi > 1 && total - cum[bi] < HL) bi--
+      const base = pts[bi]
+      const end = pts[pts.length - 1]
+      const L = Math.hypot(end[0] - base[0], end[1] - base[1]) || 1
+      const ux = (end[0] - base[0]) / L
+      const uy = (end[1] - base[1]) / L
+      const tip: [number, number] = [base[0] + ux * HL, base[1] + uy * HL]
+      const HW = Math.max(wFar * 1.25, 15 * scale)
       const left: [number, number][] = []
       const right: [number, number][] = []
-      P.forEach((p, i) => {
-        const [ux, uy] = dir(i)
-        const w = wOf(p) / 2
-        left.push([p[0] - uy * w, p[1] + ux * w])
-        right.push([p[0] + uy * w, p[1] - ux * w])
-      })
-      const end = P[P.length - 1]
-      const a = P[Math.max(0, P.length - 4)]
-      const L = Math.hypot(end[0] - a[0], end[1] - a[1]) || 1
-      const ux = (end[0] - a[0]) / L
-      const uy = (end[1] - a[1]) / L
-      const wEnd = wOf(end)
-      const hl = Math.max(16, wEnd * 2.3)
-      const hw = Math.max(12, wEnd * 1.5)
+      for (let i = 0; i <= bi; i++) {
+        const a = pts[Math.max(0, i - 2)]
+        const b = pts[Math.min(bi, i + 2)]
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+        const nx = -(b[1] - a[1]) / l
+        const ny = (b[0] - a[0]) / l
+        const w = width(i) / 2
+        left.push([pts[i][0] + nx * w, pts[i][1] + ny * w])
+        right.push([pts[i][0] - nx * w, pts[i][1] - ny * w])
+      }
       const outline: [number, number][] = [
         ...left,
-        [end[0] - uy * hw, end[1] + ux * hw],
-        [end[0] + ux * hl, end[1] + uy * hl],
-        [end[0] + uy * hw, end[1] - ux * hw],
+        [base[0] - uy * HW, base[1] + ux * HW],
+        tip,
+        [base[0] + uy * HW, base[1] - ux * HW],
         ...right.slice().reverse(),
       ]
-      const path = (dx: number, dy: number) => {
+      const trace = (dx: number, dy: number) => {
         ctx.beginPath()
         outline.forEach((p, i) => (i ? ctx.lineTo(p[0] + dx, p[1] + dy) : ctx.moveTo(p[0] + dx, p[1] + dy)))
         ctx.closePath()
       }
-      // 그림자 → 화살표 → 테두리
-      path(0, 4)
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'
-      ctx.fill()
-      path(0, 0)
-      ctx.shadowColor = 'rgba(196,240,78,0.5)'
-      ctx.shadowBlur = 12
-      ctx.fillStyle = ARROW
-      ctx.fill()
-      ctx.shadowBlur = 0
       ctx.lineJoin = 'round'
-      ctx.lineWidth = 1.6
-      ctx.strokeStyle = 'rgba(20,32,6,0.9)'
+      // 바닥 그림자
+      ctx.save()
+      ctx.shadowColor = 'rgba(0,0,0,0.45)'
+      ctx.shadowBlur = 10
+      ctx.shadowOffsetY = 6
+      trace(0, 5)
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'
+      ctx.fill()
+      ctx.restore()
+      // 두께 (아래로 4px, 어두운 연두)
+      trace(0, 4)
+      ctx.fillStyle = '#6f8f1c'
+      ctx.fill()
+      // 윗면: 연두 그라데이션 + 흰 테두리
+      trace(0, 0)
+      const grad = ctx.createLinearGradient(0, pts[0][1], 0, tip[1])
+      grad.addColorStop(0, '#b6e43a')
+      grad.addColorStop(1, '#dcff72')
+      ctx.fillStyle = grad
+      ctx.fill()
+      ctx.lineWidth = 2.2
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)'
       ctx.stroke()
     }
   }
@@ -464,6 +481,37 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
   shade.addColorStop(1, 'rgba(0,0,0,0.35)')
   ctx.fillStyle = shade
   ctx.fillRect(0, H * 0.75, W, H * 0.25)
+}
+
+/** 화면 위 선을 step(px) 간격으로 다시 찍기 */
+function resample(pts: [number, number][], step: number): [number, number][] {
+  if (pts.length < 2) return pts
+  const out: [number, number][] = [pts[0]]
+  let carry = 0
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1]
+    const [bx, by] = pts[i]
+    const L = Math.hypot(bx - ax, by - ay)
+    let t = step - carry
+    while (t <= L) {
+      out.push([ax + ((bx - ax) * t) / L, ay + ((by - ay) * t) / L])
+      t += step
+    }
+    carry = L - (t - step)
+  }
+  out.push(pts[pts.length - 1])
+  return out
+}
+
+/** 꺾인 점을 부드럽게 (양 끝은 그대로) */
+function smooth(pts: [number, number][], passes: number): [number, number][] {
+  let cur = pts
+  for (let k = 0; k < passes; k++) {
+    cur = cur.map((p, i) =>
+      i === 0 || i === cur.length - 1 ? p : [(cur[i - 1][0] + 2 * p[0] + cur[i + 1][0]) / 4, (cur[i - 1][1] + 2 * p[1] + cur[i + 1][1]) / 4],
+    )
+  }
+  return cur
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

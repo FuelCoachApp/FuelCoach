@@ -138,15 +138,18 @@ export function junctionScene(
   let sAlong = 0
   const goPts: XY[] = goReal.map((p, i) => {
     if (i > 0) sAlong += Math.hypot(p[0] - goReal[i - 1][0], p[1] - goReal[i - 1][1])
-    const want = base + 0.1 * sAlong + 0.0007 * sAlong * sAlong
+    // 그림에서는 갈라지는 각도를 실제보다 크게 (상용 내비 진입로 그림처럼 한눈에 보이게)
+    const want = base + 0.3 * sAlong + 0.001 * sAlong * sAlong
     return [s * Math.max(s * p[0], want), p[1]]
   })
   // 안 가는 길: 갈림 지점 앞 방향 그대로 (갈림길이면 반대쪽으로 조금 벌어져요)
   const otherPts: XY[] = []
   const ox = kind === 'fork' ? -s * ((go * LANE_W) / 2) : 0
-  for (let d = 0; d <= 320; d += STEP) {
-    const spread = kind === 'fork' ? -s * (0.05 * d + 0.0004 * d * d) : 0
-    otherPts.push([ox + spread, d])
+  // 갈림 지점 12m 앞부터 (다가오는 길과 겹쳐 그려야 이음선이 안 보여요)
+  for (let d = -12; d <= 320; d += STEP) {
+    const k = Math.max(0, d)
+    const spread = kind === 'fork' ? -s * (0.05 * k + 0.0004 * k * k) : 0
+    otherPts.push([ox * Math.min(1, Math.max(0, (d + 12) / 12)) + spread, d])
   }
 
   const label =
