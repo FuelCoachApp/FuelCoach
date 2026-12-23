@@ -167,7 +167,7 @@ def items_of(body):
 def pick_url():
     env = os.environ.get("SIGN_API_URL", "").strip()
     names = ([env] if env else []) + [BASE + n for n in discover()] + [BASE + n for n in CANDIDATES]
-    tried = []
+    tried, not_registered = [], []
     for url in dict.fromkeys(names):
         body, err = call(url, 1, 5)
         if body is not None:
@@ -177,6 +177,13 @@ def pick_url():
                 return url, total
         say(f"[주소] {url} 안 됨: {hide(err)[:300]}")
         tried.append(url)
+        if err and "SERVICE_KEY_IS_NOT_REGISTERED" in err:
+            not_registered.append(url)
+    if not_registered:
+        sys.exit(
+            f"[오류] 주소는 맞는데({not_registered[0]}) 키가 이 오픈API 에 아직 등록되지 않았어요.\n"
+            f"  공공데이터포털 {DATASET} 페이지 > 오픈API > 활용신청 (키를 발급받은 계정으로). 승인 뒤 반영까지 길게는 1시간쯤 걸려요"
+        )
     sys.exit(
         "[오류] 오픈API 주소를 못 찾았어요.\n"
         f"  공공데이터포털 {DATASET} 페이지 > 오픈API 탭의 '요청주소'를 Actions 변수 SIGN_API_URL 로 넣거나 CANDIDATES 에 더해 주세요.\n"
