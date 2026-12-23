@@ -15,6 +15,8 @@ import { hipassLaneInfo, isClosedToll } from '../../lib/hipassLanes'
 import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
 import { camerasVersion, cheonanCameras, loadNationwideCameras, roadKey, subscribeCameras } from '../../lib/cameras'
 import { currentRoadLanes, estimatedLaneHint, fetchOsmLanes, laneDataVersion, subscribeLaneData } from '../../lib/osmLanes'
+import { junctionKind, junctionScene, junctionShowM } from '../../lib/junctionView'
+import { JunctionView } from '../../components/drive/JunctionView'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BumpChip, CoachingCard, DriveBottomBar, HighwayStops, LocateButton, HazardSign, RouteProgress, ExitPanel, type HazardKind, LaneStrip, MutedBar, NavArrow, NavCard, SearchFab, SimSpeedControl, SimTripBar, SpeedSign, useCoachVoice,
@@ -619,6 +621,20 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const cardLanes = lane ? { lanes: fillLanes(lane.lanes), active: lane.active, text: lane.text, hipass: guide?.turn === 'toll' && lane === tollLane } : straightLanes
   // 고속도로 출구 · 분기점 노면 색깔 유도선 (2km 앞부터, 한국도로공사 데이터에 있을 때만)
   const guideLine = guide && guideDist <= 2000 ? guideLineFor(guide) : null
+  // 3D 진입로 그림: 고속도로 출구 · 입구 · 분기점(700m 앞) · 갈림길(350m 앞) — 경로선 · 차로 데이터로 그린 갈림 모양 (lib/junctionView)
+  const jvKind = guide ? junctionKind(guide) : null
+  const jvScene = useMemo(() => {
+    if (!guide || !jvKind || !route || !geo) return null
+    const roadName = roadNameAt(route.roads ?? [], geo.cum, Math.max(0, guide.alongM - 60))
+    const lanesAt = (pos: LngLat, heading: number) => {
+      const r = currentRoadLanes(pos, heading)
+      return r && !r.assumed ? r.count : null
+    }
+    return junctionScene(guide, route.path, geo.cum, lanesAt, roadName)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guide?.alongM, guide?.type, guide?.direction, jvKind, route, geo, lanesVer])
+  const jvShowM = jvKind ? junctionShowM(jvKind) : 0
+  const junction = jvScene && guideDist <= jvShowM && guideDist > -15 && approach ? jvScene : null
   // 차로 그림은 길안내 카드 아래 차로 띠 하나만 (지도 위 교차로 옆 차로 그림은 겹쳐서 뺐어요)
   // 바로 뒤에 이어지는 안내 (200m 안) — '이어서 100미터 앞 좌회전입니다.'
   const chained =
@@ -1308,6 +1324,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
             lanes={cardLanes}
           />
         )}
+        {junction && !overview && <JunctionView scene={junction} distM={guideDist} showM={jvShowM} lineColor={guideLine?.color} />}
         <div className="drive-stack__row">
         <div className="drive-stack__side">
           {cardShown && (
@@ -1345,7 +1362,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       </div>
 
       {route && geo && prog && !overview && <RouteProgress along={myAlong} total={totalM} segs={progressSegs} />}
-      {exitPanel && <ExitPanel name={exitPanel.name} distance={exitPanel.distance} />}
+      {exitPanel && !junction && <ExitPanel name={exitPanel.name} distance={exitPanel.distance} />}
 
       {camera === 'overview' && route && (
         <button className="drive-overview-chip" onClick={() => setCamera('follow')}>
@@ -1457,7 +1474,7 @@ function useSignsBelowStack(stackRef: RefObject<HTMLElement | null>, signsRef: R
     if (!stack || !signs) return
     let bottom = 0
     // offsetTop 은 움직이는 중(transform)이어도 실제 자리라서 흔들리지 않아요
-    stack.querySelectorAll<HTMLElement>(':scope > .nav-card, :scope > .lane-strip, .drive-stack__side > *').forEach((el) => {
+    stack.querySelectorAll<HTMLElement>(':scope > .nav-card, :scope > .lane-strip, :scope > .junction-view, .drive-stack__side > *').forEach((el) => {
       bottom = Math.max(bottom, el.offsetTop + el.offsetHeight)
     })
     const push = bottom > 0 ? `${Math.round(stack.offsetTop + bottom + 10)}px` : '0px'
