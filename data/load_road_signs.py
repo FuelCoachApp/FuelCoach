@@ -79,16 +79,20 @@ WORDS = [
     (re.compile(r"굽은\s*도로|굽은도로|커브"), "CURVE"),
     (re.compile(r"내리막"), "DOWNHILL"),
     (re.compile(r"오르막"), "UPHILL"),
-    (re.compile(r"과속\s*방지\s*턱"), "BUMP"),
+    (re.compile(r"과[속석]\s*방지\s*[턱택]"), "BUMP"),  # '과석방지턱' · '과속방지택' 같은 오타도
 ]
 LABEL = {"CURVE": "앞 급커브", "UPHILL": "앞 오르막", "DOWNHILL": "앞 내리막"}
 
 
 def kind_of(code, desc):
-    """설명 글자가 있으면 그걸 먼저 믿어요 (번호 체계가 기관마다 조금 달라서)"""
-    for pattern, kind in WORDS:
-        if desc and pattern.search(desc):
-            return kind
+    """설명 글자가 있으면 그것만 믿어요 (번호 칸에 기관 자체 일련번호를 넣은 곳이 있어서).
+    설명이 있는데 굽은도로 · 오르막 · 내리막 · 과속방지턱이 아니면 번호가 111~114 · 129 여도 넣지 않아요
+    (예: '114 대형버스진입금지', '112 양측방통행', '129 최고속도제한 30'). 번호는 설명이 비었을 때만 봐요"""
+    if desc:
+        for pattern, kind in WORDS:
+            if pattern.search(desc):
+                return kind
+        return None
     return CODES.get(code)
 
 
