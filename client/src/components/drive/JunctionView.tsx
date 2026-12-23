@@ -330,9 +330,10 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
     line(offset(approach, mainW / 2), 0.2, WHITE)
     for (let k = 1; k < main; k++) line(offset(approach, -mainW / 2 + k * LANE_W), 0.15, WHITE, DASH)
   }
+  // 계속 가는 길은 이음선을 감추려고 갈림 12m 앞부터 바닥을 겹쳐 그렸어요 — 차선은 갈림 지점부터만
   for (const [c, n, w] of [
     [goC, go, goW],
-    [otherC, other, otherW],
+    [otherC.filter((p) => p[1] >= 0), other, otherW],
   ] as const) {
     line(offset(c, -w / 2), 0.2, WHITE)
     line(offset(c, w / 2), 0.2, WHITE)
@@ -365,14 +366,17 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
   /* ---------- 노면 색깔 유도선 ---------- */
   const laneAt = (y: number) => (exitLike ? s * (mainW / 2 + (goW * Math.max(0.35, taper(y))) / 2) : s * (mainW / 2 - goW / 2))
   if (lineColor) {
-    const before = approach.map((p) => [p[0] + laneAt(p[1]), p[1]] as XY)
+    const before = offset(approach, (i) => laneAt(approach[i][1]))
     line([...before, ...cut(goC, 0, 200)], 0.45, lineColor)
   }
 
-  /* ---------- 파란 화살표: 길 위에 떠 있는 입체 화살표 (길 그림자 → 두께 → 윗면) ---------- */
+  /* ---------- 파란 화살표: 길 위에 떠 있는 입체 화살표 (그림자 → 두께 → 윗면) ----------
+     윗면은 차로 가운데 길 바로 위(z 0)에 그리고, 두께 · 그림자를 아래로 내려 떠 있어 보이게 해요
+     (윗면을 1m 띄우면 원근 때문에 오른쪽 차로에서는 바깥으로 밀려 보여요) */
   {
-    const lead = approach.filter((p) => p[1] < 0).map((p) => [p[0] + laneAt(p[1]), p[1]] as XY)
-    const center = smooth(resample([...lead, ...cut(goC, 2, 17)], 1), 8)
+    const appIn = approach.filter((p) => p[1] < 0)
+    const lead = offset(appIn, (i) => laneAt(appIn[i][1])) // 차로 가운데: 길 방향에 수직으로
+    const center = smooth(resample([...lead, ...cut(goC, 2, 17)], 1), 4)
     if (center.length > 10) {
       const HALF = 0.8 // 몸통 폭 1.6m (차로의 절반쯤)
       const HEAD_L = 7.5
@@ -406,16 +410,19 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
         P.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])))
         ctx.closePath()
       }
-      outlineAt(0.02)
+      ctx.save()
+      ctx.filter = 'blur(2px)'
+      outlineAt(-0.8)
       ctx.fillStyle = 'rgba(0,0,0,0.22)'
       ctx.fill()
-      outlineAt(0.75)
+      ctx.restore()
+      outlineAt(-0.35)
       ctx.fillStyle = '#123f95'
       ctx.fill()
       const top = ctx.createLinearGradient(0, H, 0, horizon)
       top.addColorStop(0, '#2a7cf0')
       top.addColorStop(1, '#5aaeff')
-      outlineAt(1.1)
+      outlineAt(0.03)
       ctx.fillStyle = top
       ctx.fill()
       ctx.lineJoin = 'round'
