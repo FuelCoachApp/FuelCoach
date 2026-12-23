@@ -137,7 +137,7 @@ export function laneCountOf(t: Record<string, string>, dir: Dir) {
  * 경로 위 점 p 에서 진행 방향 heading 으로 달리는 도로 고르기 — p 에서 maxD m 안, 방향 40° 안으로 나란한 도로 중 가장 가까운 것
  * @param endNear 주면 그 도로가 이 점(교차로) 35m 안에서 끝나야 해요 (차로 화살표는 교차로 앞에서 끊긴 도로에 달아요)
  */
-function pickWay(ways: OsmWay[], p: LngLat, heading: number, maxD: number, endNear?: LngLat) {
+function pickWay(ways: OsmWay[], p: LngLat, heading: number, maxD: number, endNear?: LngLat, maxAngle = 40) {
   let best: { d: number; way: OsmWay; dir: Dir } | null = null
   for (const w of ways) {
     const g = (w.geometry ?? []).map((n) => [n.lon, n.lat] as LngLat)
@@ -148,8 +148,8 @@ function pickWay(ways: OsmWay[], p: LngLat, heading: number, maxD: number, endNe
       if (d > maxD) continue
       const b = bearingDeg(g[i], g[i + 1])
       let dir: Dir
-      if (angleDiff(b, heading) < 40 && tags.oneway !== '-1') dir = 'fw'
-      else if (angleDiff(b, heading + 180) < 40 && tags.oneway !== 'yes' && tags.oneway !== '1' && !isOneway(tags)) dir = 'bw'
+      if (angleDiff(b, heading) < maxAngle && tags.oneway !== '-1') dir = 'fw'
+      else if (angleDiff(b, heading + 180) < maxAngle && tags.oneway !== 'yes' && tags.oneway !== '1' && !isOneway(tags)) dir = 'bw'
       else continue
       if (endNear && distanceM(dir === 'fw' ? g[g.length - 1] : g[0], endNear) > 35) continue
       if (!best || d < best.d) best = { d, way: w, dir }
@@ -174,8 +174,14 @@ const hasTurnTag = (w: OsmWay) => !!(w.tags && (w.tags['turn:lanes'] || w.tags['
  *   표준노드링크는 방향마다 그 차도 위에 따로 그려져 있어서 경로선과 가까워요. 12m 로 좁게 봐서 옆 측도(1차로라 데이터에 없음)에서
  *   본선 차로 수를 잘못 집지 않게 해요
  */
-function pickRoad(ways: OsmWay[], p: LngLat, heading: number) {
-  return pickWay(ways.filter(isOfficial), p, heading, 12) ?? pickWay(ways.filter((w) => !isOfficial(w)), p, heading, 15)
+function pickRoad(ways: OsmWay[], p: LngLat, heading: number, wideOfficialM = 0) {
+  const official = ways.filter(isOfficial)
+  return (
+    pickWay(official, p, heading, 12) ??
+    pickWay(ways.filter((w) => !isOfficial(w)), p, heading, 15) ??
+    // 경로선(카카오)이 공식 링크와 12m 넘게 떨어져 그려진 큰길: 거의 나란한(20° 안) 공식 링크를 조금 더 멀리까지 (부르는 쪽이 옆길이 아닐 때만 켜요)
+    (wideOfficialM > 12 ? pickWay(official, p, heading, wideOfficialM, undefined, 20) : null)
+  )
 }
 
 /**
@@ -415,7 +421,9 @@ function localWaysNear(p: LngLat) {
 export function currentRoadLanes(
   pos: LngLat,
   heading: number | null,
-): { count: number; name?: string; arrows?: LaneArrow[]; assumed?: boolean; speedLimit?: number | null } | null {
+  /** 공식 링크를 12m 넘어 이만큼까지도 찾아요 (고가 · 지하차도 옆길처럼 본선 옆 측도를 달릴 때는 주지 마세요) */
+  opts: { wideOfficialM?: number } = {},
+): { count: number; name?: string; arrows?: LaneArrow[]; assumed?: boolean; speedLimit?: number | null; matchM?: number; src?: 'moct' | 'osm' } | null {
   if (heading === null) return null
   if (tileIndex === undefined) {
     void loadLaneIndex() // 다 받으면 subscribeLaneData 로 알려요
@@ -428,7 +436,7 @@ export function currentRoadLanes(
   if (missing.includes(tileKeyOf(pos))) return null
   const ways = localWaysNear(pos)
   // 차로 수: 표준노드링크(공식) → 오픈스트리트맵
-  const road = pickRoad(ways, pos, heading)
+  const road = pickRoad(ways, pos, heading, opts.wideOfficialM ?? 0)
   // 화살표: 이 길에 오픈스트리트맵 차로 화살표 데이터가 있으면 (번영로처럼)
   const marked = pickWay(ways.filter(hasTurnTag), pos, heading, 18)
   const tag = marked ? turnTagOf(marked.way.tags ?? {}, marked.dir) : undefined
@@ -442,8 +450,10 @@ export function currentRoadLanes(
     ? maxspeedOf(road.way.tags) ??
       maxspeedOf(pickWay(ways.filter((w) => maxspeedOf(w.tags) !== null), pos, heading, 8)?.way.tags)
     : null
-  if (!count) return { count: 1, assumed: true, speedLimit }
-  return { count, name: road?.way.tags?.name ?? marked?.way.tags?.name, arrows: arrows && arrows.length >= 2 ? arrows : undefined, speedLimit }
+  // matchM · src: 찾은 길이 경로선에서 몇 m 떨어졌는지 · 어느 데이터인지 (모의 주행 화면 아래 확인용)
+  const match = road ? { matchM: Math.round(road.d), src: isOfficial(road.way) ? ('moct' as const) : ('osm' as const) } : {}
+  if (!count) return { count: 1, assumed: true, speedLimit, ...match }
+  return { count, name: road?.way.tags?.name ?? marked?.way.tags?.name, arrows: arrows && arrows.length >= 2 ? arrows : undefined, speedLimit, ...match }
 }
 
 /* ---------- 교차로 차로 안내 ---------- */

@@ -11,6 +11,8 @@ export default defineConfig(({ mode }) => {
   }
   return {
     plugins: [react(), laneDataPlugin()],
+    // 어느 커밋으로 만든 화면인지 (모의 주행 화면 아래에 작게 — 열어 둔 탭이 예전 버전인지 바로 알 수 있게)
+    define: { __BUILD_ID__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA ?? 'dev').slice(0, 7)) },
     server: { port: 5173 },
   }
 })

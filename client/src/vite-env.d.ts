@@ -13,3 +13,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** 빌드한 커밋 (Vercel: 커밋 앞 7자리, 내 컴퓨터: dev) — vite.config.ts define */
+declare const __BUILD_ID__: string

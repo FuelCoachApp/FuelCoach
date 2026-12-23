@@ -487,6 +487,15 @@
   top: calc(var(--safe-top) + 132px);
   z-index: 11;
 }
+/* 모의 주행 상태 아래 작은 줄: 빌드 · 지금 길 차로 데이터 */
+.drive-status__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 500;
+  opacity: 0.65;
+  text-align: center;
+}
 /* 화면 위 상태 안내 (위치 찾는 중, 재탐색 중 등) */
 .drive-status {
   position: absolute;

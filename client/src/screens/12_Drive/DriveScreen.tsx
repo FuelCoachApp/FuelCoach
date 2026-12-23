@@ -537,10 +537,13 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 지금 달리는 도로의 차로 수 (약 10m · 10° 움직일 때마다, 근처 차로 타일을 새로 받았을 때 다시 찾아요)
   const lanesVer = useSyncExternalStore(subscribeLaneData, laneDataVersion)
   const laneRoadKey = shownPos && shownHeading !== null && shownHeading !== undefined ? `${shownPos[0].toFixed(4)},${shownPos[1].toFixed(4)},${Math.round(shownHeading / 10)}` : ''
+  // 고가도로 · 지하차도 옆길(카카오 안내 16 · 17)로 들어선 뒤 다음 안내까지: 본선 옆 측도라서 공식 링크를 넓게 찾지 않아요
+  //   (넓게 찾으면 옆 본선 차로 수를 집어요)
+  const onSideRoad = !!geo && geo.guides.some((g, i) => (g.type === 16 || g.type === 17) && g.alongM <= myAlong && (geo.guides[i + 1]?.alongM ?? Infinity) > myAlong)
   const roadLanesNow = useMemo(
-    () => (laneRoadKey && shownPos ? currentRoadLanes(shownPos, shownHeading ?? null) : null),
+    () => (laneRoadKey && shownPos ? currentRoadLanes(shownPos, shownHeading ?? null, { wideOfficialM: onSideRoad ? 0 : 20 }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lanesVer, laneRoadKey],
+    [lanesVer, laneRoadKey, onSideRoad],
   )
   // 교차로 안 · 링크가 끊긴 곳에서 잠깐(30m) 데이터를 못 찾으면 바로 1차로로 바꾸지 않고 직전 차로를 이어서 보여 줘요
   //   (방향이 30° 넘게 바뀌면 — 돌았으면 — 바로 새 길로)
@@ -1187,13 +1190,18 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   /* ---------- 화면 아래 상태 안내 ---------- */
   const liveText = liveStatusText(live.status)
-  let status: { text: string; warn?: boolean; simLink?: boolean } | null = null
+  let status: { text: string; warn?: boolean; simLink?: boolean; sub?: string } | null = null
   if (liveText) status = { text: liveText, warn: live.status !== 'locating' && live.status !== 'waiting-path', simLink: !sim && import.meta.env.DEV && live.status !== 'locating' }
   else if (dr) status = { text: 'GPS 신호가 약해요 · 터널이나 지하차도에서는 위치를 추정해서 안내해요', warn: false }
   else if (routeError) status = { text: `경로를 못 불러왔어요 · ${routeError}`, warn: true }
   else if (routeLoading) status = { text: route ? '경로를 다시 찾는 중이에요…' : '경로를 찾는 중이에요…' }
   else if (toast) status = { text: toast }
-  else if (sim) status = { text: '모의 주행 중 · 기록에 남지 않아요' }
+  else if (sim) {
+    // 모의 주행: 어느 빌드인지 · 지금 길 차로 데이터를 찾았는지 작게 (차로 띠가 안 뜰 때 원인을 바로 알 수 있게)
+    const r = roadLanesNow
+    const laneInfo = !r ? '차로 데이터 찾는 중' : r.assumed ? `차로 데이터 없음${r.matchM !== undefined ? ` (${r.src === 'moct' ? '공식' : 'OSM'} ${r.matchM}m)` : ' (가까운 공식 도로 없음)'}` : `차로 ${r.count} (${r.src === 'moct' ? '공식' : 'OSM'} ${r.matchM ?? '?'}m)`
+    status = { text: '모의 주행 중 · 기록에 남지 않아요', sub: `빌드 ${__BUILD_ID__} · ${laneInfo}` }
+  }
 
   // 단속카메라 빨간 깜빡임 (hooks/useCameraFlash): 카메라 600m 안에서 제한속도를 넘을 때만, 줄일 때까지 계속
   const overspeed = useCameraFlash(upcoming, live.displayKmh)
@@ -1487,6 +1495,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       {status && (
         <div className={`drive-status ${status.warn ? 'drive-status--warn' : ''}`} style={sim ? { bottom: 'calc(266px + env(safe-area-inset-bottom))' } : undefined} role="status">
           {status.text}
+          {status.sub && <small className="drive-status__sub">{status.sub}</small>}
           {status.simLink && <Link to="/drive?sim=1" replace>모의 주행으로 보기</Link>}
         </div>
       )}
