@@ -147,11 +147,17 @@ python load_car_models.py discontinued_cars.csv                                 
    ```bash
    python load_road_signs.py raw/파일이름.csv --dry-run
    ```
+   `data/.env` 에 `MONGODB_URI` 가 있으면 DB를 읽기만 해서 `[비교] 새로 넣을 표지 N개 / 이미 있어서 그대로 둠 … / 15m 안에 같은 종류가 있어서 건너뜀 …` 과 늘어날 DB 크기도 보여 줘요.
 3. 넣기 (여러 번 돌려도 중복이 생기지 않아요)
    ```bash
    python load_road_signs.py raw/파일이름.csv
    python load_road_signs.py raw/파일이름.csv --types CURVE,DOWNHILL,UPHILL   # 과속방지턱은 빼고
    ```
+   **DB에 이미 있는 지점은 건드리지 않고 없는 표지만 넣어요** (2026-12):
+   - 같은 표지(데이터셋 + 관리번호)가 이미 있으면 새 CSV 값이 달라도 그대로 둬요 — 직접 손본 라벨 · 위치가 지켜져요
+   - 관리번호가 달라도 같은 종류 지점이 15m 안에 이미 있으면 같은 것으로 보고 건너뛰어요
+   - 예전처럼 새 CSV 값으로 덮어쓰려면 `--update`
+   - 읽은 줄이 딱 5만 줄이면 경고가 나와요 (화면 표에서 받아 잘린 파일)
 
 - 표지 설명 글자(`굽은도로` · `오르막` · `내리막` · `과속방지턱`)로 먼저 찾고, 없으면 번호(111~114 굽은도로, 129 과속방지턱)로 찾아요.
 - 굽은도로는 `CURVE`(목표 속도 시속 40km), 오르막 · 내리막은 `UPHILL` · `DOWNHILL`, 과속방지턱은 `BUMP` 로 들어가요.
@@ -247,8 +253,8 @@ python load_car_models.py discontinued_cars.csv                                 
 
 ### 주의 표지(굽은도로 · 오르막 · 내리막 · 과속방지턱) — `load_road_signs.py --all`
 1. 공공데이터포털 **전국도로안전표지표준데이터**(15028194) CSV
-2. `python load_road_signs.py raw/받은파일.csv --all --dry-run` 으로 개수 확인 → `--dry-run` 빼고 다시 (DB에 넣어요, 여러 번 돌려도 중복 안 생김)
-3. 서버가 길찾기 때 경로 둘레 표지만 꺼내 써요 — 앱은 고칠 것 없어요
+2. `python load_road_signs.py raw/받은파일.csv --all --dry-run` 으로 개수 확인 → `--dry-run` 빼고 다시 (DB에 없는 표지만 넣어요, 천안 등 이미 있는 것은 그대로, 여러 번 돌려도 중복 안 생김)
+3. 서버가 길찾기 때 경로를 1.5km 토막으로 나눠 토막 둘레 표지만 꺼내 써요 (긴 경로도 가벼워요) — 앱은 고칠 것 없어요
 
 ## 경기도로 넓히기
 

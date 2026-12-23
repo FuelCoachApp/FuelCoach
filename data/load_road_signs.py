@@ -12,17 +12,27 @@
 
 사용법 (data 폴더에서, 가상환경 켠 상태):
     python load_road_signs.py raw/도로안전표지.csv --dry-run   # 미리보기 (천안 표지 수, 종류별 개수)
-    python load_road_signs.py raw/도로안전표지.csv             # DB에 넣기 (여러 번 돌려도 중복 안 생김)
+    python load_road_signs.py raw/도로안전표지.csv             # DB에 넣기 (없는 표지만 넣어요, 여러 번 돌려도 중복 안 생김)
     python load_road_signs.py raw/도로안전표지.csv --types CURVE,DOWNHILL,UPHILL   # 방지턱은 빼고
     python load_road_signs.py raw/도로안전표지.csv --all --dry-run   # 전국 (천안만 거르지 않아요) — 미리보기
     python load_road_signs.py raw/도로안전표지.csv --all             # 전국을 DB에 넣기 (서버가 경로 둘레 표지만 꺼내 써요)
     python load_road_signs.py raw/도로안전표지.csv --region 경기 --dry-run   # 경기도 — 미리보기
     python load_road_signs.py raw/도로안전표지.csv --region 경기             # 경기도를 DB에 더 넣기 (천안 것은 그대로 남아요)
+
+DB에 이미 있는 지점은 건드리지 않아요 (2026-12 바뀜)
+  - 같은 표지(데이터셋 + 관리번호)가 이미 있으면 새 CSV 값이 달라도 덮어쓰지 않고 건너뛰어요
+  - 관리번호가 달라도 같은 종류 지점이 15m 안에 이미 있으면 같은 것으로 보고 건너뛰어요
+    (직접 손본 지점 · 예전 파일과 관리번호가 바뀐 표지를 지키려고)
+  - 예전처럼 같은 표지를 새 CSV 값으로 덮어쓰려면 --update
+  - --dry-run 도 data/.env 에 MONGODB_URI 가 있으면 DB를 읽기만 해서 '새로 들어갈 개수'를 미리 보여 줘요
 """
 import argparse
 import hashlib
+import math
+import os
 import re
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pandas as pd
 
@@ -146,6 +156,103 @@ def build_docs(df, want, bbox=True):
     return docs, skipped, swapped, other, seen_codes
 
 
+NEAR_M = 15  # 같은 종류 지점이 이 거리 안에 이미 있으면 같은 것으로 봐요
+_CELL = 0.0002  # 격자 한 칸 (위도 약 22m) — 이웃 칸까지 보면 15m 안은 다 찾아요
+
+
+def _cell(lng, lat):
+    return (math.floor(lng / (_CELL * 1.3)), math.floor(lat / _CELL))  # 경도 1도가 위도 1도보다 짧아서 1.3배
+
+
+def _dist_m(a, b):
+    lat = math.radians((a[1] + b[1]) / 2)
+    dx = math.radians(b[0] - a[0]) * math.cos(lat) * 6371008.8
+    dy = math.radians(b[1] - a[1]) * 6371008.8
+    return math.hypot(dx, dy)
+
+
+def pick_new(docs, collection, types):
+    """DB에 없는 표지만 골라요. DB는 읽기만 해요.
+    돌려주는 것: (새로 넣을 것, 같은 표지가 있어서 건너뜀 수, 가까이에 같은 종류가 있어서 건너뜀 수)"""
+    ids, grid = set(), {}
+    fields = {"type": 1, "location.coordinates": 1, "source.dataset": 1, "source.sourceId": 1}
+    for e in collection.find({"type": {"$in": sorted(types)}}, fields):
+        src = e.get("source") or {}
+        if src.get("dataset") and src.get("sourceId"):
+            ids.add((src["dataset"], src["sourceId"]))
+        c = (e.get("location") or {}).get("coordinates")
+        if c and len(c) == 2:
+            grid.setdefault((e["type"], _cell(*c)), []).append(c)
+
+    new, same, near, taken = [], 0, 0, set()
+    for d in docs:
+        key = (d["source"]["dataset"], d["source"]["sourceId"])
+        if key in taken:  # CSV 안에 같은 관리번호가 두 줄이면 한 번만
+            continue
+        taken.add(key)
+        if key in ids:
+            same += 1
+            continue
+        c = d["location"]["coordinates"]
+        cx, cy = _cell(*c)
+        if any(
+            _dist_m(c, q) <= NEAR_M
+            for dx in (-1, 0, 1)
+            for dy in (-1, 0, 1)
+            for q in grid.get((d["type"], (cx + dx, cy + dy)), ())
+        ):
+            near += 1
+            continue
+        new.append(d)
+    return new, same, near
+
+
+def insert_new(docs, collection, batch=1000):
+    """새 지점만 넣어요 (기존 문서는 건드리지 않아요)"""
+    from pymongo.errors import BulkWriteError
+
+    now = datetime.now(timezone.utc)
+    inserted = 0
+    for i in range(0, len(docs), batch):
+        part = [{**d, "createdAt": now, "updatedAt": now} for d in docs[i : i + batch]]
+        try:
+            inserted += len(collection.insert_many(part, ordered=False).inserted_ids)
+        except BulkWriteError as e:
+            inserted += e.details.get("nInserted", 0)
+            print(f"[경고] {len(e.details.get('writeErrors', []))}개는 못 넣었어요: {e.details['writeErrors'][0].get('errmsg')}")
+        print(f"  … {min(i + batch, len(docs))}/{len(docs)}")
+    collection.create_index([("location", "2dsphere")])
+    collection.create_index([("source.dataset", 1), ("source.sourceId", 1)])
+    return inserted
+
+
+def size_mb(docs):
+    """DB에서 차지할 대략 크기 (문서 + 색인 여유 40%)"""
+    try:
+        import bson
+
+        raw = sum(len(bson.encode({**d, "createdAt": d["source"]["fetchedAt"], "updatedAt": d["source"]["fetchedAt"]})) for d in docs)
+    except Exception:
+        raw = 330 * len(docs)
+    return raw * 1.4 / 1024 / 1024
+
+
+def open_db(required):
+    """data/.env 에 MONGODB_URI 가 없으면 (미리보기일 때) None"""
+    from dotenv import load_dotenv
+
+    load_dotenv(Path(__file__).with_name(".env"))
+    if not required and not os.getenv("MONGODB_URI"):
+        return None
+    try:
+        return get_collection()
+    except Exception as e:
+        if required:
+            raise
+        print(f"[알림] DB에 연결하지 못해 '새로 들어갈 개수'는 못 봤어요 ({type(e).__name__}). Atlas 접속 허용 IP를 확인해 주세요.")
+        return None
+
+
 def main():
     parser = argparse.ArgumentParser(description="도로안전표지 CSV → coaching_points (굽은도로 · 오르막 · 내리막 · 과속방지턱)")
     parser.add_argument("csv", help="CSV 파일 경로 (예: raw/도로안전표지.csv)")
@@ -153,11 +260,14 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="DB에 넣지 않고 미리보기만")
     parser.add_argument("--all", action="store_true", help="전국 (천안만 거르지 않아요)")
     parser.add_argument("--region", choices=sorted(REGIONS), help="이 지역만 (예: 경기). 없으면 천안")
+    parser.add_argument("--update", action="store_true", help="이미 있는 같은 표지도 새 CSV 값으로 덮어쓰기 (기본은 없는 것만 넣어요)")
     args = parser.parse_args()
     want = {t.strip().upper() for t in args.types.split(",") if t.strip()}
 
     df = read_csv(args.csv)
     print(f"[읽기] 전체 {len(df)}행, 컬럼 {len(df.columns)}개")
+    if len(df) in (50000, 49999, 50001):
+        print("[경고] 딱 5만 줄이에요. 공공데이터포털 화면(그리드)에서 받으면 5만 건에서 잘려요 → '전체 파일' CSV를 다시 받아 주세요.")
     if args.all:
         print("[지역] 전국")
     elif args.region:
@@ -184,11 +294,28 @@ def main():
     for d in docs[:3]:
         print("  예시:", d["type"], d["location"]["coordinates"], d["attrs"])
 
+    if args.update:
+        if args.dry_run:
+            print(f"[미리보기] --dry-run이라 DB에는 넣지 않았어요. (전부 넣으면 약 {size_mb(docs):.0f}MB)")
+            return
+        inserted, updated = save(docs, get_collection())
+        print(f"[저장] 새로 넣음 {inserted}개, 기존 표지 덮어씀 {updated}개 (--update)")
+        return
+
+    collection = open_db(required=not args.dry_run)
+    if collection is None:
+        print(f"[미리보기] --dry-run이라 DB에는 넣지 않았어요. (전부 새로 들어가면 약 {size_mb(docs):.0f}MB)")
+        return
+    new, same, near = pick_new(docs, collection, want)
+    print(f"[비교] 새로 넣을 표지 {len(new)}개 / 이미 있어서 그대로 둠 {same}개 / {NEAR_M}m 안에 같은 종류가 있어서 건너뜀 {near}개")
+    if new:
+        counts = pd.Series([d["type"] for d in new]).value_counts()
+        print("[새 표지 종류]", ", ".join(f"{k} {v}개" for k, v in counts.items()), f"· DB 약 {size_mb(new):.0f}MB 늘어요")
     if args.dry_run:
         print("[미리보기] --dry-run이라 DB에는 넣지 않았어요.")
         return
-    inserted, updated = save(docs, get_collection())
-    print(f"[저장] 새로 넣음 {inserted}개, 기존 표지 갱신 {updated}개")
+    inserted = insert_new(new, collection)
+    print(f"[저장] 새로 넣음 {inserted}개 · 기존 지점은 하나도 바꾸지 않았어요")
 
 
 if __name__ == "__main__":
