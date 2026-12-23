@@ -409,24 +409,62 @@ export type LaneHint = {
   count?: number
 }
 
+/** 도로 이름 비교용 정규화 (공백 · 숫자 접미 공백 정리) */
+const normRoadName = (name: string) => name.replace(/\s+/g, '').trim()
+
 /**
- * 지금 자리에서 안내 지점까지 같은 길(꺾임 없이)로 가는지 — 차로 안내는 그 교차로로 들어가는 길 위에서만 보여 줘요
- *   안내 없이 꺾이는 길(카카오가 '직진'으로 보는 굽은 길 · 이름이 이어지는 길)을 지나야 하면, 지금 길에서 다음 교차로 차로를 보여 주면
- *   지금 눈앞 길과 안 맞았어요 (예: 앞에서 오른쪽으로 꺾어 들어간 뒤 290m 앞 좌회전인데 지금 길에 좌회전 차로를 그림)
+ * 지금 자리에서 안내 지점까지 같은 길(꺾임 · 도로 전환 없이)로 가는지 — 차로 안내는 그 교차로로 들어가는 길 위에 올라섰을 때만 보여 줘요
+ *   1) 현재 도로 이름과 교차로 진입 도로 이름이 다르면(예: 장안로 → 이목로) 아직 진입 전 → false (교차로 60m 안은 구간 경계 오차 허용)
+ *   2) 경로 중간에 급격히 꺾이는 지점(15m 사이 25° 이상)이나 최종 진입 방향과 35° 넘게 다른 구간이 있으면 → false
+ *   3) 현재 차 진행 방향이 아직 교차로 진입 방향과 35° 넘게 어긋나 있으면(직전 회전 중) → false
  */
-export function onApproachRoad(path: LngLat[], cum: number[], fromM: number, toM: number, maxTurnDeg = 45) {
-  if (toM - fromM <= 35) return true
-  const ref = bearingDeg(pointAlong(path, cum, toM - 35).point, pointAlong(path, cum, toM - 5).point)
-  for (let m = fromM; m < toM - 35; m += 15) {
-    const b = bearingDeg(pointAlong(path, cum, m).point, pointAlong(path, cum, Math.min(m + 20, toM - 5)).point)
+export function onApproachRoad(
+  path: LngLat[],
+  cum: number[],
+  fromM: number,
+  toM: number,
+  opts: {
+    maxTurnDeg?: number
+    kinkDeg?: number
+    currentHeading?: number | null
+    roads?: RouteResult['roads']
+  } = {},
+) {
+  const maxTurnDeg = opts.maxTurnDeg ?? 35
+  const kinkDeg = opts.kinkDeg ?? 25
+  const dist = toM - fromM
+  if (dist <= 25) return true
+  const refStart = Math.max(0, toM - 35)
+  const refEnd = Math.max(refStart + 5, toM - 5)
+  const ref = bearingDeg(pointAlong(path, cum, refStart).point, pointAlong(path, cum, refEnd).point)
+
+  // 현재 차가 아직 직전 교차로 회전 중이거나 다른 방향 길 위에 있으면 다음 교차로 차로를 미리 띄우지 않아요
+  if (opts.currentHeading != null && angleDiff(opts.currentHeading, ref) > maxTurnDeg) return false
+
+  // 현재 달리는 도로와 교차로 진입 도로의 이름이 다르면 아직 그 길에 들어서기 전이에요
+  if (opts.roads?.length && dist > 60) {
+    const curName = normRoadName(roadNameAt(opts.roads, cum, fromM))
+    const targetName = normRoadName(roadNameAt(opts.roads, cum, Math.max(0, toM - 15)))
+    if (curName && targetName && curName !== targetName) return false
+  }
+
+  let prevB: number | null = null
+  const endM = Math.max(fromM, toM - 25)
+  for (let m = fromM; m <= endM; m += 12) {
+    const b = bearingDeg(pointAlong(path, cum, m).point, pointAlong(path, cum, Math.min(m + 15, toM - 5)).point)
     if (angleDiff(b, ref) > maxTurnDeg) return false
+    if (prevB !== null && angleDiff(b, prevB) > kinkDeg) return false
+    prevB = b
   }
   return true
 }
 
-/** 차로 그림을 보여 줄 거리 (고속도로 쪽은 더 멀리서부터) */
-export function laneShowM(g: GuideOnPath) {
-  return g.group === 'highway' || g.turn === 'toll' ? 1200 : 600
+/** 차로 그림을 보여 줄 거리 (고속도로 · 톨게이트는 멀리서부터, 시내는 속도에 맞춰 너무 이르지 않게) */
+export function laneShowM(g: GuideOnPath, speedKmh = 0) {
+  if (g.group === 'highway' || g.turn === 'toll') return speedKmh >= 80 ? 1200 : 1000
+  if (speedKmh >= 80) return 500
+  if (speedKmh >= 60) return 400
+  return 300
 }
 
 /* ---------- 긴 직진 · 도로 이름 ---------- */

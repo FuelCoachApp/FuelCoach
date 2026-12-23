@@ -522,8 +522,17 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [laneKey, laneNear])
   // 차로 정보가 없는 곳은 차로 안내(카드 차로 줄 · 차로 음성)를 하지 않고 위 회전 안내만 해요
-  // 그 교차로로 들어가는 길 위에 있을 때만 (안내 없이 꺾이는 길을 아직 안 지났으면 지금 길 차로를 보여 줘요 — onApproachRoad)
-  const approach = !!guide && !!geo && !!route && guideDist <= 1500 && onApproachRoad(route.path, geo.cum, myAlong, guide.alongM)
+  // 그 교차로로 들어가는 길 위에 올라섰을 때만 (도로 이름이 바뀌거나 꺾이는 지점을 아직 안 지났으면 미리 띄우지 않아요 — onApproachRoad)
+  const approach =
+    !!guide &&
+    !!geo &&
+    !!route &&
+    guideDist > 0 &&
+    guideDist <= 1500 &&
+    onApproachRoad(route.path, geo.cum, myAlong, guide.alongM, {
+      currentHeading: shownHeading ?? null,
+      roads: route.roads,
+    })
   const laneRaw = guide && approach && osmLane?.key === laneKey ? osmLane.hint : null
   // 지금 달리는 도로의 차로 수 (약 10m · 10° 움직일 때마다, 근처 차로 타일을 새로 받았을 때 다시 찾아요)
   const lanesVer = useSyncExternalStore(subscribeLaneData, laneDataVersion)
@@ -597,7 +606,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   //   차로 수를 알면 그 수로 다시 그려요 (예: 4차로 길에서 옆길로 빠질 때 1 · 2 · 3차로는 회색, 4차로만 초록)
   //   그래도 1차로뿐이면 고를 차로가 없어서 차로 안내를 하지 않아요 (칸 하나만 덩그러니 뜨던 것)
   const laneFor = (() => {
-    if (guide?.turn === 'toll') return tollLane
+    if (guide?.turn === 'toll') return approach ? tollLane : null
     if (!laneRaw || !guide) return laneRaw
     let h = laneRaw
     // 교차로 추정 상태인데 현재 접근 도로에 실제 OSM 노면 화살표(직진+좌회전 등)가 있으면 그 화살표를 우선 써요
@@ -605,19 +614,21 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       const fromRoad = laneHintFromArrows(roadLanes.arrows, guide.turn)
       if (fromRoad) h = fromRoad
     }
-    if (h.estimated && roadLanes && !roadLanes.assumed && roadLanes.count > h.lanes.length) {
+    // 교차로 바로 앞에서 차로 수를 못 찾아 1차로로 짐작했을 때만 현재 같은 도로 차로 수로 보완해요
+    if (h.estimated && h.lanes.length < 2 && roadLanes && !roadLanes.assumed && roadLanes.count >= 2) {
       h = estimatedLaneHint(roadLanes.count, guide.turn, { sharedThrough: h.sharedThrough }) ?? h
     }
     return h.lanes.length >= 2 ? h : null
   })()
-  const lane = guide && guideDist <= laneShowM(guide) ? laneFor : null
+  const showLaneM = guide ? laneShowM(guide, live.speedKmh) : 0
+  const lane = guide && approach && guideDist > 0 && guideDist <= showLaneM ? laneFor : null
   // 차로 표시 (티맵처럼 교차로 앞에서만 — 평소엔 숨겨요)
-  //   1) 회전 · 분기 안내 앞(시내 600m · 고속도로 1.2km): 갈 차로를 초록색으로 (차로 데이터가 있을 때)
+  //   1) 회전 · 분기 안내 앞(시내 300~500m · 고속도로 1~1.2km, 접근 도로 진입 후): 갈 차로를 초록색으로
   //   2) 그 밖에 직진으로 지나가는 교차로: 지금 달리는 길에 차로 화살표 데이터(교차로 앞 노면 화살표)가 있으면
   //      직진 차로를 초록색으로. 모든 차로가 직진이면 차로를 고를 필요가 없어서 안 보여 줘요
   //   회전 안내 앞인데 차로 데이터가 없으면 직진 차로를 잘못 켜지 않도록 아무것도 안 보여 줘요
   const fillLanes = (ls: readonly LaneArrow[]) => ls.map((l) => (l === 'none' ? 'up' : l))
-  const turnAhead = !!guide && (guide.group === 'turn' || guide.group === 'highway') && guide.turn !== 'straight' && guideDist <= laneShowM(guide) && approach
+  const turnAhead = !!guide && (guide.group === 'turn' || guide.group === 'highway') && guide.turn !== 'straight' && guideDist > 0 && guideDist <= showLaneM && approach
   const straightLanes = (() => {
     if (turnAhead || lane || !roadLanes?.arrows || roadLanes.arrows.length < 2 || roadLanes.arrows.length > 10) return null
     const ls = fillLanes(roadLanes.arrows)
