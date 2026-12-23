@@ -1384,8 +1384,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       {cardLanes && (
         <LaneStrip lanes={cardLanes.lanes} active={cardLanes.active} text={cardLanes.text} color={guideLine?.color} hipass={'hipass' in cardLanes && cardLanes.hipass} bottom />
       )}
-      <SearchFab small onClick={() => setPicker('dest')} style={{ right: 10, bottom: 'calc(60px + env(safe-area-inset-bottom))' }} />
-      <LocateButton small onClick={handleLocate} style={{ right: 10, bottom: 'calc(12px + env(safe-area-inset-bottom))' }} />
+      <SearchFab small onClick={() => setPicker('dest')} style={{ left: 12, bottom: 'calc(116px + env(safe-area-inset-bottom))' }} />
+      <LocateButton small onClick={handleLocate} style={{ right: 12, bottom: 'calc(116px + env(safe-area-inset-bottom))' }} />
       {sim && (
         <>
           <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(168px + env(safe-area-inset-bottom))' }} />
@@ -1408,6 +1408,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
 
       <DriveBottomBar
+        progress={route && totalM > 0 ? myAlong / totalM : null}
         destName={dest.name}
         destArea={dest.area}
         hereName={hereName?.name}
