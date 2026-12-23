@@ -174,7 +174,7 @@ function SocialLinkChoice({
   return (
     <Screen padded>
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 14 }}>
-        <h1 className="page-title" style={{ margin: 0 }}>이미 FuelCoach 계정이 있나요?</h1>
+        <h1 className="page-title" style={{ margin: 0 }}>이미 SOZ 계정이 있나요?</h1>
         <p className="page-desc" style={{ margin: 0 }}>
           {label} 계정으로 처음 로그인했어요. 앱 아이디로 가입한 계정이 있으면 한 번만 연결해 주세요. 다음부터는 {label}로 바로 로그인돼요.
         </p>

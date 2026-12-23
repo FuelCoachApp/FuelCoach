@@ -494,7 +494,7 @@ router.post('/oauth/link', async (req, res) => {
   if (owner && String(owner._id) !== String(user._id)) {
     const unfinished = String(owner._id) === String(link.pendingUserId || '') && (await isUnfinishedSocialAccount(owner, link.provider));
     if (!unfinished) {
-      throw httpError(409, 'ALREADY_LINKED', `이 ${PROVIDER_LABEL[link.provider]} 계정은 이미 다른 FuelCoach 계정에 연결돼 있어요.`);
+      throw httpError(409, 'ALREADY_LINKED', `이 ${PROVIDER_LABEL[link.provider]} 계정은 이미 다른 SOZ 계정에 연결돼 있어요.`);
     }
     await User.deleteOne({ _id: owner._id });
     console.log(`[회원] 가입하다 만 간편 로그인 계정 정리: ${owner.loginId} → ${user.loginId} 에 연결`);

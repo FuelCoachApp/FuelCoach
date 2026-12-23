@@ -128,7 +128,7 @@ export function ScreenListScreen() {
   return (
     <main className="screen screen--padded">
       <div className="screen__body" style={{ paddingTop: 28, paddingBottom: 40 }}>
-        <p className="section-label">FuelCoach</p>
+        <p className="section-label">SOZ</p>
         <h1 className="page-title" style={{ marginTop: 4 }}>화면 목록</h1>
         <p className="page-desc">와이어프레임 35개 = 폴더 35개예요 (src/screens/01_ ~ 35_). 누르면 해당 화면으로 가요. 각 화면 왼쪽 위 ‹ 버튼이나 브라우저 뒤로 가기로 돌아와요.</p>
         {SCREEN_GROUPS.map((g) => (
