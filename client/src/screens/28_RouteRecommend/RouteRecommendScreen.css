@@ -41,6 +41,18 @@
   font-size: 15px;
   font-weight: 800;
 }
+.route__point-btn {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+.route__point-btn:active {
+  opacity: 0.7;
+}
 .route__point-text {
   min-width: 0;
   white-space: nowrap;

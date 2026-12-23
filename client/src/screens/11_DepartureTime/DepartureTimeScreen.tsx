@@ -35,7 +35,9 @@ function formatMinutes(min: number) {
 export function DepartureTimeScreen() {
   const navigate = useNavigate()
   const [active] = useState(() => getActiveRoute())
-  const [origin] = useState<LngLat>(() => getLastKnownLocation() ?? mockTrip.origin)
+  const [origin] = useState<LngLat>(() =>
+    active?.origin ? [active.origin.x, active.origin.y] : (getLastKnownLocation() ?? mockTrip.origin),
+  )
   const [list, setList] = useState<Departure[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

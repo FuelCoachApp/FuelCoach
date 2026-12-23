@@ -7,7 +7,7 @@ import type { Place } from '../../lib/recentSearch'
 import { getActiveRoute, setActiveRoute } from '../../lib/routeSelection'
 
 type SearchModeState = {
-  mode?: 'pick-place' | 'pick-via'
+  mode?: 'pick-place' | 'pick-via' | 'pick-origin' | 'pick-dest'
   presetKind?: 'home' | 'work' | 'school' | 'custom'
 }
 
@@ -39,7 +39,32 @@ export function SearchScreen() {
       return
     }
 
+    if (mode === 'pick-origin') {
+      const current = getActiveRoute()
+      if (current) {
+        setActiveRoute({
+          ...current,
+          origin: { id: place.id, name: place.name, address: place.address, x: place.x, y: place.y },
+        })
+      }
+      navigate(-1)
+      return
+    }
+
+    if (mode === 'pick-dest') {
+      const current = getActiveRoute()
+      setActiveRoute({
+        origin: current?.origin ?? null,
+        dest: { id: place.id, name: place.name, address: place.address, x: place.x, y: place.y },
+        waypoints: current?.waypoints ?? [],
+        option: current?.option ?? 'rec',
+      })
+      navigate(-1)
+      return
+    }
+
     setActiveRoute({
+      origin: null,
       dest: { id: place.id, name: place.name, address: place.address, x: place.x, y: place.y },
       waypoints: [],
       option: 'rec',
@@ -47,15 +72,36 @@ export function SearchScreen() {
     navigate('/route')
   }
 
+  const handleUseCurrentLocation = () => {
+    const current = getActiveRoute()
+    if (current) {
+      setActiveRoute({ ...current, origin: null })
+    }
+    navigate(-1)
+  }
+
   const homeSearch = mode === 'pick-place' && navState?.presetKind === 'home'
   const placeholder =
     homeSearch
       ? '집 주소 검색'
       : mode === 'pick-place'
-      ? '즐겨찾기할 장소 검색'
-      : mode === 'pick-via'
-        ? '경유할 장소 검색'
-        : '어디로 갈까요?'
+        ? '즐겨찾기할 장소 검색'
+        : mode === 'pick-via'
+          ? '경유할 장소 검색'
+          : mode === 'pick-origin'
+            ? '출발지 검색'
+            : mode === 'pick-dest'
+              ? '도착지 검색'
+              : '어디로 갈까요?'
 
-  return <PlaceSearch placeholder={placeholder} onPick={handlePick} onBack={() => navigate(-1)} remember={!mode} />
+  return (
+    <PlaceSearch
+      placeholder={placeholder}
+      label={mode === 'pick-origin' ? '출발지 검색' : '목적지 검색'}
+      onPick={handlePick}
+      onBack={() => navigate(-1)}
+      remember={!mode || mode === 'pick-dest'}
+      onUseCurrentLocation={mode === 'pick-origin' ? handleUseCurrentLocation : undefined}
+    />
+  )
 }

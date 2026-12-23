@@ -38,9 +38,19 @@ type PlaceSearchProps = {
   overlay?: boolean
   /** 고른 곳을 '최근'에 남길지 (즐겨찾기 등록·경유지 고르기는 안 남겨요) */
   remember?: boolean
+  /** 출발지 검색 등에서 '현재 위치(내 위치)'를 바로 고를 수 있는 버튼 */
+  onUseCurrentLocation?: () => void
 }
 
-export function PlaceSearch({ placeholder, onPick, onBack, label = '목적지 검색', overlay = false, remember = true }: PlaceSearchProps) {
+export function PlaceSearch({
+  placeholder,
+  onPick,
+  onBack,
+  label = '목적지 검색',
+  overlay = false,
+  remember = true,
+  onUseCurrentLocation,
+}: PlaceSearchProps) {
   const [query, setQuery] = useState('')
   const { recent: recentAll, addRecent, removeRecent } = useRecentPlaces()
   const [places, setPlaces] = useState<Place[]>([])
@@ -108,6 +118,13 @@ export function PlaceSearch({ placeholder, onPick, onBack, label = '목적지 �
           )}
         </label>
       </div>
+
+      {onUseCurrentLocation && (
+        <button type="button" className="search__current" onClick={onUseCurrentLocation}>
+          <Icon name="locate" size={18} strokeWidth={2.2} />
+          <span>현재 위치로 설정 (내 위치)</span>
+        </button>
+      )}
 
       {recent.length > 0 && (
         <section>

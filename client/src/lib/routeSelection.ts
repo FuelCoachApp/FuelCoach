@@ -11,6 +11,8 @@ export type RouteDestination = {
 }
 
 export type ActiveRouteSelection = {
+  /** 출발지 (없거나 null 이면 현재 위치 '내 위치') */
+  origin?: RouteDestination | null
   dest: RouteDestination
   waypoints?: RouteWaypoint[]
   option?: FavoriteRouteOption
@@ -25,7 +27,11 @@ export function getActiveRoute(): ActiveRouteSelection | null {
     if (!raw) return null
     const parsed = JSON.parse(raw) as ActiveRouteSelection
     if (parsed?.dest && typeof parsed.dest.name === 'string' && Number.isFinite(parsed.dest.x) && Number.isFinite(parsed.dest.y)) {
-      return parsed
+      const origin =
+        parsed.origin && typeof parsed.origin.name === 'string' && Number.isFinite(parsed.origin.x) && Number.isFinite(parsed.origin.y)
+          ? parsed.origin
+          : null
+      return { ...parsed, origin }
     }
   } catch {
     /* 저장소 접근 불가 */

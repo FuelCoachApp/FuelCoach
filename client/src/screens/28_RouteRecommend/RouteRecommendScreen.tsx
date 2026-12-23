@@ -137,10 +137,15 @@ const isLandscapePhone = () => window.matchMedia(LANDSCAPE_PHONE).matches
 export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
   const navigate = useNavigate()
   const [activeSelection, setActiveSelection] = useState(() => getActiveRoute())
+  const originPlace = activeSelection?.origin ?? null
   const dest = activeSelection?.dest ?? FALLBACK_DEST
   const [selected, setSelected] = useState<FavoriteRouteOption>(() => activeSelection?.option ?? 'rec')
   const [waypoints, setWaypoints] = useState<RouteWaypoint[]>(() => activeSelection?.waypoints ?? [])
-  const [origin] = useState<LngLat>(() => getLastKnownLocation() ?? mockTrip.origin)
+  const [myOrigin] = useState<LngLat>(() => getLastKnownLocation() ?? mockTrip.origin)
+  const origin = useMemo<LngLat>(
+    () => (originPlace ? [originPlace.x, originPlace.y] : myOrigin),
+    [originPlace, myOrigin],
+  )
 
   // 실시간 주변 주유소 상태
   const [showGas, setShowGas] = useState(false)
@@ -441,9 +446,23 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
     }
   }
 
+  const handlePickOrigin = () => {
+    setActiveRoute({ origin: originPlace, dest, waypoints, option: selected })
+    navigate('/search', { state: { mode: 'pick-origin' } })
+  }
+
+  const handleResetOrigin = () => {
+    setActiveRoute({ origin: null, dest, waypoints, option: selected })
+  }
+
+  const handlePickDest = () => {
+    setActiveRoute({ origin: originPlace, dest, waypoints, option: selected })
+    navigate('/search', { state: { mode: 'pick-dest' } })
+  }
+
   const handleAddVia = () => {
     if (waypoints.length >= MAX_WAYPOINTS) return
-    setActiveRoute({ dest, waypoints, option: selected })
+    setActiveRoute({ origin: originPlace, dest, waypoints, option: selected })
     navigate('/search', { state: { mode: 'pick-via' } })
   }
 
@@ -454,23 +473,23 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
       { name: station.name, address: station.address, x: station.x, y: station.y },
     ].slice(0, MAX_WAYPOINTS)
     setWaypoints(nextWaypoints)
-    setActiveRoute({ dest, waypoints: nextWaypoints, option: selected })
+    setActiveRoute({ origin: originPlace, dest, waypoints: nextWaypoints, option: selected })
   }
 
   const handleRemoveVia = (idx: number) => {
     const next = waypoints.filter((_, i) => i !== idx)
     setWaypoints(next)
-    setActiveRoute({ dest, waypoints: next, option: selected })
+    setActiveRoute({ origin: originPlace, dest, waypoints: next, option: selected })
   }
 
   const handleOpenFavoriteSheet = () => {
-    setActiveRoute({ dest, waypoints, option: selected })
+    setActiveRoute({ origin: originPlace, dest, waypoints, option: selected })
     navigate('/route/favorite')
   }
 
   const handleSelectOption = (opt: FavoriteRouteOption) => {
     setSelected(opt)
-    setActiveRoute({ dest, waypoints, option: opt })
+    setActiveRoute({ origin: originPlace, dest, waypoints, option: opt })
   }
 
   const handleToggleGas = () => setShowGas((v) => !v)
@@ -485,7 +504,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
   // 고른 목적지 · 경유지 · 경로 옵션 + 본인 차량을 이번 주행 정보에 넣고 → 바로 주행
   const handleStart = () => {
     requestMotionAccess() // 아이폰: 주행 중 폰 센서(내리막 · 급회전)는 버튼을 누른 이 순간에만 허용을 물을 수 있어요
-    setActiveRoute({ dest, waypoints, option: selected })
+    setActiveRoute({ origin: originPlace, dest, waypoints, option: selected })
     const routeParams = optionToRouteParams(selected)
     updateDriveSession({
       destination: { name: dest.name, area: dest.address ?? '', lngLat: [dest.x, dest.y] },
@@ -493,7 +512,7 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
       vehicle: toDriveVehicle(getDefaultVehicle()),
       summary: null,
     })
-    navigate('/drive')
+    navigate('/drive', originPlace ? { state: { from: [originPlace.x, originPlace.y] as LngLat } } : undefined)
   }
 
   const displayedOptions = selected === 'free'
@@ -512,8 +531,15 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
         </button>
         <div className="route__points">
           <div className="route__point">
-            <span className="route__dot route__dot--start" />
-            {mockRoutePoints.start}
+            <button type="button" className="route__point-btn" onClick={handlePickOrigin} aria-label="출발지 변경">
+              <span className="route__dot route__dot--start" />
+              <span className="route__point-text">{originPlace ? originPlace.name : mockRoutePoints.start}</span>
+            </button>
+            {originPlace && (
+              <button type="button" className="route__remove" onClick={handleResetOrigin} aria-label="출발지 내 위치로 초기화">
+                <Icon name="close" size={14} strokeWidth={2.4} />
+              </button>
+            )}
           </div>
           {waypoints.map((w, i) => (
             <div key={`${w.name}-${i}`} className="route__point">
@@ -525,8 +551,10 @@ export function RouteRecommendScreen({ children }: { children?: ReactNode }) {
             </div>
           ))}
           <div className="route__point">
-            <span className="route__dot route__dot--end" />
-            <span className="route__point-text">{dest.name}</span>
+            <button type="button" className="route__point-btn" onClick={handlePickDest} aria-label="도착지 변경">
+              <span className="route__dot route__dot--end" />
+              <span className="route__point-text">{dest.name}</span>
+            </button>
           </div>
         </div>
         <button className="route__square route__save" onClick={handleOpenFavoriteSheet} aria-label="이 경로 즐겨찾기">
