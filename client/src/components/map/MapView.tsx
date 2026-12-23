@@ -210,6 +210,8 @@ export type MapViewProps = {
   onUserDrag?: () => void
   /** 사람이 지도를 움직이는 동안 계속 불러요 (끌기 · 휠 확대 · 두 손가락 확대). 자동 이동에는 안 불러요 */
   onUserMove?: () => void
+  /** 지도 위 빈 자리나 가게·건물을 클릭했을 때 [경도, 위도] 를 알려 줘요 */
+  onMapClick?: (coords: LngLat) => void
   /**
    * 주행 화면 보기 (티맵·카카오내비처럼)
    *  - anchorY: 내 차가 놓일 화면 높이 비율 (0.7 = 화면 아래쪽). 지도 가운데가 이 지점에 와요.
@@ -269,11 +271,12 @@ export function routeColor() {
   const v = getComputedStyle(document.documentElement).getPropertyValue('--mint').trim()
   return /^#[0-9a-f]{6}$/i.test(v) ? v : MINT
 }
-/** 정체 색: 서행 노랑 · 정체 · 지체 · 사고 빨강 · 원활은 테마색 (주행 지도 경로선 · 진행 막대) */
+/** 정체 색: 서행 노랑 · 지체 주황 · 정체·사고 빨강 · 원활은 테마색 (주행 지도 경로선 · 진행 막대) */
 export function trafficColor(state?: number) {
-  if (state === 3) return '#F2C14E' // 서행
-  if (state === 1 || state === 2 || state === 6) return '#F0605D' // 정체·지체·사고
-  return routeColor() // 원활 · 정보없음 = 테마색
+  if (state === 3) return '#F2C14E' // 서행 (노랑)
+  if (state === 2) return '#F58A38' // 지체 (주황)
+  if (state === 1 || state === 6) return '#F0605D' // 정체·사고 (빨강)
+  return routeColor() // 원활(4) · 정보없음(0) = 테마색
 }
 
 type MapState = 'loading' | 'ready' | 'fallback'
@@ -282,7 +285,7 @@ export function MapView({
   emphasis = 'none', emphasisKey = 0, dimmed, parks, plain, center, level = 4, path, altPaths, routePoints, markers, gasStations,
   selectedGasStationId, onGasStationClick, roads, traffic, fitPadding = ROUTE_PADDING,
   myLocation, locateTrigger = 0, locateBottomOffset = 0, onLocationChange, onLocateStateChange, centerPin, pin, onCenterChange,
-  fitRoute = true, follow, vehicle, onUserDrag, onUserMove, driveView, children, coachSections, mapLane, traveledM, mapTurn, priceTags,
+  fitRoute = true, follow, vehicle, onUserDrag, onUserMove, onMapClick, driveView, children, coachSections, mapLane, traveledM, mapTurn, priceTags,
 }: MapViewProps) {
   const boxRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -407,6 +410,8 @@ export function MapView({
   onUserDragRef.current = onUserDrag
   const onUserMoveRef = useRef(onUserMove)
   onUserMoveRef.current = onUserMove
+  const onMapClickRef = useRef(onMapClick)
+  onMapClickRef.current = onMapClick
 
   // 1) 지도 만들기
   useEffect(() => {
@@ -421,6 +426,11 @@ export function MapView({
         kakao.maps.event.addListener(map, 'idle', () => {
           const c = map.getCenter()
           onCenterChangeRef.current?.([c.getLng(), c.getLat()])
+        })
+        kakao.maps.event.addListener(map, 'click', (e: any) => {
+          const ll = e?.latLng
+          if (!ll) return
+          onMapClickRef.current?.([ll.getLng(), ll.getLat()])
         })
         kakao.maps.event.addListener(map, 'dragstart', () => {
           if (followingRef.current) {

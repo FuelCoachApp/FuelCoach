@@ -359,9 +359,13 @@ export function currentRoadLanes(
   const tag = marked ? turnTagOf(marked.way.tags ?? {}, marked.dir) : undefined
   const arrows = tag ? parseTurnLanes(tag).map(laneArrow) : undefined
   const count = (road && laneCountOf(road.way.tags ?? {}, road.dir)) || (arrows && arrows.length >= 2 ? arrows.length : null)
-  // 제한속도: 차로 수를 본 길(표준노드링크 → OSM)에 있으면 그것, 없으면 같은 방향으로 나란한 다른 데이터에서
-  const speedLimit =
-    maxspeedOf(road?.way.tags) ?? maxspeedOf(pickWay(ways.filter((w) => maxspeedOf(w.tags) !== null), pos, heading, 15)?.way.tags)
+  // 제한속도: 실제로 매칭된 현재 도로(road)가 있을 때만 표시해요.
+  // 도로 매칭이 없는 구간(골목·주차장·비표시 구간)에서 옆 큰길 제한속도를 잘못 가져오지 않도록 !road 면 null.
+  // road 에 제한속도가 비어 있으면 같은 위치(8m 안)의 겹친 도로 태그만 보완해요.
+  const speedLimit = road
+    ? maxspeedOf(road.way.tags) ??
+      maxspeedOf(pickWay(ways.filter((w) => maxspeedOf(w.tags) !== null), pos, heading, 8)?.way.tags)
+    : null
   if (!count) return { count: 1, assumed: true, speedLimit }
   return { count, name: road?.way.tags?.name ?? marked?.way.tags?.name, arrows: arrows && arrows.length === count ? arrows : undefined, speedLimit }
 }

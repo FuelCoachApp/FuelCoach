@@ -34,7 +34,7 @@ for (const [i, r] of DATA.cams.entries()) {
     if (dup.attrs?.heading !== undefined && (heading === undefined || Math.abs(((dup.attrs.heading - heading + 540) % 360) - 180) > 45)) dup.attrs = { ...dup.attrs, heading: undefined }
     continue
   }
-  CAMS.push({ id: `cam-ca-${i}`, type: 'CAMERA', x: lng, y: lat, attrs: { limitKmh: limit, enforcement: kind(code, se), road, heading, headingTol: 90 } })
+  CAMS.push({ id: `cam-ca-${i}`, type: 'CAMERA', x: lng, y: lat, attrs: { limitKmh: limit, enforcement: kind(code, se), road, heading, headingTol: 55 } })
 }
 
 // 공공데이터에 없는 카메라: 사용자가 직접 알려 준 것 (data/userCameras.json)
@@ -112,7 +112,7 @@ export function loadNationwideCameras(): Promise<void> {
             enforcement: kind(code, se),
             road: data.roads[ri] ?? '',
             heading,
-            headingTol: 90,
+            headingTol: 55,
             sectionEnd: endOf.has(i) ? `cam-kr-${endOf.get(i)}` : undefined,
           },
         }

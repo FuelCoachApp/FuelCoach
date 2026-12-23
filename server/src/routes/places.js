@@ -12,7 +12,7 @@ const router = require('express').Router();
 const mongoose = require('mongoose');
 const Place = require('../models/Place');
 const FuelPrice = require('../models/FuelPrice');
-const { searchPlaces, reverseGeocode, searchGasStations } = require('../services/kakao');
+const { searchPlaces, reverseGeocode, searchGasStations, inspectPoint } = require('../services/kakao');
 const { stationDetail, cheapStationsAround, cheapStationsAlongRoute, routeSamples, isOppositeHighwayStation, mixOnWay } = require('../services/opinetStations');
 const { cumulative, projectOnPath } = require('../utils/pathGeo');
 const { httpError } = require('../utils/httpError');
@@ -65,6 +65,14 @@ router.get('/reverse', async (req, res) => {
   const y = Number(req.query.y);
   if (!validCoords(x, y)) throw httpError(400, 'BAD_REQUEST', '올바른 좌표(x, y)를 보내 주세요.');
   res.json(await reverseGeocode(x, y));
+});
+
+// 지도 탭 → 클릭한 위치의 가게·건물 정보 조회
+router.get('/inspect', async (req, res) => {
+  const x = Number(req.query.x);
+  const y = Number(req.query.y);
+  if (!validCoords(x, y)) throw httpError(400, 'BAD_REQUEST', '올바른 좌표(x, y)를 보내 주세요.');
+  res.json(await inspectPoint(x, y));
 });
 
 const STATION_FUELS = ['GASOLINE', 'DIESEL', 'LPG'];

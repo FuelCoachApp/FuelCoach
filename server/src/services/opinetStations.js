@@ -8,6 +8,7 @@ const proj4 = require('proj4');
 const config = require('../config');
 const { httpError } = require('../utils/httpError');
 const { cumulative, pointAlong, projectOnPath } = require('../utils/pathGeo');
+const { searchGasStations } = require('./kakao');
 
 const AROUND_URL = 'https://www.opinet.co.kr/api/aroundAll.do';
 const DETAIL_URL = 'https://www.opinet.co.kr/api/detailById.do';
@@ -35,9 +36,69 @@ const BRAND = {
 
 const AROUND_TTL_MS = 30 * 60 * 1000; // 주유소 가격은 하루에 몇 번만 바뀌어요 — 오래 기억해서 호출 수를 아껴요
 const DETAIL_TTL_MS = 12 * 60 * 60 * 1000;
+const COORD_TTL_MS = 24 * 60 * 60 * 1000; // 카카오로 보정한 주유소 실제 좌표 캐시 (주유소 위치는 안 바뀌어요)
 const MAX_CACHE = 500;
 const aroundCache = new Map(); // key → { at, list }
 const detailCache = new Map(); // UNI_ID → { at, detail }
+const coordCache = new Map(); // UNI_ID → { at, x, y }
+
+/** 주유소 이름 비교용 정규화 (상표·괄호·'주유소'·공백 제거) */
+function normStationName(name) {
+  return String(name || '')
+    .replace(/\(주\)|주식회사|㈜/g, '')
+    .replace(/(SK에너지|SK|GS칼텍스|GS|HD현대오일뱅크|현대오일뱅크|S-?OIL|에쓰오일|알뜰|자영알뜰|고속도로알뜰|농협|NH|E1|SK가스)/gi, '')
+    .replace(/(셀프|주유소|충전소|가스|직영|점)/g, '')
+    .replace(/[^0-9A-Za-z가-힣]/g, '')
+    .toLowerCase();
+}
+
+function approxDistM(ax, ay, bx, by) {
+  const dx = (bx - ax) * Math.cos((((ay + by) / 2) * Math.PI) / 180) * 111320;
+  const dy = (by - ay) * 110540;
+  return Math.hypot(dx, dy);
+}
+
+/**
+ * 오피넷 KATEC 좌표는 실제 도로/건물 위치와 20~300m 어긋나는 주유소가 많아요.
+ * 카카오 로컬 주유소(OL7) 실제 좌표와 이름·상표·거리를 대조해 정확한 지도 좌표로 보정해요 (24시간 캐시).
+ */
+async function snapStationCoord(station) {
+  const cached = recall(coordCache, station.id, COORD_TTL_MS);
+  if (cached) return { ...station, x: cached.x, y: cached.y };
+  try {
+    const kakaoList = await searchGasStations(station.x, station.y, 400);
+    if (!kakaoList.length) return station;
+    const targetName = normStationName(station.name);
+    const targetBrand = BRAND[station.brandCode] || '';
+
+    let best = null;
+    let bestScore = -Infinity;
+    for (const k of kakaoList) {
+      const d = approxDistM(station.x, station.y, k.x, k.y);
+      if (d > 380) continue;
+      const kName = normStationName(k.name);
+      const nameExact = targetName.length >= 2 && kName && (kName === targetName || kName.includes(targetName) || targetName.includes(kName));
+      const sameBrand = targetBrand && k.brand === targetBrand;
+      if (!nameExact && !(sameBrand && d <= 180) && d > 70) continue;
+      const score = (nameExact ? 500 : 0) + (sameBrand ? 150 : 0) - d;
+      if (score > bestScore) {
+        bestScore = score;
+        best = k;
+      }
+    }
+    if (best) {
+      remember(coordCache, station.id, { x: best.x, y: best.y });
+      return { ...station, x: best.x, y: best.y };
+    }
+  } catch {
+    /* 카카오 보정 실패 시 오피넷 좌표 그대로 사용 */
+  }
+  return station;
+}
+
+async function snapStationCoords(list) {
+  return Promise.all(list.map(snapStationCoord));
+}
 
 function remember(cache, key, value) {
   cache.set(key, { at: Date.now(), ...value });
@@ -195,7 +256,8 @@ async function cheapStationsAround({ x, y, radius = 3500, fuel = 'GASOLINE', lim
     .slice()
     .sort((a, b) => a.price - b.price || a.distance - b.distance)
     .slice(0, limit);
-  return decorate(list, prodcd, fuel);
+  const snapped = await snapStationCoords(list);
+  return decorate(snapped, prodcd, fuel);
 }
 
 /* ---------- 경로 전체를 따라 찾기 ----------
@@ -255,8 +317,18 @@ async function cheapStationsAlongRoute({ path, fuel = 'GASOLINE', limit = 10, ma
       byId.set(s.id, { ...s, distance: Math.round(proj.offsetM), alongM: Math.round(proj.alongM) });
     }
   }
-  const list = mixOnWay([...byId.values()], limit, (a, b) => a.price - b.price || a.alongM - b.alongM);
-  return decorate(list, prodcd, fuel);
+  const picked = mixOnWay([...byId.values()], limit, (a, b) => a.price - b.price || a.alongM - b.alongM);
+  // 오피넷 KATEC 좌표를 카카오 실제 주유소 좌표로 보정한 뒤 경로선 위치(alongM · distance)도 다시 맞춰요
+  const snapped = (await snapStationCoords(picked))
+    .map((s) => {
+      const proj = projectOnPath(path, cum, [s.x, s.y]);
+      if (!proj) return s;
+      if (isOppositeHighwayStation(s, proj)) return null;
+      const dist = Math.round(proj.offsetM);
+      return { ...s, distance: dist, alongM: Math.round(proj.alongM), onWay: dist <= ON_WAY_M };
+    })
+    .filter(Boolean);
+  return decorate(snapped, prodcd, fuel);
 }
 
 /* ---------- '가장 싼 곳' + '가는 길에 바로 있는 곳' 섞기 ----------

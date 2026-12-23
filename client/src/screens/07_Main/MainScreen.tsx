@@ -12,6 +12,7 @@ import {
   type FavoritePlace,
   type FavoriteRoute,
 } from '../../lib/favorites'
+import { apiFetch } from '../../lib/auth'
 import { shortAddress, useRecentPlaces, type RecentPlace } from '../../lib/recentSearch'
 import { formatDistanceLabel, setActiveRoute } from '../../lib/routeSelection'
 import { updateVoice, voiceSettings } from '../../lib/voice'
@@ -20,6 +21,26 @@ import { requestMotionAccess } from '../../lib/motion'
 
 type HomeTab = 'favorites' | 'recent'
 type SheetSnap = 'collapsed' | 'half' | 'expanded'
+type InspectedPlace = {
+  id: string
+  name: string
+  category: string
+  categoryDetail?: string
+  address: string
+  phone?: string
+  placeUrl?: string
+  x: number
+  y: number
+  distance?: number
+}
+type MapInspectState = {
+  x: number
+  y: number
+  loading: boolean
+  error?: string
+  places: InspectedPlace[]
+  selectedIdx: number
+}
 
 const TABBAR_HEIGHT = 84
 const DEFAULT_HEADER_HEIGHT = 68
@@ -49,6 +70,10 @@ export function MainScreen() {
   const [locateTrigger, setLocateTrigger] = useState(0)
   const [locateState, setLocateState] = useState<LocateState>('idle')
   const [myCoords, setMyCoords] = useState<LngLat | null>(getLastKnownLocation)
+  // 지도에서 가게·건물을 클릭했을 때 띄우는 장소 정보 카드 상태
+  const [inspect, setInspect] = useState<MapInspectState | null>(null)
+  const inspectCtrl = useRef<AbortController | null>(null)
+  useEffect(() => () => inspectCtrl.current?.abort(), [])
 
   const { home: homePlace, allPlaces: favoritePlaces, routes: favoriteRoutes } = useFavorites()
   const { recent: recentPlaces, addRecent, removeRecent } = useRecentPlaces()
@@ -245,7 +270,53 @@ export function MainScreen() {
   // 지도를 실시간 내 위치로 이동·추적
   const handleLocate = () => {
     endMapMove()
+    setInspect(null)
     setLocateTrigger((n) => n + 1)
+  }
+
+  // 지도 위 가게·건물 탭 → 해당 위치의 가게/건물 정보 조회
+  const handleMapClick = ([x, y]: LngLat) => {
+    inspectCtrl.current?.abort()
+    const ctrl = new AbortController()
+    inspectCtrl.current = ctrl
+    endMapMove()
+    setInspect({ x, y, loading: true, places: [], selectedIdx: 0 })
+    apiFetch(`/api/places/inspect?x=${x}&y=${y}`, { signal: ctrl.signal })
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(body.message || `장소 정보를 불러오지 못했어요. (HTTP ${res.status})`)
+        const primary = body.primary as InspectedPlace | undefined
+        const others = (Array.isArray(body.others) ? body.others : []) as InspectedPlace[]
+        const places = primary ? [primary, ...others] : others
+        setInspect((cur) => (cur ? { ...cur, loading: false, places, selectedIdx: 0 } : null))
+      })
+      .catch((err: Error) => {
+        if (err.name === 'AbortError') return
+        setInspect((cur) => (cur ? { ...cur, loading: false, error: err.message || '장소 정보를 불러오지 못했어요.' } : null))
+      })
+  }
+
+  const handleCloseInspect = () => {
+    inspectCtrl.current?.abort()
+    setInspect(null)
+  }
+
+  const handleRouteToInspected = (place: InspectedPlace) => {
+    addRecent({ id: place.id, name: place.name, address: place.address, x: place.x, y: place.y })
+    setActiveRoute({
+      dest: { id: place.id, name: place.name, address: place.address, x: place.x, y: place.y },
+      waypoints: [],
+      option: 'rec',
+    })
+    navigate('/route')
+  }
+
+  const handleSaveInspected = (place: InspectedPlace) => {
+    navigate('/places/new', {
+      state: {
+        pickedPlace: { id: place.id, name: place.name, address: place.address, x: place.x, y: place.y },
+      },
+    })
   }
 
   const handleOpenFavoritePlace = (place: FavoritePlace) => {
@@ -309,16 +380,22 @@ export function MainScreen() {
   }
 
   const hasFavorites = favoritePlaces.length > 0 || favoriteRoutes.length > 0
+  const selectedInspected = inspect?.places[inspect.selectedIdx] ?? null
+  const inspectPin: LngLat | null = inspect
+    ? [selectedInspected?.x ?? inspect.x, selectedInspected?.y ?? inspect.y]
+    : null
 
   return (
     <main ref={screenRef} className="screen screen--map">
       <MapView
         myLocation
+        pin={inspectPin}
         locateTrigger={locateTrigger}
-        locateBottomOffset={Math.round(panelHeight) + TABBAR_HEIGHT}
+        locateBottomOffset={Math.round(inspect ? 210 : panelHeight) + TABBAR_HEIGHT}
         onLocationChange={setMyCoords}
         onLocateStateChange={setLocateState}
         onUserMove={handleMapMove}
+        onMapClick={handleMapClick}
       >
         <span className="map-dot" style={{ left: '49.5%', top: '39%' }} aria-label="내 위치" />
       </MapView>
@@ -361,13 +438,75 @@ export function MainScreen() {
         state={locateState}
         style={{
           right: 18,
-          bottom: `calc(var(--tabbar-h) + env(safe-area-inset-bottom) + ${Math.round(panelHeight) + 14}px)`,
-          opacity: hideLocate ? 0 : 1,
-          pointerEvents: hideLocate ? 'none' : 'auto',
+          bottom: `calc(var(--tabbar-h) + env(safe-area-inset-bottom) + ${Math.round(inspect ? 196 : panelHeight) + 14}px)`,
+          opacity: hideLocate && !inspect ? 0 : 1,
+          pointerEvents: hideLocate && !inspect ? 'none' : 'auto',
           transition: isDragging ? 'opacity 0.15s' : 'bottom 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s',
         }}
       />
 
+      {inspect && (
+        <section className="place-inspect" role="region" aria-label="선택한 장소 정보">
+          <div className="place-inspect__head">
+            <div className="place-inspect__title-wrap">
+              {selectedInspected?.category && (
+                <span className="place-inspect__cat">{selectedInspected.category}</span>
+              )}
+              <strong className="place-inspect__name">
+                {inspect.loading ? '장소 정보를 찾는 중…' : selectedInspected?.name ?? '선택한 위치'}
+              </strong>
+            </div>
+            <button type="button" className="place-inspect__close" onClick={handleCloseInspect} aria-label="장소 정보 닫기">
+              <Icon name="close" size={16} strokeWidth={2.4} />
+            </button>
+          </div>
+
+          {inspect.error ? (
+            <p className="place-inspect__meta">{inspect.error}</p>
+          ) : selectedInspected ? (
+            <>
+              <p className="place-inspect__meta">
+                {placeSub(selectedInspected.address, selectedInspected.x, selectedInspected.y)}
+              </p>
+              {selectedInspected.phone && (
+                <a className="place-inspect__phone" href={`tel:${selectedInspected.phone}`}>
+                  {selectedInspected.phone}
+                </a>
+              )}
+              {inspect.places.length > 1 && (
+                <div className="place-inspect__others" role="tablist" aria-label="이 건물 다른 가게">
+                  {inspect.places.map((p, idx) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={idx === inspect.selectedIdx}
+                      className={`place-inspect__chip ${idx === inspect.selectedIdx ? 'place-inspect__chip--on' : ''}`}
+                      onClick={() => setInspect((cur) => (cur ? { ...cur, selectedIdx: idx } : null))}
+                    >
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="place-inspect__actions">
+                <button type="button" className="place-inspect__btn place-inspect__btn--sub" onClick={() => handleSaveInspected(selectedInspected)}>
+                  <Icon name="star" size={15} />
+                  즐겨찾기
+                </button>
+                <button type="button" className="place-inspect__btn place-inspect__btn--primary" onClick={() => handleRouteToInspected(selectedInspected)}>
+                  <Icon name="navigate" size={15} strokeWidth={2.4} />
+                  경로 안내
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="place-inspect__meta">주변 가게와 건물 주소를 확인하고 있어요.</p>
+          )}
+        </section>
+      )}
+
+      {!inspect && (
       <section
         ref={panelRef}
         className={`home-panel ${isDragging ? 'home-panel--dragging' : ''} ${shownSnap === 'expanded' ? 'home-panel--expanded' : ''}`}
@@ -467,6 +606,7 @@ export function MainScreen() {
           )}
         </div>
       </section>
+      )}
 
       <TabBar />
     </main>

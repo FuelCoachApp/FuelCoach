@@ -7,7 +7,15 @@ const { lineString, point } = require('@turf/helpers');
 const { nearestPointOnLine } = require('@turf/nearest-point-on-line');
 const CoachingPoint = require('../models/CoachingPoint');
 
-const MAX_OFFSET_M = 30;
+const MAX_OFFSET_M = 20;
+// 지점 종류별 허용 경로 이격 거리(m) — 옆 골목·이면도로 방지턱·신호등 오탐을 줄이기 위해 좁게 잡아요
+const OFFSET_BY_TYPE = {
+  BUMP: 14,
+  SIGNAL: 14,
+  SCHOOL_ZONE: 22,
+  CURVE: 24,
+  DROWSY_REST: 25,
+};
 const BOX_PAD_DEG = 0.0005; // 약 50m
 
 function boundingBox(path) {
@@ -45,7 +53,8 @@ async function findCoachingPoints(path, { maxOffsetM = MAX_OFFSET_M } = {}) {
     const [x, y] = c.location.coordinates;
     const near = nearestPointOnLine(line, point([x, y]), { units: 'meters' });
     const offsetM = near.properties.pointDistance;
-    if (offsetM <= maxOffsetM) {
+    const typeLimit = OFFSET_BY_TYPE[c.type] ?? maxOffsetM;
+    if (offsetM <= Math.min(maxOffsetM, typeLimit)) {
       found.push({
         id: c._id,
         type: c.type,

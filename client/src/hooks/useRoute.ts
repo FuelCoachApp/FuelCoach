@@ -49,6 +49,8 @@ export type RouteQuery = {
   carType?: number
   /** 출발할 때 차가 달리는 방향(도, 0 = 북쪽). 재탐색 때 넣으면 그 방향 차로에서 출발하는 길을 찾아요 (되돌아가라는 길 X) */
   heading?: number
+  /** 주행 중 실시간 교통(정체 색·소요시간)만 빠르게 갱신할 때 true */
+  trafficOnly?: boolean
 }
 
 function errorText(err: Error) {
@@ -66,6 +68,7 @@ export async function fetchRoute(origin: LngLat, destination: LngLat, q: RouteQu
   if (q.hipass) qs.set('hipass', 'true')
   if (q.carType) qs.set('carType', String(q.carType))
   if (q.heading != null && Number.isFinite(q.heading)) qs.set('heading', String(Math.round(q.heading)))
+  if (q.trafficOnly) qs.set('trafficOnly', 'true')
   // 로그인 토큰을 붙여서 불러요 (서버가 로그인한 사람만 길찾기를 허용해요)
   let res: Response
   try {

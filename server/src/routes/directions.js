@@ -76,15 +76,18 @@ router.get('/', async (req, res) => {
     routes = await getDirections(opts);
   }
 
-  // 코칭 지점: 공공데이터(DB) + 경로 모양으로 찾은 급커브 + 고도로 찾은 내리막 · 오르막 (경로 여러 개는 동시에)
-  await Promise.all(
-    routes.map(async (route) => {
-      const { points, slopeSource, elevation } = await routeCoachingPoints(route);
-      route.coachingPoints = points;
-      route.slopeSource = slopeSource;
-      route.elevation = elevation;
-    }),
-  );
+  // trafficOnly=true: 주행 중 실시간 정체 색·소요시간만 갱신할 때는 무거운 코칭 지점/고도 계산을 건너뛰어요
+  if (req.query.trafficOnly !== 'true') {
+    // 코칭 지점: 공공데이터(DB) + 경로 모양으로 찾은 급커브 + 고도로 찾은 내리막 (경로 여러 개는 동시에)
+    await Promise.all(
+      routes.map(async (route) => {
+        const { points, slopeSource, elevation } = await routeCoachingPoints(route);
+        route.coachingPoints = points;
+        route.slopeSource = slopeSource;
+        route.elevation = elevation;
+      }),
+    );
+  }
 
   // 카카오 응답은 여기서 앱으로 보내고 끝. DB에 저장하지 않아요.
   res.json({ routes });

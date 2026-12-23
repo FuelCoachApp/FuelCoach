@@ -82,6 +82,7 @@ const DING_GAP_MS = 4_000
 /** 덜 중요한 코칭은 화면 카드만 띄우고 소리는 빼요 */
 const SILENT_COACH_TYPES = new Set(['SIGNAL', 'CRUISE', 'DROWSY_REST'])
 const END_COUNTDOWN_S = 5 // 주행 종료를 누르고 실제로 끝나기까지
+const TRAFFIC_REFRESH_MS = 90_000 // 주행 중 실시간 정체 구간(경로선 색) 자동 갱신 간격 (90초)
 const DR_AFTER_MS = 2500 // 정확한 GPS 가 이만큼 안 오면 터널 · 지하차도로 보고 위치를 이어 가요
 const DR_MAX_MS = 180_000 // 이보다 오래 못 받으면 추정을 멈춰요
 const DR_MAX_M = 5000 // 추정으로 이만큼 넘게 가지 않아요
@@ -103,42 +104,99 @@ function isPlainStraight(g: GuideOnPath) {
   return false
 }
 
-function slowdownPoints(guides: GuideOnPath[], route: { path: LngLat[]; roads?: { from: number; to: number; trafficState?: number }[] }, cum: number[]) {
+const COACH_PRIORITY: Record<string, number> = {
+  CAMERA: 10,
+  SCHOOL_ZONE: 9,
+  TOLL: 8,
+  ARRIVE: 8,
+  UTURN: 7,
+  ROTARY: 7,
+  RAMP: 7,
+  TURN: 6,
+  CONGESTION: 6,
+  CURVE: 5,
+  DOWNHILL: 4,
+  BUMP: 3,
+  SIGNAL: 2,
+  DROWSY_REST: 1,
+  CRUISE: 1,
+}
+const COACH_DEDUPE_M = 70 // 한 교차로/지점에 겹친 코칭(예: 신호등+회전+커브)은 가장 중요한 하나만 남겨요
+
+/** 경로 위 70m 안에 겹친 코칭 지점 중 우선순위가 높은 하나만 남겨 정확도를 높여요 (단속카메라는 항상 유지) */
+function dedupeCoachPoints(sorted: (CoachPoint & { alongM: number })[]) {
+  const out: (CoachPoint & { alongM: number })[] = []
+  for (const p of sorted) {
+    const prev = out[out.length - 1]
+    if (!prev || p.alongM - prev.alongM >= COACH_DEDUPE_M || (prev.type === 'CAMERA' && p.type === 'CAMERA')) {
+      out.push(p)
+      continue
+    }
+    if (p.type === 'CAMERA' && prev.type !== 'CAMERA') {
+      out[out.length - 1] = p
+      continue
+    }
+    if (prev.type === 'CAMERA') continue
+    if ((COACH_PRIORITY[p.type] ?? 0) > (COACH_PRIORITY[prev.type] ?? 0)) {
+      out[out.length - 1] = p
+    }
+  }
+  return out
+}
+
+function slowdownPoints(
+  guides: GuideOnPath[],
+  route: { path: LngLat[]; roads?: { from: number; to: number; trafficState?: number }[] },
+  cum: number[],
+  hipass = true,
+) {
   const out: (CoachPoint & { alongM: number })[] = []
   for (const g of guides) {
     let type: string | null = null
     let label = `앞 ${g.word}`
+    let targetKmh = COACH_TARGET_KMH
     const t = g.type
-    if (g.turn === 'left' || g.turn === 'right') type = 'TURN'
-    else if (g.turn === 'uturn') type = 'UTURN'
-    else if (g.glyph.k === 'clock' && g.glyph.rotary) {
+    if (g.turn === 'left' || g.turn === 'right') {
+      type = 'TURN'
+      targetKmh = 25
+    } else if (g.turn === 'uturn') {
+      type = 'UTURN'
+      targetKmh = 15
+    } else if (g.glyph.k === 'clock' && g.glyph.rotary) {
       type = 'ROTARY'
       label = '앞 회전교차로'
-    } else if (g.glyph.k === 'clock' && ![11, 12, 1].includes(g.glyph.h)) type = 'TURN'
-    else if ((t >= 7 && t <= 9) || (t >= 42 && t <= 44)) {
+      targetKmh = 20
+    } else if (g.glyph.k === 'clock' && ![11, 12, 1].includes(g.glyph.h)) {
+      type = 'TURN'
+      targetKmh = 25
+    } else if ((t >= 7 && t <= 9) || (t >= 42 && t <= 44)) {
       type = 'RAMP'
       label = g.name ? `앞 ${g.name} 출구` : '앞 출구'
+      targetKmh = 45
     } else if (g.turn === 'toll') {
       type = 'TOLL'
       label = '앞 톨게이트'
+      targetKmh = hipass ? 30 : 10
     } else if (g.turn === 'arrive') {
       type = 'ARRIVE'
       label = '앞 목적지'
+      targetKmh = 15
     }
     if (!type) continue
     // 같은 곳(요금소 + 톨게이트처럼 겹친 안내)은 하나만
     if (out.some((p) => p.type === type && Math.abs(p.alongM - g.alongM) < 80)) continue
-    out.push({ id: `guide:${type}:${Math.round(g.alongM)}`, type, x: g.x, y: g.y, alongM: g.alongM, attrs: { label, targetKmh: COACH_TARGET_KMH } })
+    out.push({ id: `guide:${type}:${Math.round(g.alongM)}`, type, x: g.x, y: g.y, alongM: g.alongM, attrs: { label, targetKmh } })
   }
   const roads = route.roads ?? []
-  const slowOf = (s?: number) => (s === 3 ? 30 : s === 1 || s === 2 || s === 6 ? 20 : null)
+  const slowOf = (s?: number) => (s === 3 ? 35 : s === 2 ? 25 : s === 1 || s === 6 ? 15 : null)
   roads.forEach((r, i) => {
     const target = slowOf(r.trafficState)
     if (!target || slowOf(roads[i - 1]?.trafficState)) return // 느린 구간이 시작되는 곳만
     // 출발하는 길(경로 처음 100m 안)이 이미 느린 구간이면 빼요 — 이미 그 안에 있어서 '0m 앞 정체 구간'만 떠요
     if ((cum[r.from] ?? 0) < START_CONGESTION_SKIP_M) return
     const [x, y] = route.path[r.from] ?? route.path[0]
-    out.push({ id: `traffic:${r.from}`, type: 'CONGESTION', x, y, alongM: cum[r.from] ?? 0, attrs: { label: target === 30 ? '앞 서행 구간' : '앞 정체 구간', targetKmh: target } })
+    const label = target === 35 ? '앞 서행 구간' : target === 25 ? '앞 지체 구간' : '앞 정체 구간'
+    out.push({ id: `traffic:${r.from}`, type: 'CONGESTION', x, y, alongM: cum[r.from] ?? 0, attrs: { label, targetKmh: target } })
   })
   return out
 }
@@ -252,16 +310,17 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       })
     }
     // 지점마다 다가가는 길(앞 250m)의 경사 → 오르막이면 발 떼는 거리를 짧게 (lib/coaching.ts coastDistanceM)
-    const coachPoints = [...points, ...slowdownPoints(guides, route, cum)]
+    const rawCoachPoints = [...points, ...slowdownPoints(guides, route, cum, vehicle?.hipass ?? true)]
       .map((p) => {
         const g = approachGradePct(route.elevation, p.alongM)
         return g === undefined ? p : { ...p, attrs: { ...p.attrs, approachGradePct: g } }
       })
       .sort((a, b) => a.alongM - b.alongM)
+    const coachPoints = dedupeCoachPoints(rawCoachPoints)
     return { cum, total: cum[cum.length - 1], guides, stopGuides, points, coachPoints }
     // camsVer: 전국 단속카메라 파일을 다 받으면 경로 위 카메라를 다시 골라요
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route, camsVer])
+  }, [route, camsVer, vehicle?.hipass])
 
   /* ---------- 구간단속 (티맵처럼 구간 평균 속도) ----------
      경로 위 '구간단속 시점' 카메라와 그 뒤 60km 안의 첫 '구간단속 종점' 카메라를 한 구간으로 묶어요.
@@ -804,7 +863,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const lastFasterCheck = useRef(Date.now())
   useEffect(() => {
     lastFasterCheck.current = Date.now()
-  }, [route])
+  }, [route?.path])
   useEffect(() => {
     if (!route || !geo || !live.pos || !onRoute || dr || routeLoading || rerouting.current || finished.current) return
     if (optsRef.current.waypoints?.length) return
@@ -833,6 +892,58 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     // GPS 위치를 새로 받을 때마다 볼지 정해요
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live.pos])
+
+  /* ---------- 실시간 정체 구간(경로선 색 · 남은 시간) 90초마다 자동 갱신 ---------- */
+  const lastTrafficAt = useRef(Date.now())
+  const trafficBusy = useRef(false)
+  useEffect(() => {
+    lastTrafficAt.current = Date.now()
+  }, [route?.path])
+  useEffect(() => {
+    if (sim || !route || !geo || !live.pos || !onRoute || dr || routeLoading || rerouting.current || finished.current) return
+    if (lineLeftM < 200 || trafficBusy.current) return
+    if (Date.now() - lastTrafficAt.current < TRAFFIC_REFRESH_MS) return
+    lastTrafficAt.current = Date.now()
+    trafficBusy.current = true
+    const from = live.pos
+    const heading = live.speedKmh >= 5 ? live.heading : null
+    const basePath = route.path
+    const baseCum = geo.cum
+    const baseAlong = myAlong
+    const ratio = leftRatio
+    fetchRoute(from, dest.lngLat, { ...query, heading: heading ?? undefined, trafficOnly: true })
+      .then((fresh) => {
+        if (finished.current || !fresh.path?.length || !fresh.roads?.length) return
+        const freshCum = cumulative(fresh.path)
+        setRoute((prev) => {
+          if (!prev || prev.path !== basePath) return prev
+          let changed = false
+          const nextRoads = (prev.roads ?? []).map((r) => {
+            if ((baseCum[r.to] ?? 0) < baseAlong - 30) return r
+            const midIdx = Math.min(prev.path.length - 1, Math.floor((r.from + r.to) / 2))
+            const mid = prev.path[midIdx]
+            if (!mid) return r
+            const p = projectOnPath(fresh.path, freshCum, mid)
+            if (!p || p.offsetM > 35) return r
+            const hit = fresh.roads.find((fr) => p.index >= fr.from && p.index <= fr.to)
+            if (!hit || hit.trafficState === undefined) return r
+            if (hit.trafficState !== r.trafficState || hit.trafficSpeed !== r.trafficSpeed) {
+              changed = true
+              return { ...r, trafficState: hit.trafficState, trafficSpeed: hit.trafficSpeed }
+            }
+            return r
+          })
+          const nextDuration = ratio > 0.05 && fresh.duration > 0 ? Math.round(fresh.duration / ratio) : prev.duration
+          if (!changed && Math.abs(nextDuration - prev.duration) < 30) return prev
+          return { ...prev, roads: nextRoads, duration: nextDuration }
+        })
+      })
+      .catch(() => {})
+      .finally(() => {
+        trafficBusy.current = false
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live.pos, drTick])
 
   /* ---------- 주행 기록 · 도착 ---------- */
   const startedAt = useRef(Date.now())
@@ -1089,7 +1200,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       ? routeGas.list.filter((g) => g.price && g.alongM != null && g.alongM - myAlong > 0 && g.alongM - myAlong < 3000).sort((a, b) => (a.price ?? 0) - (b.price ?? 0)).slice(0, 3)
       : []
   const gasShort = stationFuel === 'DIESEL' ? '경' : stationFuel === 'LPG' ? 'LPG ' : '휘'
-  const gasIds = gasAhead.map((g) => g.id).join(',')
+  const gasIds = gasAhead.map((g) => `${g.id}:${g.x},${g.y}:${g.price}`).join(',')
   const gasTags = useMemo(
     () => gasAhead.map((g) => ({ id: g.id, x: g.x, y: g.y, label: `${gasShort} ${g.price!.toLocaleString('ko-KR')}` })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1150,9 +1261,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
           )}
           {live.pos && (
             <div data-flip="speed">
-              {/* 제한속도: 앞 단속카메라가 있으면 그 카메라, 없으면 지금 달리는 길 (표준노드링크 · OSM) — 티맵처럼 늘 */}
+              {/* 제한속도: 앞 단속카메라가 있으면 그 카메라, 없으면 지금 실제 도로(roadLanesNow) 제한속도만 표시 — 직전 도로 값(lastRoad)을 이어 쓰지 않아 속도제한 없는 구간에서 바로 사라져요 */}
               <SpeedSign
-                limit={aheadCamera?.limit ?? roadLanes?.speedLimit}
+                limit={aheadCamera?.limit ?? (onRoute ? roadLanesNow?.speedLimit : null)}
                 camera={!!aheadCamera}
                 current={live.displayKmh}
                 distM={aheadCamera?.distM}

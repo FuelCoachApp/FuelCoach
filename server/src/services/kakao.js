@@ -86,7 +86,7 @@ async function getDirections({
     car_hipass: String(carHipass),
     car_type: String(carType),
     alternatives: String(alternatives),
-    road_details: 'false',
+    road_details: 'true',
     summary: departureTime ? 'true' : 'false',
   });
   if (departureTime) params.set('departure_time', departureTime);
@@ -320,3 +320,114 @@ async function searchGasStations(x, y, radius = 3000) {
 }
 
 module.exports.searchGasStations = searchGasStations;
+
+/* ---------- 지도 탭 → 클릭한 좌표의 가게·건물 정보 조회 (DB에 저장하지 않아요) ---------- */
+const FALLBACK_POI_CATS = ['FD6', 'CE7', 'CS2', 'OL7']; // 음식점 · 카페 · 편의점 · 주유소
+
+function mapPoiDoc(d, clickX, clickY) {
+  const px = Number(d.x);
+  const py = Number(d.y);
+  const parts = String(d.category_name || '')
+    .split('>')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const category = d.category_group_name || parts[parts.length - 1] || '장소';
+  return {
+    id: String(d.id),
+    name: String(d.place_name || '').trim(),
+    category,
+    categoryDetail: parts.slice(-2).join(' · '),
+    address: d.road_address_name || d.address_name || '',
+    jibunAddress: d.address_name || '',
+    phone: d.phone || '',
+    placeUrl: d.place_url || '',
+    x: px,
+    y: py,
+    distance: Number.isFinite(Number(d.distance)) && d.distance !== '' ? Number(d.distance) : distanceM({ x: clickX, y: clickY }, { x: px, y: py }),
+  };
+}
+
+async function inspectPoint(x, y) {
+  // 1) 좌표 → 도로명/지번 주소 + 건물명
+  const rev = await reverseGeocode(x, y).catch(() => ({ name: '', address: '', region: '', roadName: '' }));
+  const byId = new Map();
+  const collect = (docs, maxDistM) => {
+    for (const d of docs || []) {
+      const item = mapPoiDoc(d, x, y);
+      if (!item.name || !Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
+      if (item.distance > maxDistM) continue;
+      if (!byId.has(item.id) || item.distance < byId.get(item.id).distance) {
+        byId.set(item.id, item);
+      }
+    }
+  };
+
+  // 2) 클릭한 건물의 도로명 주소 / 건물명으로 해당 건물 입점 가게·시설 검색
+  const queries = [];
+  if (rev.address) queries.push(rev.address);
+  if (rev.name && rev.name !== rev.address && rev.name !== rev.region) queries.push(rev.name);
+
+  if (queries.length) {
+    const resList = await Promise.allSettled(
+      queries.map((q) =>
+        kakaoLocal(
+          PLACE_URL,
+          new URLSearchParams({ query: q, x: String(x), y: String(y), radius: '65', sort: 'distance', size: '10' }),
+          '장소 정보',
+        ),
+      ),
+    );
+    for (const r of resList) {
+      if (r.status === 'fulfilled') collect(r.value.documents, 65);
+    }
+  }
+
+  // 3) 주소/건물명으로 찾은 가게가 없으면 반경 45m 내 주요 업종(음식점·카페·편의점·주유소) 조회
+  if (byId.size === 0) {
+    const catList = await Promise.allSettled(
+      FALLBACK_POI_CATS.map((code) =>
+        kakaoLocal(
+          CATEGORY_URL,
+          new URLSearchParams({ category_group_code: code, x: String(x), y: String(y), radius: '45', sort: 'distance', size: '3' }),
+          '주변 장소',
+        ),
+      ),
+    );
+    for (const r of catList) {
+      if (r.status === 'fulfilled') collect(r.value.documents, 45);
+    }
+  }
+
+  const pois = [...byId.values()].sort((a, b) => a.distance - b.distance);
+  const hasBuilding = Boolean(rev.name && rev.name !== rev.address && rev.name !== rev.region);
+
+  if (pois.length > 0) {
+    const [primary, ...rest] = pois;
+    return {
+      primary,
+      others: rest.slice(0, 8),
+      building: hasBuilding ? { name: rev.name, address: rev.address } : null,
+    };
+  }
+
+  // 가게가 없으면 클릭한 건물/주소 정보라도 보여 줘요
+  return {
+    primary: {
+      id: `spot:${x.toFixed(6)},${y.toFixed(6)}`,
+      name: hasBuilding ? rev.name : rev.address || '선택한 위치',
+      category: hasBuilding ? '건물' : '주소',
+      categoryDetail: rev.region || '',
+      address: rev.address || '',
+      jibunAddress: '',
+      phone: '',
+      placeUrl: '',
+      x,
+      y,
+      distance: 0,
+    },
+    others: [],
+    building: hasBuilding ? { name: rev.name, address: rev.address } : null,
+  };
+}
+
+module.exports.inspectPoint = inspectPoint;

@@ -13,11 +13,11 @@ const { cumulative, resample, localFrame, projectOnPath } = require('./pathGeo')
 
 const STEP_M = 5;
 const HALF_W = 3; // 앞뒤 3칸(15m)씩
-const MAX_RADIUS_M = 200;
-const MIN_ANGLE_DEG = 35;
+const MAX_RADIUS_M = 140;
+const MIN_ANGLE_DEG = 40;
 const MIN_VERTICES = 2;
 const KINK_SHARE = 0.75; // 꼭짓점 하나가 전체 회전의 75% 넘게 차지하면 교차로 모퉁이
-const GUIDE_CLEAR_M = 60;
+const GUIDE_CLEAR_M = 80;
 const END_CLEAR_M = 120;
 const LAT_ACC = 2.0;
 const MIN_KMH = 25;
