@@ -1347,6 +1347,15 @@
   background: var(--mint, #2cc7b4);
   transition: height 0.4s linear;
 }
+/* 오른쪽으로 갈 때는 남은 거리 · 막대를 왼쪽에 (화살표를 안 가리게) */
+.junction-view--go-right .junction-view__bar {
+  right: auto;
+  left: 7px;
+}
+.junction-view--go-right .junction-view__dist {
+  right: auto;
+  left: 20px;
+}
 .junction-view__dist {
   position: absolute;
   right: 22px;

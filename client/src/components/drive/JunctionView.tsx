@@ -38,8 +38,8 @@ export function JunctionView({ scene, distM, showM, lineColor }: Props) {
       const W = Math.round(w.clientWidth)
       if (!W || W === lastW) return
       lastW = W
-      // 화면 오른쪽 작은 그림(폭 330 미만)은 4:3 에 가깝게, 넓으면 2:1
-      const H = Math.round(W * (W < 330 ? 0.72 : 0.5))
+      // 화면 오른쪽 작은 그림(폭 330 미만)은 위아래로 조금 길게(5:4), 넓으면 2:1
+      const H = Math.round(W * (W < 330 ? 0.8 : 0.5))
       const dpr = Math.min(3, window.devicePixelRatio || 1)
       c.width = W * dpr
       c.height = H * dpr
@@ -57,8 +57,9 @@ export function JunctionView({ scene, distM, showM, lineColor }: Props) {
   const left = Math.max(0, distM)
   const frac = Math.max(0, Math.min(1, left / Math.max(1, showM)))
   const where = scene.side === 'right' ? '오른쪽' : '왼쪽'
+  // 남은 거리 · 막대는 갈 쪽 반대편에 (화살표를 안 가리게)
   return (
-    <div className="junction-view" ref={wrap} role="img" aria-label={`${where}으로 ${scene.label}${scene.sign ? ` ${scene.sign}` : ''} ${formatDistance(left)}`}>
+    <div className={`junction-view junction-view--go-${scene.side}`} ref={wrap} role="img" aria-label={`${where}으로 ${scene.label}${scene.sign ? ` ${scene.sign}` : ''} ${formatDistance(left)}`}>
       <canvas ref={canvas} />
       <div className="junction-view__bar" aria-hidden="true">
         <i style={{ height: `${frac * 100}%` }} />

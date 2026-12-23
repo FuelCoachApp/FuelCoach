@@ -1399,7 +1399,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
             </div>
           )}
         </div>
-        {hwStops.length > 0 && !cardShown && (
+        {hwStops.length > 0 && !cardShown && !(junction && !overview) && (
           <div className="drive-stack__hw">
             <HighwayStops stops={hwStops} />
           </div>
@@ -1407,7 +1407,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         </div>
       </div>
 
-      {/* 3D 진입로 그림: 화면 오른쪽 (왼쪽 길안내 · 코칭 · 속도 자리는 그대로) */}
+      {/* 3D 진입로 그림: 길안내 카드 아래 오른쪽, 코칭 카드 옆 (왼쪽 코칭 · 속도 자리는 그대로) */}
       {junction && !overview && (
         <div className="drive-junction" ref={junctionRef}>
           <JunctionView scene={junction} distM={guideDist} showM={jvShowM} lineColor={guideLine?.color} />
@@ -1531,23 +1531,23 @@ function useSignsBelowStack(
     const signs = signsRef.current
     if (!stack || !signs) return
     // 왼쪽 묶음(길안내 카드 · 차로 띠 · 코칭 카드) 아래 → 속도 표지
-    // 오른쪽 진입로 그림은 고속도로 휴게소 목록(오른쪽)까지 피해서
+    // 오른쪽 진입로 그림은 길안내 카드(· 차로 띠) 바로 아래 — 코칭 카드(왼쪽, 폭 200px 까지) 옆이라 코칭 카드와 상관없어요
     let bottom = 0
-    let bottomAll = 0
+    let cardBottom = 0
     // offsetTop 은 움직이는 중(transform)이어도 실제 자리라서 흔들리지 않아요
-    stack.querySelectorAll<HTMLElement>(':scope > .nav-card, :scope > .lane-strip, .drive-stack__side > *').forEach((el) => {
-      bottom = Math.max(bottom, el.offsetTop + el.offsetHeight)
+    stack.querySelectorAll<HTMLElement>(':scope > .nav-card, :scope > .lane-strip').forEach((el) => {
+      cardBottom = Math.max(cardBottom, el.offsetTop + el.offsetHeight)
     })
-    bottomAll = bottom
-    stack.querySelectorAll<HTMLElement>('.drive-stack__hw').forEach((el) => {
-      bottomAll = Math.max(bottomAll, el.offsetTop + el.offsetHeight)
+    bottom = cardBottom
+    stack.querySelectorAll<HTMLElement>('.drive-stack__side > *').forEach((el) => {
+      bottom = Math.max(bottom, el.offsetTop + el.offsetHeight)
     })
     const push = bottom > 0 ? `${Math.round(stack.offsetTop + bottom + 10)}px` : '0px'
     if (signs.style.getPropertyValue('--signs-push') !== push) signs.style.setProperty('--signs-push', push)
     const jv = junctionRef?.current
-    if (jv) {
-      const jpush = bottomAll > 0 ? `${Math.round(stack.offsetTop + bottomAll + 10)}px` : '0px'
-      if (jv.style.getPropertyValue('--jv-push') !== jpush) jv.style.setProperty('--jv-push', jpush)
+    if (jv && cardBottom > 0) {
+      const top = `${Math.round(stack.offsetTop + cardBottom + 8)}px`
+      if (jv.style.getPropertyValue('--jv-top') !== top) jv.style.setProperty('--jv-top', top)
     }
   })
 }

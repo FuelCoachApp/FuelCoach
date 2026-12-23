@@ -22,17 +22,37 @@
 .drive-signs .speed {
   min-width: 62px;
 }
-/* 3D 진입로 그림: 화면 오른쪽, 속도 표지와 같은 높이부터 (왼쪽 길안내 · 코칭 · 속도 자리는 안 움직여요)
-   오른쪽 묶음(휴게소 목록)이나 코칭 카드가 그 자리까지 길면 그 아래로 (--jv-push: DriveScreen useSignsBelowStack) */
+/* 3D 진입로 그림: 길안내 카드(· 차로 띠) 바로 아래 오른쪽 (--jv-top: DriveScreen useSignsBelowStack)
+   왼쪽 코칭 카드(왼쪽 12px, 폭 200px 까지) 옆에 들어가는 폭이라 코칭 카드가 떠도 안 겹치고 안 움직여요
+   그림이 떠 있는 동안 오른쪽 휴게소 · IC 목록은 숨겨요 (같은 IC 를 그림이 보여 줘요) */
 .drive-junction {
   position: absolute;
-  top: max(calc(var(--safe-top) + 222px), var(--jv-push, 0px));
+  top: var(--jv-top, calc(var(--safe-top) + 112px));
   right: 12px;
-  width: min(62vw, 260px);
+  width: clamp(150px, calc(100% - 232px), 240px);
   z-index: 12;
   pointer-events: none;
   transition: top 0.25s ease-out;
   animation: drive-junction-in 0.22s ease-out;
+}
+.drive-junction .junction-view__dist {
+  right: 17px;
+  bottom: 5px;
+  font-size: 17px;
+}
+.drive-junction .junction-view__bar {
+  right: 6px;
+  top: 46px;
+  bottom: 9px;
+  width: 5px;
+}
+.drive-junction .junction-view--go-right .junction-view__bar {
+  right: auto;
+  left: 6px;
+}
+.drive-junction .junction-view--go-right .junction-view__dist {
+  right: auto;
+  left: 16px;
 }
 @keyframes drive-junction-in {
   from {
