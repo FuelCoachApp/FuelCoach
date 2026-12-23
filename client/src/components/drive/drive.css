@@ -312,11 +312,11 @@
   place-items: center;
 }
 .speed__current {
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 900;
 }
 .speed__current--lg {
-  font-size: 28px;
+  font-size: 32px;
 }
 
 /* ---------------- 하이패스 ---------------- */
@@ -813,11 +813,11 @@
 }
 .speed__dist {
   margin-top: -4px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 6px;
   background: #e03131;
   color: #fff;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 900;
   position: relative;
 }

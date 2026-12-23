@@ -598,8 +598,8 @@ export function SpeedSign({
     limit || camera ? (
       <svg
         className="speed__svg"
-        width={showDist ? 86 : 56}
-        height="56"
+        width={showDist ? 98 : 64}
+        height="64"
         viewBox={showDist ? '0 0 194 127' : '0 0 127 127'}
         role="img"
         aria-label={limit ? `${camera ? '단속 ' : ''}제한속도 ${limit}${signal ? ' · 신호 단속' : ''}${showDist ? ` · ${formatDistance(distM!)} 앞` : ''}` : '앞에 단속카메라'}
@@ -646,7 +646,7 @@ const HAZARD_NAME: Record<HazardKind, string> = { BUMP: '과속방지턱', SCHOO
 export function HazardSign({ kind, distM }: { kind: HazardKind; distM: number }) {
   return (
     <div className="hazard" aria-label={`${HAZARD_NAME[kind]} ${formatDistance(distM)} 앞`}>
-      <svg width="58" height="52" viewBox="0 0 58 52" aria-hidden="true">
+      <svg width="66" height="59" viewBox="0 0 58 52" aria-hidden="true">
         <path d="M29 3 55 48H3Z" fill="#FFD43B" stroke="#E03131" strokeWidth="5" strokeLinejoin="round" />
         {kind === 'BUMP' && <path d="M13 40H45M18 40C18 31 40 31 40 40" stroke="#15191D" strokeWidth="3.4" fill="none" strokeLinecap="round" />}
         {kind === 'CURVE' && <path d="M24.5 42V35C24.5 30 32 30 32 25V19.5M29 22 32 18.5 35 22" stroke="#15191D" strokeWidth="3.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />}

@@ -1273,9 +1273,9 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
           )}
           {live.pos && (
             <div data-flip="speed">
-              {/* 제한속도: 앞 단속카메라가 있으면 그 카메라, 없으면 지금 실제 도로(roadLanesNow) 제한속도만 표시 — 직전 도로 값(lastRoad)을 이어 쓰지 않아 속도제한 없는 구간에서 바로 사라져요 */}
+              {/* 제한속도 표지는 단속카메라 알림 거리(600m 앞 ~ 지날 때)에서만 — 평소엔 지금 속도만 (도로 제한속도는 안 띄워요) */}
               <SpeedSign
-                limit={aheadCamera?.limit ?? (onRoute ? roadLanesNow?.speedLimit : null)}
+                limit={aheadCamera?.limit ?? null}
                 camera={!!aheadCamera}
                 current={live.displayKmh}
                 distM={aheadCamera?.distM}
