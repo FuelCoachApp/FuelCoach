@@ -18,4 +18,54 @@ function requireAuth(req, res, next) {
   }
 }
 
-module.exports = { requireAuth };
+/* ---------- 관리자 · 정지 확인 (DB 를 봐요 — 1분 동안은 기억해 둔 값으로) ---------- */
+const CACHE_MS = 60 * 1000;
+const accountCache = new Map(); // userId → { at, suspended, admin }
+
+function isAdminUser(user) {
+  return !!user && (user.role === 'admin' || config.adminLoginIds.includes(user.loginId));
+}
+
+async function accountOf(userId) {
+  const hit = accountCache.get(userId);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit;
+  // require 를 여기서: 모델 → 이 파일 순서로 불러올 때 순환 참조가 안 생기게
+  const User = require('../models/User');
+  const user = await User.findById(userId).select('loginId role suspended').lean();
+  const v = { at: Date.now(), exists: !!user, suspended: !!user?.suspended, admin: isAdminUser(user) };
+  accountCache.set(userId, v);
+  if (accountCache.size > 5000) accountCache.delete(accountCache.keys().next().value);
+  return v;
+}
+
+/** 관리자 화면에서 정지 · 해제 · 관리자 지정을 바꾸면 바로 반영되게 */
+function forgetAccount(userId) {
+  accountCache.delete(String(userId));
+}
+
+/** 정지된 계정은 막아요 (requireAuth 다음에) — DB 연결이 없으면 그냥 통과 (앱이 멈추지 않게) */
+async function requireActive(req, res, next) {
+  try {
+    const mongoose = require('mongoose');
+    if (mongoose.connection.readyState !== 1) return next();
+    const acc = await accountOf(req.user.id);
+    if (acc.suspended) return next(httpError(403, 'ACCOUNT_SUSPENDED', '이용이 정지된 계정이에요. 문의는 운영자에게 해 주세요.'));
+    req.user.admin = acc.admin;
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/** 관리자만 (requireAuth 다음에) */
+async function requireAdmin(req, res, next) {
+  try {
+    const acc = await accountOf(req.user.id);
+    if (!acc.exists || acc.suspended || !acc.admin) return next(httpError(403, 'FORBIDDEN', '관리자만 쓸 수 있어요.'));
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+module.exports = { requireAuth, requireActive, requireAdmin, isAdminUser, forgetAccount };

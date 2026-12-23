@@ -15,10 +15,13 @@ const fuelPricesRouter = require('./routes/fuelPrices');
 const { router: carModelsRouter } = require('./routes/carModels');
 const ttsRouter = require('./routes/tts');
 const feedbackRouter = require('./routes/feedback');
-const { requireAuth } = require('./middleware/auth');
+const adminRouter = require('./routes/admin');
+const { requireAuth, requireActive, requireAdmin } = require('./middleware/auth');
 
 function createApp() {
   const app = express();
+  // 로그인 확인 + 정지된 계정 막기
+  const authed = [requireAuth, requireActive];
 
   app.use(cors());
   app.use(express.json());
@@ -26,17 +29,19 @@ function createApp() {
   app.use('/api/health', healthRouter);
   app.use('/api/auth', authRouter);
   // 아래부터는 로그인한 사람만 쓸 수 있어요 (요청 헤더: Authorization: Bearer 토큰)
-  app.use('/api/directions', requireAuth, directionsRouter);
-  app.use('/api/places', requireAuth, placesRouter);
-  app.use('/api/saved-routes', requireAuth, savedRoutesRouter);
-  app.use('/api/coaching-points', requireAuth, coachingPointsRouter);
-  app.use('/api/trips', requireAuth, tripsRouter);
-  app.use('/api/reports', requireAuth, reportsRouter);
-  app.use('/api/vehicles', requireAuth, vehiclesRouter);
-  app.use('/api/fuel-prices', requireAuth, fuelPricesRouter);
-  app.use('/api/car-models', requireAuth, carModelsRouter);
-  app.use('/api/tts', requireAuth, ttsRouter);
-  app.use('/api/feedback', requireAuth, feedbackRouter);
+  app.use('/api/directions', authed, directionsRouter);
+  app.use('/api/places', authed, placesRouter);
+  app.use('/api/saved-routes', authed, savedRoutesRouter);
+  app.use('/api/coaching-points', authed, coachingPointsRouter);
+  app.use('/api/trips', authed, tripsRouter);
+  app.use('/api/reports', authed, reportsRouter);
+  app.use('/api/vehicles', authed, vehiclesRouter);
+  app.use('/api/fuel-prices', authed, fuelPricesRouter);
+  app.use('/api/car-models', authed, carModelsRouter);
+  app.use('/api/tts', authed, ttsRouter);
+  app.use('/api/feedback', authed, feedbackRouter);
+  // 관리자 화면 (건의 · 신고 답변, 회원 목록 · 정지)
+  app.use('/api/admin', authed, requireAdmin, adminRouter);
 
   // 없는 주소
   app.use((req, res) => {

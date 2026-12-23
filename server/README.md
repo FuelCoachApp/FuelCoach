@@ -87,7 +87,22 @@ src/
 node scripts/users.js add beomjun01 범준    # 계정 만들기 → 비밀번호를 물어봐요 (엔터만 치면 자동 생성)
 node scripts/users.js list                  # 계정 목록
 node scripts/users.js reset beomjun01       # 비밀번호 다시 정하기
+node scripts/users.js admin beomjun01       # 관리자로 정하기 (이메일로도 돼요) → 앱 나의 정보에 '관리자 화면'
+node scripts/users.js unadmin beomjun01     # 관리자에서 빼기
 ```
+
+관리자 화면(`/admin`): 신고(오류 신고 · 정보 수정) · 건의 확인 · 답변, 회원 찾기 · 정지 · 해제.
+- 정지된 계정은 로그인 · 앱 사용이 막혀요 (1분 안에 반영). 관리자 계정 · 내 계정은 정지 못 해요.
+- 스크립트 대신 Render 환경 변수 `ADMIN_LOGIN_IDS=아이디1,아이디2` 로도 관리자를 정할 수 있어요.
+
+## 경사(오르막 · 내리막) 데이터 점검 (내 컴퓨터에서)
+
+```bash
+node scripts/checkSlope.js                                          # 시험 경로(천안 · 수원) 점검
+node scripts/checkSlope.js 36.8394,127.1500 36.8101,127.1466 내경로   # 출발 · 도착 (위도,경도)
+node scripts/checkSlope.js --demo                                   # 인터넷 없이 보고서 모양만
+```
+앱과 같은 코드로 경사를 계산하고, 다른 고도 자료(SRTM 30m)와 비교 + 다리 · 터널 구간 표시 → `server/slope-check/*.html` (그래프) · `.csv`.
 
 - 아이디: 영문·숫자·`_` 로 8~20자
 - 비밀번호: 8자 이상. DB에는 bcrypt 해시로만 저장돼서 원래 비밀번호는 남지 않아요.

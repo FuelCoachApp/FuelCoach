@@ -3,6 +3,8 @@
 //   node scripts/users.js add <아이디> <닉네임>   계정 만들기 (비밀번호를 물어봐요. 엔터만 치면 자동으로 만들어 줘요)
 //   node scripts/users.js list                    계정 목록
 //   node scripts/users.js reset <아이디>          비밀번호 다시 정하기
+//   node scripts/users.js admin <아이디>          관리자로 정하기 (관리자 화면 /admin — 건의 · 신고 답변, 회원 정지)
+//   node scripts/users.js unadmin <아이디>        관리자에서 빼기
 //
 // 비밀번호는 bcrypt로 바꿔서(해시) 저장해요. DB에는 원래 비밀번호가 남지 않아요.
 const crypto = require('node:crypto');
@@ -20,6 +22,8 @@ const USAGE = `
   node scripts/users.js add <아이디> <닉네임>   계정 만들기
   node scripts/users.js list                    계정 목록
   node scripts/users.js reset <아이디>          비밀번호 다시 정하기
+  node scripts/users.js admin <아이디>          관리자로 정하기 (이메일로도 돼요)
+  node scripts/users.js unadmin <아이디>        관리자에서 빼기
 
 아이디: 영문·숫자·_ 로 8~20자 (예: beomjun01)
 `;
@@ -95,15 +99,32 @@ async function resetPassword(loginId) {
   printPassword(pw);
 }
 
+async function setAdmin(idOrEmail, on) {
+  if (!idOrEmail) throw new Error('관리자로 정할 아이디(또는 이메일)를 적어 주세요.\n' + USAGE);
+  const query = idOrEmail.includes('@') ? { email: idOrEmail.toLowerCase() } : { loginId: idOrEmail };
+  const user = await User.findOne(query);
+  if (!user) throw new Error(`없는 계정이에요: ${idOrEmail} (먼저 앱에서 가입하거나 add 로 만들어 주세요)`);
+  await User.updateOne({ _id: user._id }, { $set: { role: on ? 'admin' : 'user' } });
+  console.log(`[완료] ${user.loginId} (${user.nickname || '-'}) → ${on ? '관리자' : '일반 회원'}`);
+  if (on) console.log('  앱에서 다시 로그인하거나 나의 정보 화면을 열면 \'관리자 화면\' 메뉴가 보여요.');
+}
+
 async function listUsers() {
-  const users = await User.find({}, { loginId: 1, nickname: 1, createdAt: 1, lastLoginAt: 1 }).sort({ createdAt: 1 }).lean();
+  const users = await User.find({}, { loginId: 1, nickname: 1, createdAt: 1, lastLoginAt: 1, role: 1, suspended: 1 }).sort({ createdAt: 1 }).lean();
   if (!users.length) {
     console.log('아직 계정이 없어요. node scripts/users.js add <아이디> <닉네임> 으로 만들어 주세요.');
     return;
   }
   const fmt = (d) => (d ? new Date(d).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '-');
   console.table(
-    users.map((u) => ({ 아이디: u.loginId, 닉네임: u.nickname || '-', 만든날: fmt(u.createdAt), 마지막로그인: fmt(u.lastLoginAt) })),
+    users.map((u) => ({
+      아이디: u.loginId,
+      닉네임: u.nickname || '-',
+      권한: u.role === 'admin' ? '관리자' : '',
+      정지: u.suspended ? '정지' : '',
+      만든날: fmt(u.createdAt),
+      마지막로그인: fmt(u.lastLoginAt),
+    })),
   );
 }
 
@@ -125,7 +146,7 @@ function explain(err) {
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
-  if (!['add', 'list', 'reset'].includes(command)) {
+  if (!['add', 'list', 'reset', 'admin', 'unadmin'].includes(command)) {
     console.log(USAGE);
     return;
   }
@@ -139,6 +160,8 @@ async function main() {
     if (command === 'add') await addUser(args[0], args.slice(1).join(' '));
     if (command === 'list') await listUsers();
     if (command === 'reset') await resetPassword(args[0]);
+    if (command === 'admin') await setAdmin(args[0], true);
+    if (command === 'unadmin') await setAdmin(args[0], false);
   } catch (err) {
     console.error(`[오류] ${explain(err)}`);
     process.exitCode = 1;

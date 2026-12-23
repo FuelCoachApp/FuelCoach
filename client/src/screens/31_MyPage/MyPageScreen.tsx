@@ -216,7 +216,7 @@ export function MyPageScreen() {
         </section>
 
         <nav className="mp-card mp-menu" aria-label="메뉴">
-          {MENU.map((m) => (
+          {[...MENU, ...(me?.role === 'admin' ? [{ icon: 'shield' as IconName, label: '관리자 화면', path: '/admin', state: undefined }] : [])].map((m) => (
             <button key={m.path} onClick={() => navigate(m.path, m.state ? { state: m.state } : undefined)}>
               <Icon name={m.icon} size={18} />
               <span>{m.label}</span>

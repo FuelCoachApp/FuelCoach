@@ -25,6 +25,9 @@ server/src/data/dem/
 client/public/data/lanes/
 client/public/data/lanes.tmp/
 
+# 경사 점검 결과 (server/scripts/checkSlope.js — 내 컴퓨터에서만)
+server/slope-check/
+
 # OS / 에디터
 .DS_Store
 Thumbs.db

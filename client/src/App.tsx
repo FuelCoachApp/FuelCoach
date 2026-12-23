@@ -46,6 +46,7 @@ import { DrivingInfoLawsScreen } from './screens/35_DrivingInfoLaws/DrivingInfoL
 import { PolicyScreen } from './screens/37_Policy/PolicyScreen'
 import { ChangePasswordScreen } from './screens/38_ChangePassword/ChangePasswordScreen'
 import { FeedbackScreen } from './screens/40_Feedback/FeedbackScreen'
+import { AdminScreen } from './screens/41_Admin/AdminScreen'
 import { ThemePaletteScreen } from './screens/39_ThemePalette/ThemePaletteScreen'
 
 export default function App() {
@@ -107,6 +108,7 @@ export default function App() {
         <Route path="/report" element={<ReportScreen />} />
         <Route path="/my" element={<MyPageScreen />} />
         <Route path="/my/feedback" element={<FeedbackScreen />} />
+        <Route path="/admin" element={<AdminScreen />} />
         <Route path="/settings" element={<SettingsScreen />} />
         <Route path="/notices" element={<NoticesScreen />} />
         <Route path="/driving-info" element={<DrivingInfoLightsScreen />} />

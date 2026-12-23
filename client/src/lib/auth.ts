@@ -20,6 +20,8 @@ export type AuthUser = {
   provider?: AuthProvider
   hasPassword?: boolean
   fuelPriceWon?: number | null
+  /** 관리자면 'admin' — 나의 정보에 '관리자 화면'이 보여요 (서버가 정해요) */
+  role?: 'user' | 'admin'
 }
 export const SOCIAL_LABEL: Record<SocialProvider, string> = {
   kakao: '카카오',

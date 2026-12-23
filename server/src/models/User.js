@@ -32,6 +32,12 @@ const userSchema = new Schema(
     // 닉네임은 겹치면 안 돼요 (회원가입 '중복 확인')
     nickname: { type: String, trim: true, minlength: 2, maxlength: 20, unique: true, sparse: true },
     lastLoginAt: Date,
+    // 관리자: 건의 · 신고 답변, 회원 목록 · 정지 (관리자 화면 /admin). node scripts/users.js admin <아이디> 로 정해요
+    role: { type: String, enum: ['user', 'admin'], default: 'user' },
+    // 정지된 계정은 로그인 · 앱 사용이 막혀요 (관리자 화면에서 정지 · 해제)
+    suspended: { type: Boolean, default: false },
+    suspendedAt: Date,
+    suspendReason: { type: String, trim: true, maxlength: 200 },
         // 절감 금액 계산에 쓰는 기준 유가(원/L). 비어 있으면 기본값(전국 평균 또는 1,700원)을 써요.
     fuelPriceWon: { type: Number, min: 500, max: 5000, default: null },
     settings: {

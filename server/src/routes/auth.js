@@ -24,7 +24,7 @@ const Place = require('../models/Place');
 const SavedRoute = require('../models/SavedRoute');
 const Trip = require('../models/Trip');
 const EmailVerification = require('../models/EmailVerification');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, isAdminUser } = require('../middleware/auth');
 const { httpError } = require('../utils/httpError');
 const { check } = require('../utils/validate');
 const { sendVerificationCode, mailEnabled } = require('../services/mailer');
@@ -57,7 +57,15 @@ function publicUser(user) {
     provider: user.provider || 'local',
     hasPassword: user.hasPassword !== false,
     fuelPriceWon: user.fuelPriceWon ?? null, // 절감 금액 계산 기준 유가 (없으면 기본값)
+    role: isAdminUser(user) ? 'admin' : 'user', // 관리자면 나의 정보에 '관리자 화면'이 보여요
   };
+}
+
+/** 정지된 계정은 로그인 못 해요 (관리자 화면에서 정지) */
+function assertNotSuspended(user) {
+  if (user?.suspended) {
+    throw httpError(403, 'ACCOUNT_SUSPENDED', `이용이 정지된 계정이에요.${user.suspendReason ? ` (사유: ${user.suspendReason})` : ''} 문의는 운영자에게 해 주세요.`);
+  }
 }
 
 const PROVIDER_NAME = { local: '일반 아이디', ...PROVIDER_LABEL };
@@ -339,6 +347,7 @@ router.post('/login', async (req, res) => {
   }
 
   fails.delete(key);
+  assertNotSuspended(user);
   await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
   res.json({ token: issueToken(user, remember), user: publicUser(user), remember });
 });
@@ -402,6 +411,7 @@ router.post('/oauth/:provider', async (req, res) => {
     isNew = true;
     console.log(`[회원] 간편 로그인 가입(${provider}): ${user.loginId}`);
   } else {
+    assertNotSuspended(user);
     await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
   }
 
@@ -412,6 +422,7 @@ router.post('/oauth/:provider', async (req, res) => {
 router.get('/me', requireAuth, async (req, res) => {
   const user = await User.findById(req.user.id);
   if (!user) throw httpError(401, 'UNAUTHORIZED', '계정을 찾을 수 없어요. 다시 로그인해 주세요.');
+  assertNotSuspended(user);
   res.json({ user: publicUser(user) });
 });
 /* ---------- 프로필 수정 (닉네임 · 기준 유가) ---------- */
