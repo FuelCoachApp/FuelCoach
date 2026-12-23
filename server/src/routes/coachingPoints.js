@@ -40,9 +40,16 @@ router.get('/near', async (req, res) => {
     .limit(MAX_COUNT)
     .lean();
 
+  // 방지턱 자체 위치(전국과속방지턱표준데이터)가 60m 안에 있으면 방지턱 '표지'는 빼요 — 같은 방지턱을 두 번 알리지 않게
+  //   (길찾기는 server/src/services/signPoints.js 에서 같은 일을 해요)
+  const realBumps = docs.filter((d) => d.type === 'BUMP' && !d.attrs?.signName).map((d) => d.location.coordinates);
+  const near60 = ([x, y]) =>
+    realBumps.some(([bx, by]) => Math.hypot((bx - x) * 88000, (by - y) * 111000) <= 60);
+  const kept = realBumps.length ? docs.filter((d) => !(d.type === 'BUMP' && d.attrs?.signName && near60(d.location.coordinates))) : docs;
+
   res.json({
     radius,
-    points: docs.map((d) => ({
+    points: kept.map((d) => ({
       id: d._id,
       type: d.type,
       x: d.location.coordinates[0],
