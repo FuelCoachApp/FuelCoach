@@ -499,7 +499,7 @@
   right: 0;
   bottom: 0;
   z-index: 31;
-  max-height: calc(100% - 40px);
+  max-height: calc(100% - var(--safe-top) - 40px);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: none;
@@ -689,7 +689,7 @@
 /* 시트가 화면보다 길면 안쪽은 스크롤하고, 맨 아래 버튼은 항상 보이게 붙여 둬요 */
 @media (orientation: landscape) and (max-height: 500px) {
   .sheet {
-    max-height: calc(100% - 12px);
+    max-height: calc(100% - var(--safe-top) - 12px);
     padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
   .sheet > .btn:last-child,

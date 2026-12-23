@@ -1,5 +1,5 @@
 .search {
-  padding: 0 var(--page-x) 24px;
+  padding: var(--safe-top) var(--page-x) 24px;
 }
 .search__bar {
   display: flex;

@@ -1,5 +1,5 @@
 .splash {
-  padding: 0 var(--page-x) calc(56px + env(safe-area-inset-bottom));
+  padding: var(--safe-top) var(--page-x) calc(56px + env(safe-area-inset-bottom));
 }
 .splash__center {
   flex: 1;

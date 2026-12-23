@@ -67,6 +67,8 @@ export function MainScreen() {
     typeof window !== 'undefined' ? window.innerHeight : 844,
   )
   const [headerHeight, setHeaderHeight] = useState(DEFAULT_HEADER_HEIGHT)
+  const [topClearance, setTopClearance] = useState(TOP_CLEARANCE)
+  const [tabbarHeight, setTabbarHeight] = useState(TABBAR_HEIGHT)
   const [locateTrigger, setLocateTrigger] = useState(0)
   const [locateState, setLocateState] = useState<LocateState>('idle')
   const [myCoords, setMyCoords] = useState<LngLat | null>(getLastKnownLocation)
@@ -79,6 +81,7 @@ export function MainScreen() {
   const { recent: recentPlaces, addRecent, removeRecent } = useRecentPlaces()
 
   const screenRef = useRef<HTMLElement>(null)
+  const searchBarRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -96,24 +99,35 @@ export function MainScreen() {
   useEffect(() => {
     const screenEl = screenRef.current
     const headerEl = headerRef.current
+    const searchEl = searchBarRef.current
     const updateSizes = () => {
-      if (screenEl) setScreenHeight(screenEl.clientHeight)
+      if (screenEl) {
+        setScreenHeight(screenEl.clientHeight)
+        const tabEl = screenEl.querySelector('.tabbar') as HTMLElement | null
+        if (tabEl) setTabbarHeight(tabEl.offsetHeight || TABBAR_HEIGHT)
+        if (searchEl) {
+          const sRect = screenEl.getBoundingClientRect()
+          const bRect = searchEl.getBoundingClientRect()
+          setTopClearance(Math.max(TOP_CLEARANCE, Math.ceil(bRect.bottom - sRect.top) + 14))
+        }
+      }
       if (headerEl) setHeaderHeight(headerEl.offsetHeight)
     }
     updateSizes()
     const ro = new ResizeObserver(updateSizes)
     if (screenEl) ro.observe(screenEl)
     if (headerEl) ro.observe(headerEl)
+    if (searchEl) ro.observe(searchEl)
     return () => ro.disconnect()
   }, [])
 
-  const availableHeight = Math.max(260, screenHeight - TABBAR_HEIGHT)
+  const availableHeight = Math.max(260, screenHeight - tabbarHeight)
   const collapsedHeight = Math.max(56, headerHeight)
   const halfHeight = Math.max(
     collapsedHeight + 80,
     Math.min(DEFAULT_HALF_HEIGHT, Math.round(availableHeight * 0.52)),
   )
-  const expandedHeight = Math.max(halfHeight + 60, availableHeight - TOP_CLEARANCE)
+  const expandedHeight = Math.max(halfHeight + 60, availableHeight - topClearance)
 
   const snapHeights: Record<SheetSnap, number> = {
     collapsed: collapsedHeight,
@@ -402,7 +416,7 @@ export function MainScreen() {
 
       <div className="map-top home-top">
         <div className="home-top__main">
-          <button className="map-search" onClick={handleSearch}>
+          <button ref={searchBarRef} className="map-search" onClick={handleSearch}>
             <Icon name="search" size={20} />
             어디로 갈까요?
           </button>
