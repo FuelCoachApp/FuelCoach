@@ -1238,7 +1238,7 @@
 .lane-strip--bottom {
   position: absolute;
   left: 50%;
-  bottom: calc(76px + env(safe-area-inset-bottom));
+  bottom: calc(112px + env(safe-area-inset-bottom)); /* 왼쪽 아래 미니 카드(높이 약 90) 위 */
   z-index: 11;
   margin-top: 0;
   transform: translateX(-50%);
@@ -1355,4 +1355,87 @@
   font-size: 20px;
   font-weight: 900;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------------- 주행 아래 미니 카드 (피그마 09_세로미니카드_2) ---------------- */
+/* 화면 아래를 가로지르던 흰 바 대신 왼쪽 아래 작은 카드 — 지도가 넓게 보여요 */
+.drive-dock {
+  position: absolute;
+  left: 10px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 12;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  pointer-events: none;
+}
+.drive-dock > * {
+  pointer-events: auto;
+}
+.drive-dock__btns {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+.drive-dock__btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--text);
+  border: 0;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+.drive-dock__card {
+  min-width: 148px;
+  max-width: 200px;
+  padding: 10px 16px 11px;
+  border-radius: 17px;
+  border: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.drive-dock__place {
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drive-dock__place b {
+  color: var(--lavender);
+  font-weight: 800;
+}
+.drive-dock__time {
+  color: var(--text);
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+  animation: drive-bar-swap 0.35s ease-out;
+}
+.drive-dock__time small {
+  margin-left: 2px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.drive-dock__sub {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--lavender);
+  white-space: nowrap;
 }

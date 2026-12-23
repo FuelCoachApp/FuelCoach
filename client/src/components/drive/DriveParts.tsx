@@ -873,55 +873,57 @@ export function DriveBottomBar({ destName, hereName, arrive, remainS, remainKm, 
     onRefresh?.()
   }
 
+  // 도착 시각은 24시간제 '21:43' (피그마 09_세로미니카드_2)
+  const arrive24 = remainS != null ? hhmm(new Date(Date.now() + remainS * 1000)) : arrive
+  const leftText = remainS != null ? durationShort(remainS) : '--분'
+  const placeTag = here || hereName ? '현위치' : '목적지'
+  const placeName = hereName || destName
+
+  // 왼쪽 아래 미니 카드: [새로고침 · 메뉴] 동그라미 두 개 + 카드(현위치 · 도착 시각 · 남은 거리 · 시간). 누르면 도착 시각 ↔ 남은 시간
   return (
-    <footer className="drive-bar">
-      <button
-        key={spin}
-        className={`drive-bar__btn ${spin ? 'drive-bar__btn--spin' : ''}`}
-        onClick={handleRefresh}
-        aria-label="현재 위치 새로고침"
-      >
-        <Icon name="refresh" size={28} strokeWidth={2.2} />
-      </button>
-      <div className="drive-bar__center">
-        <div key={here ? 'here' : 'dest'} className="drive-bar__dest drive-bar__dest--swap" aria-live="off">
-          {here ? (
-            <>
-              <span className="drive-bar__tag">현위치</span>
-              {hereName}
-            </>
-          ) : (
-            <>
-              {hereName && <span className="drive-bar__tag">목적지</span>}
-              {destName}
-            </>
-          )}
-        </div>
+    <footer className="drive-dock">
+      <div className="drive-dock__btns">
         <button
-          type="button"
-          className="drive-bar__eta"
-          onClick={toggleEta}
-          aria-label={etaMode === 'arrive' ? '도착 예정 시각 (누르면 남은 시간)' : '남은 시간 (누르면 도착 예정 시각)'}
+          key={spin}
+          className={`drive-dock__btn ${spin ? 'drive-bar__btn--spin' : ''}`}
+          onClick={handleRefresh}
+          aria-label="현재 위치 새로고침"
         >
-          <b key={etaMode} className="drive-bar__time">
-            {etaMode === 'arrive' ? (
-              <ArriveText text={arrive} />
-            ) : (
-              <DurationText seconds={remainS} />
-            )}
-          </b>
-          <span>{remainKm}km</span>
+          <Icon name="refresh" size={22} strokeWidth={2.2} />
         </button>
+        {onMenu && (
+          <button className="drive-dock__btn" onClick={onMenu} aria-label="주행 세부설정">
+            <Icon name="menu" size={22} strokeWidth={2.2} />
+          </button>
+        )}
       </div>
-      {onMenu ? (
-        <button className="drive-bar__btn" onClick={onMenu} aria-label="주행 세부설정">
-          <Icon name="menu" size={28} strokeWidth={2.2} />
-        </button>
-      ) : (
-        <span className="drive-bar__btn" />
-      )}
+      <button
+        type="button"
+        className="drive-dock__card"
+        onClick={toggleEta}
+        aria-label={etaMode === 'arrive' ? `도착 ${arrive24} · ${remainKm}km · ${leftText} (누르면 남은 시간)` : `남은 시간 ${leftText} · ${remainKm}km (누르면 도착 시각)`}
+      >
+        {placeName && (
+          <span className="drive-dock__place">
+            <b>{placeTag}</b> {placeName}
+          </span>
+        )}
+        <strong key={etaMode} className="drive-dock__time">
+          {etaMode === 'arrive' ? arrive24 : <DurationText seconds={remainS} />}
+        </strong>
+        <span className="drive-dock__sub">
+          {remainKm}km · {etaMode === 'arrive' ? leftText : `${arrive24} 도착`}
+        </span>
+      </button>
     </footer>
   )
+}
+
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+/** '12분' · '1시간 37분' */
+function durationShort(seconds: number) {
+  const { h, m } = splitDuration(seconds)
+  return h > 0 ? `${h}시간 ${m}분` : `${m}분`
 }
 
 /* ---------------- 내 위치 버튼 ---------------- */

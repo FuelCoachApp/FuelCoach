@@ -1384,23 +1384,23 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       {cardLanes && (
         <LaneStrip lanes={cardLanes.lanes} active={cardLanes.active} text={cardLanes.text} color={guideLine?.color} hipass={'hipass' in cardLanes && cardLanes.hipass} bottom />
       )}
-      <SearchFab onClick={() => setPicker('dest')} style={{ left: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
-      <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(84px + env(safe-area-inset-bottom))' }} />
+      <SearchFab onClick={() => setPicker('dest')} style={{ left: 10, bottom: 'calc(112px + env(safe-area-inset-bottom))' }} />
+      <LocateButton onClick={handleLocate} style={{ right: 10, bottom: 'calc(16px + env(safe-area-inset-bottom))' }} />
       {sim && (
         <>
-          <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(140px + env(safe-area-inset-bottom))' }} />
+          <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(168px + env(safe-area-inset-bottom))' }} />
           <SimTripBar
             origin={handoffFrom && simRestart === 0 ? '안심주행 위치' : simStart.name}
             destination={dest.name}
             onOrigin={() => setPicker('origin')}
             onDestination={() => setPicker('dest')}
-            style={{ bottom: 'calc(192px + env(safe-area-inset-bottom))' }}
+            style={{ bottom: 'calc(220px + env(safe-area-inset-bottom))' }}
           />
         </>
       )}
 
       {status && (
-        <div className={`drive-status ${status.warn ? 'drive-status--warn' : ''}`} style={sim ? { bottom: 'calc(238px + env(safe-area-inset-bottom))' } : undefined} role="status">
+        <div className={`drive-status ${status.warn ? 'drive-status--warn' : ''}`} style={sim ? { bottom: 'calc(266px + env(safe-area-inset-bottom))' } : undefined} role="status">
           {status.text}
           {status.simLink && <Link to="/drive?sim=1" replace>모의 주행으로 보기</Link>}
         </div>
