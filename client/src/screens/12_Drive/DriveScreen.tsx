@@ -1087,7 +1087,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const stackRef = useRef<HTMLDivElement>(null)
   useStackSlide(stackRef)
   const signsRef = useRef<HTMLDivElement>(null)
-  useSignsBelowStack(stackRef, signsRef)
+  const junctionRef = useRef<HTMLDivElement>(null)
+  useSignsBelowStack(stackRef, signsRef, junctionRef)
   const cardShown = coachAlert && coachAlert.style === 'card'
   const chipShown = coachAlert && coachAlert.style === 'chip'
   const mutedShown = !coach.on && !coachAlert
@@ -1332,7 +1333,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
             lanes={cardLanes}
           />
         )}
-        {junction && !overview && <JunctionView scene={junction} distM={guideDist} showM={jvShowM} lineColor={guideLine?.color} />}
         <div className="drive-stack__row">
         <div className="drive-stack__side">
           {cardShown && (
@@ -1370,6 +1370,13 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         )}
         </div>
       </div>
+
+      {/* 3D 진입로 그림: 화면 오른쪽 (왼쪽 길안내 · 코칭 · 속도 자리는 그대로) */}
+      {junction && !overview && (
+        <div className="drive-junction" ref={junctionRef}>
+          <JunctionView scene={junction} distM={guideDist} showM={jvShowM} lineColor={guideLine?.color} />
+        </div>
+      )}
 
       {exitPanel && !junction && <ExitPanel name={exitPanel.name} distance={exitPanel.distance} />}
 
@@ -1478,18 +1485,34 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
  *   평소엔 정해진 자리(CSS) 그대로, 묶음이 그 자리까지 길어졌을 때만 묶음 바로 아래로 내려가요 (--signs-push)
  *   차로 띠가 생기면서 길안내 카드가 두 줄일 때 코칭 카드가 표지를 덮었어요
  */
-function useSignsBelowStack(stackRef: RefObject<HTMLElement | null>, signsRef: RefObject<HTMLElement | null>) {
+function useSignsBelowStack(
+  stackRef: RefObject<HTMLElement | null>,
+  signsRef: RefObject<HTMLElement | null>,
+  junctionRef?: RefObject<HTMLElement | null>,
+) {
   useLayoutEffect(() => {
     const stack = stackRef.current
     const signs = signsRef.current
     if (!stack || !signs) return
+    // 왼쪽 묶음(길안내 카드 · 차로 띠 · 코칭 카드) 아래 → 속도 표지
+    // 오른쪽 진입로 그림은 고속도로 휴게소 목록(오른쪽)까지 피해서
     let bottom = 0
+    let bottomAll = 0
     // offsetTop 은 움직이는 중(transform)이어도 실제 자리라서 흔들리지 않아요
-    stack.querySelectorAll<HTMLElement>(':scope > .nav-card, :scope > .lane-strip, :scope > .junction-view, .drive-stack__side > *').forEach((el) => {
+    stack.querySelectorAll<HTMLElement>(':scope > .nav-card, :scope > .lane-strip, .drive-stack__side > *').forEach((el) => {
       bottom = Math.max(bottom, el.offsetTop + el.offsetHeight)
+    })
+    bottomAll = bottom
+    stack.querySelectorAll<HTMLElement>('.drive-stack__hw').forEach((el) => {
+      bottomAll = Math.max(bottomAll, el.offsetTop + el.offsetHeight)
     })
     const push = bottom > 0 ? `${Math.round(stack.offsetTop + bottom + 10)}px` : '0px'
     if (signs.style.getPropertyValue('--signs-push') !== push) signs.style.setProperty('--signs-push', push)
+    const jv = junctionRef?.current
+    if (jv) {
+      const jpush = bottomAll > 0 ? `${Math.round(stack.offsetTop + bottomAll + 10)}px` : '0px'
+      if (jv.style.getPropertyValue('--jv-push') !== jpush) jv.style.setProperty('--jv-push', jpush)
+    }
   })
 }
 
