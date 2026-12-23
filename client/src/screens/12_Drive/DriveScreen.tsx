@@ -1383,8 +1383,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       {cardLanes && (
         <LaneStrip lanes={cardLanes.lanes} active={cardLanes.active} text={cardLanes.text} color={guideLine?.color} hipass={'hipass' in cardLanes && cardLanes.hipass} bottom />
       )}
-      <SearchFab small onClick={() => setPicker('dest')} style={{ left: 12, bottom: 'calc(116px + env(safe-area-inset-bottom))' }} />
-      <LocateButton small onClick={handleLocate} style={{ right: 12, bottom: 'calc(116px + env(safe-area-inset-bottom))' }} />
+      <SearchFab small onClick={() => setPicker('dest')} style={{ left: 12, bottom: 'calc(104px + env(safe-area-inset-bottom))' }} />
+      <LocateButton small onClick={handleLocate} style={{ right: 12, bottom: 'calc(104px + env(safe-area-inset-bottom))' }} />
       {sim && (
         <>
           <SimSpeedControl value={simKmh} onChange={(kmh) => simSpeed.set({ kmh })} style={{ bottom: 'calc(168px + env(safe-area-inset-bottom))' }} />

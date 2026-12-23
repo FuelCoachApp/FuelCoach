@@ -1238,7 +1238,7 @@
 .lane-strip--bottom {
   position: absolute;
   left: 50%;
-  bottom: calc(116px + env(safe-area-inset-bottom)); /* 아래 카드(높이 약 90) 위 · 돋보기 · 내 위치와 같은 높이 */
+  bottom: calc(104px + env(safe-area-inset-bottom)); /* 아래 카드(높이 약 78) 위 · 돋보기 · 내 위치와 같은 높이 */
   z-index: 11;
   margin-top: 0;
   transform: translateX(-50%);
@@ -1365,8 +1365,8 @@
   right: 12px;
   bottom: calc(16px + env(safe-area-inset-bottom));
   z-index: 12;
-  padding: 12px 8px 10px;
-  border-radius: 40px / 17px;
+  padding: 10px 8px 8px;
+  border-radius: 36px / 15px;
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 2px 14px rgba(0, 0, 0, 0.22);
@@ -1374,7 +1374,7 @@
 .drive-card__progress {
   position: relative;
   height: 5px;
-  margin: 0 42px 6px;
+  margin: 0 42px 4px;
   border-radius: 3px;
   background: #7f77dd;
   overflow: visible;
@@ -1443,7 +1443,7 @@
 }
 .drive-card__place {
   max-width: 100%;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -1456,15 +1456,15 @@
 .drive-card__nums {
   display: flex;
   align-items: baseline;
-  gap: 26px;
-  line-height: 1.15;
+  gap: 22px;
+  line-height: 1.1;
 }
 .drive-card__time,
 .drive-card__km {
   color: var(--text);
-  font-size: 27px;
+  font-size: 22px;
   font-weight: 800;
-  letter-spacing: -0.4px;
+  letter-spacing: -0.3px;
   font-variant-numeric: tabular-nums;
 }
 .drive-card__time {
@@ -1472,7 +1472,7 @@
 }
 .drive-card__time small {
   margin-right: 3px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
 }
 /* 카드 위 돋보기 · 내 위치: 밝은 동그라미 + 보라 아이콘 (피그마 Frame 41) */
