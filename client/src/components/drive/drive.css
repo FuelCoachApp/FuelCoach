@@ -433,11 +433,6 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
   transition: transform 0.12s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
-/* 주행 화면 오른쪽 아래 돋보기 · 내 위치: 왼쪽 아래 새로고침 · 메뉴(.drive-dock__btn)와 같은 크기 */
-.locate-btn.locate-btn--sm {
-  width: 40px;
-  height: 40px;
-}
 .locate-btn:active {
   transform: scale(0.93);
 }
@@ -1243,7 +1238,7 @@
 .lane-strip--bottom {
   position: absolute;
   left: 50%;
-  bottom: calc(112px + env(safe-area-inset-bottom)); /* 왼쪽 아래 미니 카드(높이 약 90) 위 */
+  bottom: calc(116px + env(safe-area-inset-bottom)); /* 아래 카드(높이 약 90) 위 · 돋보기 · 내 위치와 같은 높이 */
   z-index: 11;
   margin-top: 0;
   transform: translateX(-50%);
@@ -1349,7 +1344,7 @@
   display: block;
   width: 100%;
   border-radius: 3px;
-  background: #3d9bff;
+  background: var(--mint, #2cc7b4);
   transition: height 0.4s linear;
 }
 .junction-view__dist {
@@ -1362,85 +1357,113 @@
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
-/* ---------------- 주행 아래 미니 카드 (피그마 09_세로미니카드_2) ---------------- */
-/* 화면 아래를 가로지르던 흰 바 대신 왼쪽 아래 작은 카드 — 지도가 넓게 보여요 */
-.drive-dock {
+/* ---------------- 주행 아래 카드 (피그마 Frame 41) ---------------- */
+/* 화면 아래 양옆 12px 띄운 둥근 카드: 위 경로 진행선 · 왼쪽 새로고침 · 가운데 현위치 + 도착 시각 · 남은 거리 · 오른쪽 메뉴 */
+.drive-card {
   position: absolute;
-  left: 10px;
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  left: 12px;
+  right: 12px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
   z-index: 12;
-  display: flex;
-  align-items: stretch;
-  gap: 10px;
-  pointer-events: none;
+  padding: 12px 8px 10px;
+  border-radius: 40px / 17px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.22);
 }
-.drive-dock > * {
-  pointer-events: auto;
+.drive-card__progress {
+  position: relative;
+  height: 5px;
+  margin: 0 42px 6px;
+  border-radius: 3px;
+  background: #7f77dd;
 }
-.drive-dock__btns {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
+.drive-card__done {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: #829099;
 }
-.drive-dock__btn {
-  width: 40px;
-  height: 40px;
+.drive-card__knob {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
   border-radius: 50%;
+  background: var(--surface);
+  border: 2.5px solid #7f77dd;
+  box-sizing: border-box;
+}
+.drive-card__row {
+  display: flex;
+  align-items: center;
+}
+.drive-card__btn {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
   display: grid;
   place-items: center;
-  background: var(--surface);
-  color: var(--text);
+  background: none;
   border: 0;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  color: var(--text);
 }
-.drive-dock__card {
-  min-width: 148px;
-  max-width: 200px;
-  padding: 10px 16px 11px;
-  border-radius: 17px;
-  border: 0;
-  background: var(--surface);
-  color: var(--text);
-  font-family: inherit;
-  text-align: center;
+.drive-card__center {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font-family: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.drive-dock__place {
+.drive-card__place {
   max-width: 100%;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.drive-dock__place b {
-  color: var(--lavender);
+.drive-card__place b {
+  color: #8b82f0;
   font-weight: 800;
 }
-.drive-dock__time {
+.drive-card__nums {
+  display: flex;
+  align-items: baseline;
+  gap: 26px;
+  line-height: 1.15;
+}
+.drive-card__time,
+.drive-card__km {
   color: var(--text);
-  font-size: 30px;
+  font-size: 27px;
   font-weight: 800;
-  line-height: 1.1;
-  letter-spacing: -0.5px;
+  letter-spacing: -0.4px;
   font-variant-numeric: tabular-nums;
+}
+.drive-card__time {
   animation: drive-bar-swap 0.35s ease-out;
 }
-.drive-dock__time small {
-  margin-left: 2px;
-  font-size: 16px;
+.drive-card__time small {
+  margin-right: 3px;
+  font-size: 13px;
   font-weight: 700;
 }
-.drive-dock__sub {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--lavender);
-  white-space: nowrap;
+/* 카드 위 돋보기 · 내 위치: 밝은 동그라미 + 보라 아이콘 (피그마 Frame 41) */
+.locate-btn.locate-btn--sm {
+  width: 38px;
+  height: 38px;
+  background: #f4f5f7;
+  border: 0.8px solid #e3e3e8;
+  color: #8b82f0;
 }
