@@ -38,7 +38,7 @@ export function JunctionView({ scene, distM, showM, lineColor }: Props) {
       const W = Math.round(w.clientWidth)
       if (!W || W === lastW) return
       lastW = W
-      const H = Math.round(W * 0.6)
+      const H = Math.round(W * 0.5) // 가로:세로 2:1 (주행 지도를 너무 많이 가리지 않게)
       const dpr = Math.min(3, window.devicePixelRatio || 1)
       c.width = W * dpr
       c.height = H * dpr
@@ -433,9 +433,12 @@ export function drawJunction(
     const lead = offset(appIn, (i) => laneAt(appIn[i][1])) // 차로 가운데: 길 방향에 수직으로
     const center = smooth(resample([...lead, ...cut(goC, 2, 30)], 1), 4)
     if (center.length > 10) {
-      const HALF = 0.8 // 몸통 폭 1.6m (차로의 절반쯤)
+      // 몸통 폭: 출구 · 분기점 1.6m (차로의 절반쯤)
+      //   갈림길 · 입구는 화살표가 카메라 바로 앞을 지나가서 아래쪽이 넓게 보여요 → 1.2m 로 좁게
+      const nearCam = sc.kind === 'fork' || sc.kind === 'entry'
+      const HALF = nearCam ? 0.6 : 0.8
       const HEAD_L = 7.5
-      const HEAD_W = 2.0
+      const HEAD_W = nearCam ? 1.6 : 2.0
       let acc = 0
       let bi = center.length - 1
       while (bi > 1 && acc < HEAD_L) {
