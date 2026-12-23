@@ -273,6 +273,8 @@ export function SafeDriveScreen() {
           message={coachAlert.message}
           badge={'badge' in coachAlert ? coachAlert.badge : undefined}
           nextHint={next ? nextHint(next.point, next.distM) : null}
+          liveDistM={active?.point.type === 'CAMERA' ? active.distM : null}
+          liveSpeedKmh={live.speedKmh}
           onSwipeUp={() => {
             coach.mute()
             setDismissedId(coachAlert.id)
@@ -293,7 +295,14 @@ export function SafeDriveScreen() {
 
       {live.pos && (
         <div style={{ position: 'absolute', left: 0, top: top(speedTop) }}>
-          <SpeedSign limit={aheadCamera?.limit} camera={!!aheadCamera} current={live.displayKmh} large />
+          <SpeedSign
+            limit={aheadCamera?.limit}
+            camera={!!aheadCamera}
+            current={live.displayKmh}
+            speedKmh={live.speedKmh}
+            distM={aheadCamera?.distM}
+            large
+          />
         </div>
       )}
 

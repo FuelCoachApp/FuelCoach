@@ -14,7 +14,7 @@ import { guideLineFor } from '../../lib/colorGuide'
 import { hipassLaneInfo, isClosedToll } from '../../lib/hipassLanes'
 import { fetchOsmMaxspeed } from '../../lib/osmMaxspeed'
 import { camerasVersion, cheonanCameras, loadNationwideCameras, roadKey, subscribeCameras } from '../../lib/cameras'
-import { currentRoadLanes, estimatedLaneHint, fetchOsmLanes, laneDataVersion, subscribeLaneData } from '../../lib/osmLanes'
+import { currentRoadLanes, estimatedLaneHint, fetchOsmLanes, laneDataVersion, laneHintFromArrows, subscribeLaneData } from '../../lib/osmLanes'
 import { junctionKind, junctionScene, junctionShowM } from '../../lib/junctionView'
 import { JunctionView } from '../../components/drive/JunctionView'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -26,7 +26,7 @@ import { trafficColor, type Emphasis, type MapRoutePoint } from '../../component
 import { DriveMap } from '../../components/map/DriveMap'
 import { fetchRoute, useRoute, type RouteQuery } from '../../hooks/useRoute'
 import { liveStatusText, simSpeed, useLivePosition } from '../../hooks/useLivePosition'
-import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
+import { angleDiff, bearingDeg, cumulative, formatArrival, formatDistance, formatDistanceExact, pointAlong, projectOnPath, type LngLat } from '../../lib/geo'
 import { alertDistance, alertText, approachGradePct, cameraOnRoute, COACH_TARGET_KMH, nextHint, pickAlerts, spokenDistance, upcomingCamera, type CoachPoint } from '../../lib/coaching'
 import { slicePath } from '../../lib/coachWave'
 import {
@@ -600,7 +600,14 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (guide?.turn === 'toll') return tollLane
     if (!laneRaw || !guide) return laneRaw
     let h = laneRaw
-    if (h.estimated && roadLanes && !roadLanes.assumed && roadLanes.count > h.lanes.length) h = estimatedLaneHint(roadLanes.count, guide.turn) ?? h
+    // 교차로 추정 상태인데 현재 접근 도로에 실제 OSM 노면 화살표(직진+좌회전 등)가 있으면 그 화살표를 우선 써요
+    if (h.estimated && roadLanes?.arrows?.length) {
+      const fromRoad = laneHintFromArrows(roadLanes.arrows, guide.turn)
+      if (fromRoad) h = fromRoad
+    }
+    if (h.estimated && roadLanes && !roadLanes.assumed && roadLanes.count > h.lanes.length) {
+      h = estimatedLaneHint(roadLanes.count, guide.turn, { sharedThrough: h.sharedThrough }) ?? h
+    }
     return h.lanes.length >= 2 ? h : null
   })()
   const lane = guide && guideDist <= laneShowM(guide) ? laneFor : null
@@ -1294,6 +1301,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
                 limit={aheadCamera?.limit ?? null}
                 camera={!!aheadCamera}
                 current={live.displayKmh}
+                speedKmh={live.speedKmh}
                 distM={aheadCamera?.distM}
                 signal={aheadCamSignal}
               />
@@ -1304,7 +1312,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
               <span className="section-avg__label">구간단속</span>
               <b>{sectionAvg ?? '-'}</b>
               <span className="section-avg__unit">/{section.limit ?? '?'}</span>
-              <span className="section-avg__left">{formatDistance(Math.max(0, section.endM - myAlong))}</span>
+              <span className="section-avg__left">{formatDistanceExact(Math.max(0, section.endM - myAlong))}</span>
             </div>
           )}
         </div>
@@ -1335,6 +1343,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
                 message={coachAlert.message}
                 badge={'badge' in coachAlert ? coachAlert.badge : undefined}
                 nextHint={next ? nextHint(next.point, next.distM) : null}
+                liveDistM={active?.point.type === 'CAMERA' ? active.distM : null}
+                liveSpeedKmh={live.speedKmh}
                 onSwipeUp={() => {
                   coach.mute()
                   setDismissedId(coachAlert.id)

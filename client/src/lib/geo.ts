@@ -125,6 +125,12 @@ export function formatDistance(m: number) {
   return `${(m / 1000).toFixed(m < 10000 ? 1 : 0)}km`
 }
 
+/** 1m 단위 거리 표시 (단속카메라 남은 거리 등): 999m 이하 1m 단위, 1km 이상 소수 1자리 */
+export function formatDistanceExact(m: number) {
+  if (m < 1000) return `${Math.max(0, Math.round(m))}m`
+  return `${(m / 1000).toFixed(m < 10000 ? 1 : 0)}km`
+}
+
 /** 남은 시간 → 시간 · 분 (분 단위 반올림). 예) 1시간 37분 → { h: 1, m: 37 }, 7분 → { h: 0, m: 7 } */
 export function splitDuration(seconds: number) {
   const min = Math.max(0, Math.round(seconds / 60))

@@ -4,7 +4,7 @@ import { updateVoice, voiceSettings } from '../../lib/voice'
 import { Icon, type IconName } from '../ui'
 import { SheetIcon, type SheetIconName } from './guideIcons'
 import type { Maneuver } from '../../mocks/data'
-import { formatDistance, splitDuration } from '../../lib/geo'
+import { formatDistance, formatDistanceExact, splitDuration } from '../../lib/geo'
 import { createStore } from '../../lib/store'
 import type { Glyph, HighwayStop, LaneArrow, Turn } from '../../lib/guidance'
 import './drive.css'
@@ -474,20 +474,73 @@ export function HighwayStops({ stops }: { stops: HighwayStop[] }) {
   )
 }
 
+/** GPS/모의 주행 위치 갱신(0.5~1초) 사이에도 현재 속도로 1m 단위 부드러운 카운트다운을 유지해요 */
+function useSmoothDistanceM(distM: number | null | undefined, speedKmh = 0): number | null {
+  const anchor = useRef<{ base: number; at: number } | null>(null)
+  const shownRef = useRef<number | null>(distM != null && distM > 0 ? Math.max(0, Math.round(distM)) : null)
+  const [shown, setShown] = useState<number | null>(shownRef.current)
+  const speedRef = useRef(speedKmh)
+  speedRef.current = speedKmh
+
+  useEffect(() => {
+    if (distM == null || !Number.isFinite(distM) || distM <= 0) {
+      anchor.current = null
+      shownRef.current = null
+      setShown(null)
+      return
+    }
+    const now = performance.now()
+    anchor.current = { base: distM, at: now }
+    const next = Math.max(0, Math.round(distM))
+    // 같은 카메라 접근 중 감속으로 1~8m 정도만 뒤처진 추정치라면 숫자가 거꾸로 튀지 않게 잠깐 유지해요
+    if (shownRef.current === null || next < shownRef.current || next - shownRef.current > 12 || speedRef.current < 3) {
+      shownRef.current = next
+      setShown(next)
+    }
+  }, [distM])
+
+  const active = distM != null && distM > 0 && distM < 1000 && speedKmh >= 3
+  useEffect(() => {
+    if (!active) return
+    let raf = 0
+    const tick = () => {
+      raf = requestAnimationFrame(tick)
+      const a = anchor.current
+      if (!a) return
+      const dt = Math.min(1.5, Math.max(0, (performance.now() - a.at) / 1000))
+      const mps = Math.max(0, speedRef.current) / 3.6
+      const est = Math.max(0, Math.round(a.base - mps * dt))
+      if (shownRef.current === null || est < shownRef.current) {
+        shownRef.current = est
+        setShown(est)
+      }
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [active])
+
+  return shown
+}
+
 /* ---------------- 코칭 카드 (주행 화면용, 위로 밀면 음소거) ---------------- */
 type CoachingCardProps = {
   distance: string
   target: string
   message: string
   nextHint?: string | null
+  /** 단속카메라 등 1m 단위 실시간 카운트다운이 필요할 때 넘겨요 */
+  liveDistM?: number | null
+  liveSpeedKmh?: number
   /** 위로 스와이프했을 때 호출 → 코칭 음성 끄기 */
   onSwipeUp?: () => void
   style?: CSSProperties
   /** 왼쪽 위 이름표 (기본 '탄력주행 코칭', 막힘 없는 길은 '정속 주행 코칭') */
   badge?: string
 }
-export function CoachingCard({ distance, target, message, nextHint, onSwipeUp, style, badge = '탄력주행 코칭' }: CoachingCardProps) {
+export function CoachingCard({ distance, target, message, nextHint, liveDistM, liveSpeedKmh = 0, onSwipeUp, style, badge = '탄력주행 코칭' }: CoachingCardProps) {
   const swipe = useVerticalSwipe('up', 40, onSwipeUp)
+  const smoothM = useSmoothDistanceM(liveDistM, liveSpeedKmh)
+  const shownDistance = smoothM != null ? formatDistanceExact(smoothM) : distance
   return (
     <section className="coach-card" aria-label={`${badge} (위로 밀면 음성 끄기)`} aria-live="polite" style={style} {...swipe}>
       <div className="coach-card__top">
@@ -504,8 +557,8 @@ export function CoachingCard({ distance, target, message, nextHint, onSwipeUp, s
           </span>
         )}
       </div>
-      <div className="coach-card__distance">
-        {distance}
+      <div className="coach-card__distance" style={smoothM != null ? { fontVariantNumeric: 'tabular-nums' } : undefined}>
+        {shownDistance}
         <small>{target}</small>
       </div>
       {/* 무엇을 할지(발을 떼세요 …)는 음성으로 들려줘요 — 카드는 거리 · 대상만 크게 */}
@@ -576,6 +629,7 @@ export function MutedBar({ onPullDown }: { onPullDown?: () => void }) {
 export function SpeedSign({
   limit,
   current,
+  speedKmh,
   large,
   camera,
   distM,
@@ -583,17 +637,21 @@ export function SpeedSign({
 }: {
   limit?: number | null
   current: number
+  /** 실제 GPS 속도(km/h) — 단속카메라 남은 거리를 1m 단위로 부드럽게 카운트다운할 때 써요 */
+  speedKmh?: number
   large?: boolean
   camera?: boolean
-  /** 카메라까지 남은 거리 — 표지 아래 빨간 칸 (티맵처럼) */
+  /** 카메라까지 남은 거리 — 표지 아래 빨간 칸 (티맵처럼, 1m 단위) */
   distM?: number | null
   /** 신호 · 과속 겸용 카메라: 표지 위에 신호등 */
   signal?: boolean
 }) {
   // 제한속도와 같으면 괜찮고, 1이라도 넘으면 초과
   const over = !!limit && current > limit
-  // 제한속도 표지 (피그마 Frame 40): 흰 원 + 빨간 테두리, 오른쪽 아래로 빠져나온 빨간 꼬리 칸에 남은 거리
-  const showDist = distM != null && distM > 0
+  // 제한속도 표지 (피그마 Frame 40): 흰 원 + 빨간 테두리, 오른쪽 아래로 빠져나온 빨간 꼬리 칸에 남은 거리 (1m 단위)
+  const smoothDist = useSmoothDistanceM(distM, speedKmh ?? current)
+  const showDist = smoothDist != null && smoothDist > 0
+  const distText = showDist ? formatDistanceExact(smoothDist) : ''
   const sign =
     limit || camera ? (
       <svg
@@ -602,7 +660,7 @@ export function SpeedSign({
         height="64"
         viewBox={showDist ? '0 0 194 127' : '0 0 127 127'}
         role="img"
-        aria-label={limit ? `${camera ? '단속 ' : ''}제한속도 ${limit}${signal ? ' · 신호 단속' : ''}${showDist ? ` · ${formatDistance(distM!)} 앞` : ''}` : '앞에 단속카메라'}
+        aria-label={limit ? `${camera ? '단속 ' : ''}제한속도 ${limit}${signal ? ' · 신호 단속' : ''}${showDist ? ` · ${distText} 앞` : ''}` : '앞에 단속카메라'}
       >
         {showDist && <path d="M111.058 88.5654H194V126.522H66.0723L89.5449 111.058L103.326 101.921L111.058 88.5654Z" fill="#FF0000" />}
         <circle cx="63.2609" cy="63.2609" r="58.3406" fill="#fff" stroke="#FF0000" strokeWidth="9.84059" />
@@ -610,8 +668,8 @@ export function SpeedSign({
           {limit ?? '단속'}
         </text>
         {showDist && (
-          <text x="149" y="108" dy="0.36em" textAnchor="middle" fontSize="23" fontWeight="800" fill="#fff">
-            {formatDistance(distM!)}
+          <text x="149" y="108" dy="0.36em" textAnchor="middle" fontSize="23" fontWeight="800" fill="#fff" style={{ fontVariantNumeric: 'tabular-nums' }}>
+            {distText}
           </text>
         )}
       </svg>

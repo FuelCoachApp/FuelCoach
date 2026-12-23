@@ -403,6 +403,8 @@ export type LaneHint = {
   voice: string
   /** 차로 화살표 데이터 없이 차로 수로 채운 것 (도는 쪽 끝 차로 + 나머지 직진) — 화면에는 따로 표시 안 함 */
   estimated?: boolean
+  /** 추정 시 회전 차로가 직진 겸용(직진+좌회전 · 직진+우회전)인지 */
+  sharedThrough?: boolean
   /** 그 방향 차로 수 */
   count?: number
 }

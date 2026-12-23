@@ -27,15 +27,17 @@ export function laneArrow(tokens: string[]): LaneArrow {
   const s = new Set(tokens)
   const L = s.has('left') || s.has('sharp_left')
   const R = s.has('right') || s.has('sharp_right')
+  const SL = s.has('slight_left') || s.has('merge_to_left')
+  const SR = s.has('slight_right') || s.has('merge_to_right')
   if (s.size === 0) return 'none' // 표시 없는 차로: 화살표를 짐작해서 그리지 않아요
   const T = s.has('through')
-  if (T && L) return 'up-left'
-  if (T && R) return 'up-right'
+  if (T && (L || SL)) return 'up-left'
+  if (T && (R || SR)) return 'up-right'
   if (L) return 'left'
   if (R) return 'right'
   if (s.has('reverse')) return 'uturn'
-  if (s.has('slight_left') || s.has('merge_to_left')) return 'bear-left'
-  if (s.has('slight_right') || s.has('merge_to_right')) return 'bear-right'
+  if (SL) return 'bear-left'
+  if (SR) return 'bear-right'
   return 'up'
 }
 
@@ -44,10 +46,14 @@ export function activeLanes(lanes: string[][], turn: GuideOnPath['turn']): numbe
   const pick = (want: string[]) => lanes.flatMap((l, i) => (l.some((t) => want.includes(t)) ? [i] : []))
   // 데이터에 그 방향 화살표가 있는 차로만 (비슷한 방향으로 넘겨짚지 않아요)
   switch (turn) {
-    case 'left':
-      return pick(['left', 'sharp_left'])
-    case 'right':
-      return pick(['right', 'sharp_right'])
+    case 'left': {
+      const exact = pick(['left', 'sharp_left'])
+      return exact.length ? exact : pick(['slight_left'])
+    }
+    case 'right': {
+      const exact = pick(['right', 'sharp_right'])
+      return exact.length ? exact : pick(['slight_right'])
+    }
     case 'uturn':
       return pick(['reverse'])
     case 'bear-left':
@@ -97,9 +103,24 @@ const int = (v?: string) => {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
+/** [경도, 위도] 에서 bearing(도) 방향으로 m 만큼 이동한 좌표 */
+function moveBy([x, y]: LngLat, bearing: number, m: number): LngLat {
+  const r = (bearing * Math.PI) / 180
+  return [x + (Math.sin(r) * m) / (Math.cos((y * Math.PI) / 180) * 111320), y + (Math.cos(r) * m) / 110540]
+}
+
 /** 이 방향의 차로 화살표 태그 */
 function turnTagOf(t: Record<string, string>, dir: Dir) {
-  if (dir === 'fw') return t['turn:lanes:forward'] ?? (isOneway(t) ? t['turn:lanes'] : undefined)
+  if (dir === 'fw') {
+    if (t['turn:lanes:forward']) return t['turn:lanes:forward']
+    if (isOneway(t)) return t['turn:lanes']
+    // 분리도로에 oneway 태그가 누락된 채 turn:lanes 만 적힌 경우: 차로 수가 일치할 때만 채택
+    if (t['turn:lanes'] && !t['turn:lanes:backward']) {
+      const cnt = laneCountOf(t, dir)
+      if (!cnt || parseTurnLanes(t['turn:lanes']).length === cnt) return t['turn:lanes']
+    }
+    return undefined
+  }
   return t['turn:lanes:backward'] ?? (t.oneway === '-1' ? t['turn:lanes'] : undefined)
 }
 
@@ -166,21 +187,41 @@ export function pickIncomingTag(ways: OsmWay[], before: LngLat, heading: number,
   return hit ? turnTagOf(hit.way.tags ?? {}, hit.dir) ?? null : null
 }
 function pickWayWithTag(ways: OsmWay[], before: LngLat, heading: number, junction: LngLat) {
-  return pickWay(ways.filter(hasTurnTag), before, heading, 12, junction)
+  const tagged = ways.filter(hasTurnTag)
+  // 1) 교차로 직전에서 끝나는 도로 (가장 정확)  2) 교차로에서 분리되지 않고 통과하는 도로
+  return pickWay(tagged, before, heading, 18, junction) ?? pickWay(tagged, before, heading, 18)
 }
 
 /**
  * 차로 수만 알 때 (화살표 데이터가 없는 길 — 전국 98%): 티맵처럼 칸마다 화살표를 채워요
  *   도는 쪽 끝 차로(좌회전 · 유턴 맨 왼쪽, 우회전 · 출구 맨 오른쪽 — 법규상 늘 맞는 차로)에 회전 화살표를 칠하고, 나머지는 직진 ↑
- *   차로 수는 실제 데이터, 나머지 칸 화살표는 흔한 모양으로 채운 것 (estimated: true — 화면에는 따로 표시하지 않아요)
+ *   교차로 너머로 직진 도로가 이어지고 별도 회전 포켓 차로가 없으면 1차로 직진+좌회전(up-left) / 끝 차로 직진+우회전(up-right)으로 표시해요
  */
-export function estimatedLaneHint(count: number, turn: GuideOnPath['turn']): LaneHint | null {
+export function estimatedLaneHint(
+  count: number,
+  turn: GuideOnPath['turn'],
+  opts?: { sharedThrough?: boolean },
+): LaneHint | null {
   if (count < 1 || count > 10) return null
   const left = turn === 'left' || turn === 'uturn' || turn === 'bear-left'
   const right = turn === 'right' || turn === 'bear-right'
   if (!left && !right) return null
   const idx = left ? 0 : count - 1
-  const arrow: LaneArrow = turn === 'uturn' ? 'uturn' : turn === 'bear-left' ? 'bear-left' : turn === 'bear-right' ? 'bear-right' : turn === 'left' ? 'left' : 'right'
+  const shared = !!opts?.sharedThrough && (turn === 'left' || turn === 'right')
+  const arrow: LaneArrow =
+    turn === 'uturn'
+      ? 'uturn'
+      : turn === 'bear-left'
+        ? 'bear-left'
+        : turn === 'bear-right'
+          ? 'bear-right'
+          : turn === 'left'
+            ? shared
+              ? 'up-left'
+              : 'left'
+            : shared
+              ? 'up-right'
+              : 'right'
   const where = left ? '맨 왼쪽 차로' : '맨 오른쪽 차로'
   return {
     side: left ? 'left' : 'right',
@@ -190,7 +231,41 @@ export function estimatedLaneHint(count: number, turn: GuideOnPath['turn']): Lan
     text: count > 1 ? `${idx + 1}차로로` : '',
     voice: count > 1 ? `${where}로 이동하세요.` : '',
     estimated: true,
+    sharedThrough: shared,
     count,
+  }
+}
+
+/** 이미 알고 있는 차로 화살표 배열로 회전 방향에 맞는 LaneHint 만들기 (현재 도로 OSM turn:lanes 재활용) */
+export function laneHintFromArrows(arrows: readonly LaneArrow[], turn: GuideOnPath['turn']): LaneHint | null {
+  if (arrows.length < 2 || arrows.length > 10) return null
+  const match = (l: LaneArrow) => {
+    switch (turn) {
+      case 'left':
+        return l === 'left' || l === 'up-left'
+      case 'right':
+        return l === 'right' || l === 'up-right'
+      case 'uturn':
+        return l === 'uturn'
+      case 'bear-left':
+        return l === 'bear-left' || l === 'up-left' || l === 'left'
+      case 'bear-right':
+        return l === 'bear-right' || l === 'up-right' || l === 'right'
+      default:
+        return false
+    }
+  }
+  const active = arrows.flatMap((l, i) => (match(l) ? [i] : []))
+  if (!active.length || active.length === arrows.length) return null
+  const nums = active.map((i) => i + 1).join(', ')
+  const mid = active.reduce((s, i) => s + i, 0) / active.length
+  return {
+    side: mid < (arrows.length - 1) / 2 ? 'left' : 'right',
+    lanes: [...arrows],
+    active,
+    text: `${nums}차로로`,
+    voice: `${nums}차로로 이동하세요.`,
+    count: arrows.length,
   }
 }
 
@@ -355,10 +430,11 @@ export function currentRoadLanes(
   // 차로 수: 표준노드링크(공식) → 오픈스트리트맵
   const road = pickRoad(ways, pos, heading)
   // 화살표: 이 길에 오픈스트리트맵 차로 화살표 데이터가 있으면 (번영로처럼)
-  const marked = pickWay(ways.filter(hasTurnTag), pos, heading, 15)
+  const marked = pickWay(ways.filter(hasTurnTag), pos, heading, 18)
   const tag = marked ? turnTagOf(marked.way.tags ?? {}, marked.dir) : undefined
   const arrows = tag ? parseTurnLanes(tag).map(laneArrow) : undefined
-  const count = (road && laneCountOf(road.way.tags ?? {}, road.dir)) || (arrows && arrows.length >= 2 ? arrows.length : null)
+  const roadCount = road && laneCountOf(road.way.tags ?? {}, road.dir)
+  const count = (arrows && arrows.length >= 2 ? arrows.length : null) || roadCount
   // 제한속도: 실제로 매칭된 현재 도로(road)가 있을 때만 표시해요.
   // 도로 매칭이 없는 구간(골목·주차장·비표시 구간)에서 옆 큰길 제한속도를 잘못 가져오지 않도록 !road 면 null.
   // road 에 제한속도가 비어 있으면 같은 위치(8m 안)의 겹친 도로 태그만 보완해요.
@@ -367,7 +443,7 @@ export function currentRoadLanes(
       maxspeedOf(pickWay(ways.filter((w) => maxspeedOf(w.tags) !== null), pos, heading, 8)?.way.tags)
     : null
   if (!count) return { count: 1, assumed: true, speedLimit }
-  return { count, name: road?.way.tags?.name ?? marked?.way.tags?.name, arrows: arrows && arrows.length === count ? arrows : undefined, speedLimit }
+  return { count, name: road?.way.tags?.name ?? marked?.way.tags?.name, arrows: arrows && arrows.length >= 2 ? arrows : undefined, speedLimit }
 }
 
 /* ---------- 교차로 차로 안내 ---------- */
@@ -403,12 +479,16 @@ export function fetchOsmLanes(guide: GuideOnPath, path: LngLat[], cum: number[])
     const { point: before, heading } = pointAlong(path, cum, guide.alongM - 25)
     try {
       const ways = await waysAround(junction)
-      // 1) 화살표 데이터 (교차로 앞에서 끝나는 들어오는 도로)
-      const tagged = pickWayWithTag(ways, before, heading, junction)
-      const tag = tagged ? turnTagOf(tagged.way.tags ?? {}, tagged.dir) : undefined
-      if (tag) {
-        const exact = osmLaneHint(tag, guide.turn)
-        if (exact) return exact
+      // 1) 화살표 데이터 (교차로 25m · 12m · 45m 앞 들어오는 도로)
+      for (const back of [25, 12, 45]) {
+        if (guide.alongM - back < 0) continue
+        const at = back === 25 ? { point: before, heading } : pointAlong(path, cum, guide.alongM - back)
+        const tagged = pickWayWithTag(ways, at.point, at.heading, junction)
+        const tag = tagged ? turnTagOf(tagged.way.tags ?? {}, tagged.dir) : undefined
+        if (tag) {
+          const exact = osmLaneHint(tag, guide.turn)
+          if (exact) return exact
+        }
       }
       // 2) 차로 수만: 교차로 25m 앞에서 달리는 도로의 이 방향 차로 수 (표준노드링크 → 오픈스트리트맵)
       //   25m 앞에서 못 찾으면 50 · 80m 앞에서도 찾아요 (공식 링크는 꺾인 길도 직선 두 점이라 교차로 근처에서 12m 넘게 벗어나기도 해요)
@@ -422,7 +502,26 @@ export function fetchOsmLanes(guide: GuideOnPath, path: LngLat[], cum: number[])
       }
       // 근처에 2차로 이상 데이터가 없으면 1차로 길 (차로 타일이 있을 때만 — currentRoadLanes 와 같은 이유)
       const count = found ?? (tileIndex ? 1 : null)
-      return count ? estimatedLaneHint(count, guide.turn) : null
+      if (!count) return null
+      // 교차로 너머 직진 도로가 이어지고 별도 좌/우회전 포켓(차로 확장)이 없으면 직진+좌회전(up-left) · 직진+우회전(up-right)으로 표시해요
+      let prevCount: number | null = null
+      for (const back of [80, 120]) {
+        if (guide.alongM - back < 0) break
+        const at = pointAlong(path, cum, guide.alongM - back)
+        const r = pickRoad(ways, at.point, at.heading)
+        prevCount = r ? laneCountOf(r.way.tags ?? {}, r.dir) : null
+        if (prevCount) break
+      }
+      const afterPt = moveBy(junction, heading, 35)
+      const afterRoad = pickRoad(ways, afterPt, heading)
+      const afterCount = afterRoad ? laneCountOf(afterRoad.way.tags ?? {}, afterRoad.dir) : null
+      const hasStraightAhead = !!(afterRoad || pickWay(ways, afterPt, heading, 20))
+      const hasPocket = (prevCount !== null && count > prevCount) || (afterCount !== null && count > afterCount)
+      const sharedThrough =
+        hasStraightAhead &&
+        !hasPocket &&
+        ((guide.turn === 'left' && count <= 3) || guide.turn === 'right')
+      return estimatedLaneHint(count, guide.turn, { sharedThrough })
     } catch {
       cache.delete(key) // 네트워크 실패는 다음에 다시
       return null

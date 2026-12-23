@@ -1,6 +1,6 @@
 // 코칭 알림 규칙: 어떤 지점을, 몇 m 앞에서, 어떤 문장으로 알려 줄지
 // 주행 화면(경로 위 지점)과 안심주행 화면(주변 지점)이 같이 써요.
-import { type LngLat, angleDiff, bearingDeg, distanceM, formatDistance, pointAlong } from './geo'
+import { type LngLat, angleDiff, bearingDeg, distanceM, formatDistance, formatDistanceExact, pointAlong } from './geo'
 
 // 서버 지점(공공데이터): CAMERA BUMP DROWSY_REST CURVE SIGNAL SCHOOL_ZONE
 //   CURVE 는 서버가 경로 모양으로도 찾아요 (attrs.targetKmh = 그 커브를 편하게 도는 속도, attrs.label = '앞 왼쪽 급커브')
@@ -151,7 +151,7 @@ export function alertText(point: CoachPoint, distM: number) {
   if (point.type === 'CAMERA' && point.attrs?.enforcement?.includes('신호')) target = '앞 신호 단속카메라'
   // 제한속도는 카드에 쓰지 않아요: 왼쪽 속도 표지판에 이미 보이고, 숫자 길이에 따라 카드 크기가 바뀌어서요. 소리로만 읽어요
   const limit = point.type === 'CAMERA' ? Number(point.attrs?.limitKmh) || null : null
-  const distance = formatDistance(distM)
+  const distance = point.type === 'CAMERA' ? formatDistanceExact(distM) : formatDistance(distM)
   // 막힘 없는 길: 큰 글씨는 그 길의 길이 — '3.2km 막힘 없는 길 · 지금 속도를 일정하게 유지하세요'
   if (point.type === 'CRUISE') {
     const len = formatDistance(Number(point.attrs?.lengthM) || 0)
