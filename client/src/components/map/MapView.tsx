@@ -203,7 +203,8 @@ export type MapViewProps = {
   /** 경로가 바뀌면 경로 전체가 보이게 화면을 맞출지 (기본 true). 주행 중 따라가기에서는 false */
   fitRoute?: boolean
   /** 따라가기: 이 좌표가 바뀔 때마다 지도를 부드럽게 옮겨요 (주행 중 내 차 위치) */
-  follow?: { center: LngLat; level?: number } | null
+  /** pitch: 주행 중 기울기(도) — 없으면 설정값 (티맵 지도만) */
+  follow?: { center: LngLat; level?: number; pitch?: number } | null
   /** 내 차 화살표 (heading: 진행 방향, 0 = 북쪽) */
   vehicle?: { pos: LngLat; heading: number | null; tone?: 'lavender' | 'mint' } | null
   /** 사람이 지도를 손으로 끌기 시작하면 (따라가기를 잠깐 멈출 때) */

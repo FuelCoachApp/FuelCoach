@@ -37,6 +37,7 @@ import { useVehicles } from '../../lib/vehicles'
 import { MIN_TRIP_M, type NewTrip } from '../../lib/trips'
 import { useTripRecorder } from '../../lib/activeTrip'
 import { appSettings } from '../../lib/appSettings'
+import { useAutoCamera } from '../../hooks/useAutoCamera'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
@@ -956,6 +957,17 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const cardShown = coachAlert && coachAlert.style === 'card'
   const chipShown = coachAlert && coachAlert.style === 'chip'
   const mutedShown = !coach.on && !coachAlert
+  // 자동 확대 · 기울기: 회전 · 분기 · 출구 안내가 가까우면 가까이, 빠르면 멀리, 멈추면 가까이 (hooks/useAutoCamera)
+  const settingsNow = appSettings.useValue()
+  const camTurn = guide && (guide.group === 'turn' || guide.group === 'highway') && guide.turn !== 'straight' ? guide : null
+  const autoCamRaw = useAutoCamera({
+    speedKmh: live.speedKmh,
+    basePitch: settingsNow.drivePitch ?? 30,
+    turnDistM: camTurn ? guideDist : null,
+    turnHighway: camTurn?.group === 'highway',
+    baseLevel: FOLLOW_LEVEL,
+  })
+  const autoCam = settingsNow.autoCamera === false ? { level: FOLLOW_LEVEL, pitch: settingsNow.drivePitch ?? 30 } : autoCamRaw
   // 하이패스 차량이 아니어도 보여 줘요 (톨게이트 2km 앞부터)
   const showHipass = !!(route && route.toll > 0 && guide?.turn === 'toll' && guideDist < 2000 && !tollAtEntry)
 
@@ -1122,7 +1134,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
         routePoints={routePoints}
         markers={mapMarkers}
         fitRoute={camera === 'overview'}
-        follow={camera === 'follow' && shownPos ? { center: shownPos, level: FOLLOW_LEVEL } : null}
+        follow={camera === 'follow' && shownPos ? { center: shownPos, level: autoCam.level, pitch: autoCam.pitch } : null}
         vehicle={shownPos ? { pos: shownPos, heading: shownHeading } : null}
         onUserDrag={lookAround}
         onUserMove={overview || camera === 'free' ? lookAround : undefined}

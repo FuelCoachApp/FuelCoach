@@ -12,6 +12,8 @@ export const appSettings = createStore('soz.appSettings', {
   speedoPct: 5,
   /** 주행 화면 지도 기울기(도): 0 = 위에서 똑바로, 30 = 살짝, 45 = 많이 */
   drivePitch: 30,
+  /** 주행 중 자동 확대 · 기울기 (빠르면 멀리 · 회전 앞에선 가까이 · 멈추면 가까이 — hooks/useAutoCamera) */
+  autoCamera: true,
 })
 
 export function updateAppSettings(patch: Partial<ReturnType<typeof appSettings.get>>) {

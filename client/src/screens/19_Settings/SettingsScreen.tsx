@@ -69,6 +69,7 @@ export function SettingsScreen() {
         </div>
         <SettingRow title="주행 중 화면 켜두기" sub="꺼지면 위치를 받을 수 없어요" checked={s.keepScreenOn} onChange={(on) => updateAppSettings({ keepScreenOn: on })} />
         <SettingRow title="주행 지도를 카카오 지도로" sub="기본은 티맵 지도 · 카카오는 지도를 돌리면 글자가 같이 기울어요" checked={s.driveMapKakao} onChange={(on) => updateAppSettings({ driveMapKakao: on })} />
+        <SettingRow title="주행 중 자동 확대 · 기울기" sub="빠르게 달리면 멀리 · 회전 · 출구 앞이나 멈추면 가까이 보여 줘요" checked={s.autoCamera ?? true} onChange={(on) => updateAppSettings({ autoCamera: on })} />
         <div className="setting-row setting-row--slider" style={{ display: 'block' }}>
           <div className="setting-row__title">주행 지도 기울기</div>
           <div className="setting-row__sub" style={{ marginBottom: 10 }}>주행 중 지도를 얼마나 눕혀서 앞쪽을 멀리 보여 줄지 (티맵 지도)</div>

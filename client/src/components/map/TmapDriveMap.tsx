@@ -659,26 +659,47 @@ export default function TmapDriveMap({
   // 주행 중(따라가기)에만 지도를 눕혀요. 경로 전체 보기 · 둘러보기는 위에서 똑바로
   const pitchRef = useRef(0)
   const drivePitch = appSettings.useValue().drivePitch ?? DRIVE_PITCH_DEG
+  const followPitch = follow?.pitch
   const aheadCache = useRef<{ zoom: number; pitch: number; m: number; base: number } | null>(null)
+  const pitchAnim = useRef<number | null>(null)
   useEffect(() => {
     const map = mapRef.current
     if (!ready || !map) return
-    const want = following && fx !== undefined ? drivePitch : 0
+    // 따라가는 중엔 화면이 정한 기울기(자동 기울기: 회전 앞에선 덜 · 고속엔 더), 없으면 설정값
+    const want = following && fx !== undefined ? (followPitch ?? drivePitch) : 0
     if (pitchRef.current === want) return
-    pitchRef.current = want
-    aheadCache.current = null
+    const from = pitchRef.current
     const engine = engineRef.current
+    const set = (p: number) => {
+      pitchRef.current = p
+      aheadCache.current = null
+      if (engine) engine.jump({ pitch: p })
+      else if (typeof map.setPitch === 'function') map.setPitch(p)
+    }
+    if (pitchAnim.current) cancelAnimationFrame(pitchAnim.current)
     try {
-      if (engine) engine.jump({ pitch: want })
-      else if (typeof map.setPitch === 'function') map.setPitch(want)
+      // 처음 눕힐 때 · 평평하게 할 때는 바로, 주행 중 바뀔 때는 0.8초 동안 천천히 (휙 바뀌면 어지러워요)
+      if (!engine || from === 0 || want === 0) set(want)
+      else {
+        const start = performance.now()
+        const step = (now: number) => {
+          const t = Math.min(1, (now - start) / 800)
+          const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
+          try {
+            set(from + (want - from) * e)
+          } catch {
+            /* 눕히기를 못 하면 그대로 */
+          }
+          pitchAnim.current = t < 1 ? requestAnimationFrame(step) : null
+        }
+        pitchAnim.current = requestAnimationFrame(step)
+      }
     } catch {
       /* 눕히기를 못 하는 지도면 평평하게 */
       pitchRef.current = 0
     }
-    const got = Number(map.getPitch?.())
-    console.info(`[주행 지도] 지도 기울기 ${want}도로 설정${Number.isFinite(got) ? ` · 지도가 알려준 값 ${got}도` : ''}`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, following, fx !== undefined, drivePitch])
+  }, [ready, following, fx !== undefined, drivePitch, followPitch])
   const lastFollowAt = useRef(0)
   useEffect(() => {
     const map = mapRef.current
