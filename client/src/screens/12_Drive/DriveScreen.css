@@ -22,6 +22,31 @@
 .drive-signs .speed {
   min-width: 62px;
 }
+/* 3D 진입로 그림: 화면 오른쪽, 속도 표지와 같은 높이부터 (왼쪽 길안내 · 코칭 · 속도 자리는 안 움직여요)
+   오른쪽 묶음(휴게소 목록)이나 코칭 카드가 그 자리까지 길면 그 아래로 (--jv-push: DriveScreen useSignsBelowStack) */
+.drive-junction {
+  position: absolute;
+  top: max(calc(var(--safe-top) + 222px), var(--jv-push, 0px));
+  right: 12px;
+  width: min(62vw, 260px);
+  z-index: 12;
+  pointer-events: none;
+  transition: top 0.25s ease-out;
+  animation: drive-junction-in 0.22s ease-out;
+}
+@keyframes drive-junction-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drive-junction {
+    animation: none;
+    transition: none;
+  }
+}
+
 /* 주행 — 왼쪽 위 안내 묶음: 길안내 카드 → 코칭 알림 → 속도계 → 하이패스
    위에서부터 차례로 쌓여서, 카드가 생기거나 길어지면 아래 것들이 그만큼 내려가요 (서로 겹치지 않게) */
 .drive-stack {

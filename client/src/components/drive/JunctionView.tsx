@@ -38,7 +38,8 @@ export function JunctionView({ scene, distM, showM, lineColor }: Props) {
       const W = Math.round(w.clientWidth)
       if (!W || W === lastW) return
       lastW = W
-      const H = Math.round(W * 0.5) // 가로:세로 2:1 (주행 지도를 너무 많이 가리지 않게)
+      // 화면 오른쪽 작은 그림(폭 330 미만)은 4:3 에 가깝게, 넓으면 2:1
+      const H = Math.round(W * (W < 330 ? 0.72 : 0.5))
       const dpr = Math.min(3, window.devicePixelRatio || 1)
       c.width = W * dpr
       c.height = H * dpr
@@ -658,10 +659,12 @@ export function drawJunction(
   ctx.fillRect(0, horizon - H * 0.05, W, H * 0.21)
 
   /* ---------- 위 안내 표지 (초록 판 · 흰 글자, 갈 쪽은 흰 테두리 굵게) ---------- */
+  // 작은 그림(화면 오른쪽)에서는 갈 쪽 표지 하나만, 글자는 읽히게 크게
+  const compact = W < 330
   const board = (x: -1 | 1, title: string, sub: string | null, arrow: 'up' | 'right' | 'left', on: boolean) => {
-    const maxW = W * 0.42
-    let tSize = Math.round(W * 0.043)
-    const sSize = Math.round(W * 0.03)
+    const maxW = compact ? W - 40 : W * 0.42
+    let tSize = compact ? Math.max(13, Math.round(W * 0.064)) : Math.round(W * 0.043)
+    const sSize = compact ? Math.max(10, Math.round(W * 0.046)) : Math.round(W * 0.03)
     ctx.font = `800 ${tSize}px ${font}`
     while (ctx.measureText(title).width > maxW - 34 && tSize > 10) {
       tSize -= 1
@@ -674,7 +677,7 @@ export function drawJunction(
     const sW = subText ? ctx.measureText(subText).width : 0
     const bw = Math.min(maxW, Math.max(tW, sW) + 40)
     const bh = subText ? tSize + sSize + 14 : tSize + 12
-    const bx = x === 1 ? W - bw - 24 : 10
+    const bx = x === 1 ? W - bw - (compact ? 20 : 24) : compact ? 8 : 10
     const by = 8
     ctx.globalAlpha = on ? 1 : 0.85
     ctx.fillStyle = 'rgba(0,0,0,0.25)'
@@ -714,7 +717,7 @@ export function drawJunction(
     ctx.globalAlpha = 1
   }
   board(s, sc.label, sc.sign, s > 0 ? 'right' : 'left', true)
-  if (sc.otherSign) board(-s as -1 | 1, sc.otherSign, sc.kind === 'exit' || sc.kind === 'jc' ? '본선' : null, 'up', false)
+  if (sc.otherSign && !compact) board(-s as -1 | 1, sc.otherSign, sc.kind === 'exit' || sc.kind === 'jc' ? '본선' : null, 'up', false)
 
   /* ---------- 아래쪽 살짝 어둡게 (거리 글자가 잘 보이게) ---------- */
   const shade = ctx.createLinearGradient(0, H * 0.78, 0, H)
