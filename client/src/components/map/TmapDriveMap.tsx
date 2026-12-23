@@ -41,6 +41,9 @@ const JUMP_IF_FARTHER_M = 300
 const levelMpp = (level: number) => 2 ** (level - 3)
 const M_PER_DEG_LAT = 110540
 const mPerDegLng = (lat: number) => Math.cos((lat * Math.PI) / 180) * 111320
+/** Web Mercator Y (도 단위, X 경도와 같은 등방 축척 — 기울어진 지도 원근 변환이 전 줌에서 정확해요) */
+const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * (180 / Math.PI)
+const MERC_SCALE = 111320
 
 let seq = 0
 
@@ -393,89 +396,108 @@ export default function TmapDriveMap({
   }, [traffic, roads, path, themeKey])
   const segKey = segColors.join(',').length + ':' + segColors.filter((c, i) => c !== segColors[i - 1]).length + ':' + segColors.slice(0, 50).join('')
 
-  /* 3) 경로선 (바깥 테두리 + 안쪽 선) */
+  /* 3) 경로선 (폴백 전용)
+   *    화면 투영(canProject)이 가능할 때는 CoachWaveCanvas 에서 바깥 외곽선(12px) · 정체 색 안쪽 선(8px) ·
+   *    코칭 물결 · 지나온 회색 선 · 화살표를 한 캔버스에서 고해상도(최대 3x)로 한 번에 그려요.
+   *    (티맵 WebGL Polyline 과 캔버스를 나눠 그리면 꺾임·기울임에서 외곽선이 깨지거나 어긋나던 문제 방지) */
+  const canProject = ready && (typeof mapRef.current?.realToScreen === 'function' || typeof mapRef.current?.screenToReal === 'function')
   useEffect(() => {
     const map = mapRef.current
     const T = window.Tmapv3
-    if (!ready || !map || !T || !path || path.length < 2) return
+    if (!ready || !map || !T || !path || path.length < 2 || canProject) return
+    const cleanPath: LngLat[] = [path[0]]
+    for (let i = 1; i < path.length; i++) {
+      const prev = cleanPath[cleanPath.length - 1]
+      if (Math.abs(path[i][0] - prev[0]) > 1e-6 || Math.abs(path[i][1] - prev[1]) > 1e-6) cleanPath.push(path[i])
+    }
+    if (cleanPath[cleanPath.length - 1] !== path[path.length - 1]) cleanPath.push(path[path.length - 1])
     const pts = path.map(([x, y]) => new T.LatLng(y, x))
-    // 바깥 테두리: 경로 전체를 한 줄로, 경로선 색보다 어두운 색 — 위에 안쪽 선(굵게)과 진행 방향 화살표를 그려요
-    // 정체 정보가 있으면 안쪽 선만 구간마다 정체 색(원활 = 테마색 · 서행 노랑 · 정체 빨강)으로 나눠 그려요.
-    // (예전엔 테두리도 구간마다 정체 색을 어둡게 해서 따로 그렸더니, 색이 바뀌는 곳의 둥근 끝과 경로가 다시 지나가는 곳
-    //  — 램프 · JC 고리 · 같은 길 되돌아오기 — 에서 다른 구간의 주황 · 빨강 테두리가 민트 선 가장자리로 삐져나와 경로가 겹친 것처럼 보였어요)
+    const cleanPts = cleanPath.map(([x, y]) => new T.LatLng(y, x))
     const pieces = segColors.length
       ? runsOf(segColors).map((r) => ({ pts: pts.slice(r.from, r.to + 1), color: r.color }))
-      : [{ pts, color: routeColor() }]
+      : [{ pts: cleanPts, color: routeColor() }]
     const lines: any[] = []
-    lines.push(new T.Polyline({ path: pts, strokeColor: darken(routeColor(), 0.38), strokeWeight: 12, strokeOpacity: 1, zIndex: 1, map }))
+    lines.push(new T.Polyline({ path: cleanPts, strokeColor: darken(routeColor(), 0.38), strokeWeight: 12, strokeOpacity: 1, zIndex: 1, map }))
     for (const p of pieces) {
       if (p.pts.length < 2) continue
       lines.push(new T.Polyline({ path: p.pts, strokeColor: p.color, strokeWeight: 8, strokeOpacity: 1, zIndex: 2, map }))
     }
     return () => lines.forEach(detach)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, styleRev, path, themeKey, segKey])
+  }, [ready, styleRev, path, themeKey, segKey, canProject])
 
-  /* 3-0) 코칭 구간 물결: 지도 위 캔버스에 그려요 (CoachWaveCanvas — 진짜 그라데이션, 초당 60번)
+  /* 3-0) 경로선 · 코칭 구간 물결: 지도 위 캔버스에 그려요 (CoachWaveCanvas — 진짜 그라데이션, 초당 60번)
    *      티맵에 좌표 → 화면 위치 함수(realToScreen)가 없으면 예전처럼 지도 선으로 그려요 */
-  // 좌표 → 화면 위치: 이미 쓰고 있는 화면 → 좌표 함수(screenToReal)로 화면 네 점을 재서 거꾸로 계산해요
-  // (회전 · 확대 · 눕힌 지도까지 맞아요, 매 프레임 새로 재요 — 120Hz 화면에서도 한 프레임 늦지 않게). 그게 안 되면 티맵의 realToScreen 으로
-  const calib = useRef<{ at: number; o: LngLat; H: number[] } | null>(null)
+  // 좌표 → 화면 위치: 이미 쓰고 있는 화면 → 좌표 함수(screenToReal)로 화면 네 점을 재서 Web Mercator 호모그래피를 구해요
+  // (회전 · 확대 · 눕힌 지도 · 전체 보기까지 전 줌에서 정확해요, 매 프레임 새로 재요). 그게 안 되면 티맵의 realToScreen 으로
+  const calib = useRef<{ at: number; oLng: number; oMercY: number; H: number[] } | null>(null)
+  const getCalib = () => {
+    const map = mapRef.current
+    const T = window.Tmapv3
+    if (!map || !T || typeof map.screenToReal !== 'function') return null
+    const now = performance.now()
+    const c = calib.current
+    if (c && now - c.at <= 3) return c
+    try {
+      const box = boxRef.current
+      const w = box?.clientWidth ?? 0
+      const h = box?.clientHeight ?? 0
+      if (w <= 0 || h <= 0) return null
+      // 화면 네 점(가로 20 · 80%, 세로 40 · 90%)이 땅에서 어디인지 재서, Web Mercator → 화면 변환(호모그래피)을 구해요.
+      const scr: [number, number][] = [[0.2 * w, 0.4 * h], [0.8 * w, 0.4 * h], [0.8 * w, 0.9 * h], [0.2 * w, 0.9 * h]]
+      const ll = (x: number, y: number): LngLat => {
+        const r = map.screenToReal(new T.Point(x, y))
+        return [lngOf(r), latOf(r)]
+      }
+      const o = ll(w / 2, 0.65 * h)
+      const oLng = o[0]
+      const oMercY = mercY(o[1])
+      const ground = scr.map(([x, y]) => {
+        const q = ll(x, y)
+        return [(q[0] - oLng) * MERC_SCALE, (mercY(q[1]) - oMercY) * MERC_SCALE] as [number, number]
+      })
+      const H = homography(ground, scr)
+      if (!H) return null
+      const next = { at: now, oLng, oMercY, H }
+      calib.current = next
+      return next
+    } catch {
+      return null
+    }
+  }
+  const projectWaveH = (p: LngLat) => {
+    const c = getCalib()
+    if (!c) return null
+    const X = (p[0] - c.oLng) * MERC_SCALE
+    const Y = (mercY(p[1]) - c.oMercY) * MERC_SCALE
+    const H = c.H
+    return {
+      u: H[0] * X + H[1] * Y + H[2],
+      v: H[3] * X + H[4] * Y + H[5],
+      w: H[6] * X + H[7] * Y + 1,
+    }
+  }
   const projectWave = (p: LngLat) => {
     const map = mapRef.current
     const T = window.Tmapv3
     if (!map || !T) return null
-    const viaReal = () => {
-      if (typeof map.realToScreen === 'function') {
+    const hpt = projectWaveH(p)
+    if (hpt) {
+      if (!(hpt.w > 1e-4)) return null // 화면 뒤(지평선 너머)
+      return { x: hpt.u / hpt.w, y: hpt.v / hpt.w }
+    }
+    if (typeof map.realToScreen === 'function') {
       try {
         const r = map.realToScreen(new T.LatLng(p[1], p[0]))
         const x = Number(r?.x ?? r?._x ?? r?.getX?.())
         const y = Number(r?.y ?? r?._y ?? r?.getY?.())
         if (Number.isFinite(x) && Number.isFinite(y)) return { x, y }
       } catch {
-        /* 아래 방법으로 */
+        return null
       }
     }
-      return null
-    }
-    if (typeof map.screenToReal !== 'function') return viaReal()
-    const now = performance.now()
-    let c = calib.current
-    if (!c || now - c.at > 3) {
-      try {
-        const box = boxRef.current
-        const w = box?.clientWidth ?? 0
-        const h = box?.clientHeight ?? 0
-        // 화면 네 점(가로 20 · 80%, 세로 40 · 90%)이 땅에서 어디인지 재서, 땅 → 화면 변환(호모그래피)을 구해요.
-        // 지도를 눕혀도(원근) 평평한 땅이면 정확해요
-        const scr: [number, number][] = [[0.2 * w, 0.4 * h], [0.8 * w, 0.4 * h], [0.8 * w, 0.9 * h], [0.2 * w, 0.9 * h]]
-        const ll = (x: number, y: number): LngLat => {
-          const r = map.screenToReal(new T.Point(x, y))
-          return [lngOf(r), latOf(r)]
-        }
-        const o = ll(w / 2, 0.65 * h)
-        const k = Math.cos((o[1] * Math.PI) / 180) * 111320
-        const ground = scr.map(([x, y]) => {
-          const q = ll(x, y)
-          return [(q[0] - o[0]) * k, (q[1] - o[1]) * 110540] as [number, number]
-        })
-        const H = homography(ground, scr)
-        if (!H) return viaReal()
-        c = { at: now, o, H }
-        calib.current = c
-      } catch {
-        return viaReal()
-      }
-    }
-    const k = Math.cos((c.o[1] * Math.PI) / 180) * 111320
-    const X = (p[0] - c.o[0]) * k
-    const Y = (p[1] - c.o[1]) * 110540
-    const H = c.H
-    const d = H[6] * X + H[7] * Y + 1
-    if (!(d > 1e-6)) return null // 화면 뒤(지평선 너머)
-    return { x: (H[0] * X + H[1] * Y + H[2]) / d, y: (H[3] * X + H[4] * Y + H[5]) / d }
+    return null
   }
-  const canProject = ready && (typeof mapRef.current?.realToScreen === 'function' || typeof mapRef.current?.screenToReal === 'function')
   const coachKey = (coachSections ?? []).map((p) => `${p[0]?.join(',')}>${p[p.length - 1]?.join(',')}`).join('|')
   useEffect(() => {
     const map = mapRef.current
@@ -902,7 +924,11 @@ export default function TmapDriveMap({
         <CoachWaveCanvas
           sections={coachSections}
           routePath={path}
+          drawRoute
+          segColors={segColors}
+          casingColor={darken(routeColor(), 0.38)}
           project={projectWave}
+          projectH={projectWaveH}
           color={routeColor()}
           traveledM={traveledM}
           carAt={following && vehicle ? { fx: 0.5, fy: anchorY } : null}

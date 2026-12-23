@@ -536,23 +536,47 @@ export function MapView({
     }
 
     if (path && path.length > 1) {
+      // 연속 중복 좌표를 제거해 SVG 외곽선 모서리가 깨지거나 겹치지 않게 정리해요
+      const cleanIdx: number[] = [0]
+      for (let i = 1; i < path.length; i++) {
+        const prev = path[cleanIdx[cleanIdx.length - 1]]
+        if (Math.abs(path[i][0] - prev[0]) > 1e-6 || Math.abs(path[i][1] - prev[1]) > 1e-6) cleanIdx.push(i)
+      }
+      if (cleanIdx[cleanIdx.length - 1] !== path.length - 1) cleanIdx.push(path.length - 1)
       const points = path.map(([x, y]) => new kakao.maps.LatLng(y, x))
+      const cleanPts = cleanIdx.map((i) => points[i])
       // 바깥 테두리: 경로선 색보다 어두운 같은 계열 색 (티맵처럼)
-      const casing = new kakao.maps.Polyline({ path: points, strokeWeight: 12, strokeColor: darken(routeColor(), 0.38), strokeOpacity: 1, zIndex: 2 })
+      const casing = new kakao.maps.Polyline({ path: cleanPts, strokeWeight: 12, strokeColor: darken(routeColor(), 0.38), strokeOpacity: 1, zIndex: 2 })
       casing.setMap(map)
       drawn.push(casing)
 
-      const pieces =
-        traffic && roads?.length
-          ? roads.map((r) => ({ pts: points.slice(r.from, r.to + 1), color: trafficColor(r.trafficState) }))
-          : [{ pts: points, color: routeColor() }]
+      // 같은 정체 색으로 이어지는 도로 구간을 하나로 합쳐 이음새 깨짐을 줄여요
+      let pieces: { pts: any[]; color: string }[]
+      if (traffic && roads?.length) {
+        const segColors: string[] = new Array(path.length - 1).fill(routeColor())
+        for (const r of roads) {
+          for (let i = r.from; i < Math.min(r.to, segColors.length); i++) segColors[i] = trafficColor(r.trafficState)
+        }
+        pieces = []
+        let runStart = 0
+        let curColor = segColors[0]
+        for (let i = 1; i < segColors.length; i++) {
+          if (segColors[i] !== curColor) {
+            pieces.push({ pts: points.slice(runStart, i + 1), color: curColor })
+            runStart = i
+            curColor = segColors[i]
+          }
+        }
+        pieces.push({ pts: points.slice(runStart), color: curColor })
+      } else {
+        pieces = [{ pts: cleanPts, color: routeColor() }]
+      }
       for (const piece of pieces) {
         if (piece.pts.length < 2) continue
         const line = new kakao.maps.Polyline({ path: piece.pts, strokeWeight: 8, strokeColor: piece.color, strokeOpacity: 1, zIndex: 3 })
         line.setMap(map)
         drawn.push(line)
       }
-
     }
 
     for (const rp of routePoints ?? []) {

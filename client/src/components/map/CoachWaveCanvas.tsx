@@ -1,23 +1,211 @@
-// 경로선 위 장식을 지도 위 투명 캔버스에 직접 그려요 (지도 선(Polyline)으로는 못 하는 것들)
+// 경로선 · 외곽선 · 장식을 지도 위 투명 캔버스에 한 번에 그려요
+//   0) 주행 경로선(drawRoute): 바깥 외곽선(12px) + 정체 색 안쪽 선(8px)을 둥근 모서리(round)로 매끄럽게
 //   1) 코칭 구간 물결: 테마색 구간 위로 조금 더 밝은 띠가 흘러가요 (lib/coachWave 계산)
-//   2) 진행 방향 화살표: 경로선 위에 흰 '^' 를 화면에서 일정 간격(약 70px)으로 — 티맵처럼 어느 쪽으로 가는지 보여요
+//   2) 지나온 길 회색: 내 차 뒤쪽 경로를 회색(테두리 + 안쪽 선)으로
+//   3) 진행 방향 화살표: 경로선 위에 흰 '^' 를 화면에서 일정 간격(약 70px)으로 — 티맵처럼 어느 쪽으로 가는지 보여요
 //   project(좌표) → 화면 위치: 지도가 움직이거나 돌거나 눕혀져도 매 프레임 새로 계산해서 경로선에 딱 붙어 있어요.
 import { useEffect, useRef, type CSSProperties } from 'react'
-import { lighten, slicePath, waveBands, waveSection } from '../../lib/coachWave'
-import { cumulative, type LngLat } from '../../lib/geo'
+import { darken, lighten, slicePath, waveBands, waveSection } from '../../lib/coachWave'
+import { cumulative, projectOnPath, type LngLat } from '../../lib/geo'
 
 type Pt = { x: number; y: number }
+export type HomogeneousPt = { u: number; v: number; w: number }
 
 /** 방향 화살표 후보를 경로를 따라 이 간격(m)마다 고정해 두고, 화면에서 대략 이만큼(px) 간격이 되도록 2^k 개마다 하나씩 그려요 */
 const ARROW_STEP_M = 20
 const ARROW_GAP_PX = 70
 /** 카메라·출발/도착·코칭 표시물 중심에서 이 반경(px) 안쪽에는 화살표를 그리지 않아요 */
 const ARROW_AVOID_PX = 26
+/** 3D 기울임 지평선 근처(카메라 뒤) 클리핑 하한 */
+const W_MIN = 0.05
+/** 화면 바깥 여유 클리핑 범위(px) — 12px 선 끝이 화면 경계에서 잘리지 않게 */
+const CLIP_PAD = 80
+
+/** 2D 선분을 화면 영역 [minX, maxX] × [minY, maxY] 으로 잘라요 (Liang-Barsky) */
+function clipSegment2D(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+): [Pt, Pt] | null {
+  const dx = bx - ax
+  const dy = by - ay
+  let t0 = 0
+  let t1 = 1
+  const clip = (p: number, q: number) => {
+    if (p === 0) return q >= 0
+    const r = q / p
+    if (p < 0) {
+      if (r > t1) return false
+      if (r > t0) t0 = r
+    } else {
+      if (r < t0) return false
+      if (r < t1) t1 = r
+    }
+    return true
+  }
+  if (!clip(-dx, ax - minX) || !clip(dx, maxX - ax) || !clip(-dy, ay - minY) || !clip(dy, maxY - ay)) return null
+  return [
+    { x: ax + t0 * dx, y: ay + t0 * dy },
+    { x: ax + t1 * dx, y: ay + t1 * dy },
+  ]
+}
+
+/** 지리 좌표 폴리라인 → 3D 지평선 + 2D 화면 영역으로 정확히 자른 화면 서브폴리라인 목록 */
+function projectPolyline(
+  pts: LngLat[],
+  vw: number,
+  vh: number,
+  project2D: (p: LngLat) => Pt | null,
+  projectH?: ((p: LngLat) => HomogeneousPt | null) | null,
+): Pt[][] {
+  if (pts.length < 2) return []
+  const minX = -CLIP_PAD
+  const minY = -CLIP_PAD
+  const maxX = vw + CLIP_PAD
+  const maxY = vh + CLIP_PAD
+  const out: Pt[][] = []
+  let cur: Pt[] | null = null
+  const pushSeg = (ax: number, ay: number, bx: number, by: number) => {
+    const clipped = clipSegment2D(ax, ay, bx, by, minX, minY, maxX, maxY)
+    if (!clipped) {
+      cur = null
+      return
+    }
+    const [p0, p1] = clipped
+    if (cur) {
+      const last = cur[cur.length - 1]
+      if (Math.abs(last.x - p0.x) < 0.75 && Math.abs(last.y - p0.y) < 0.75) {
+        if (Math.hypot(p1.x - last.x, p1.y - last.y) >= 0.25) cur.push(p1)
+        return
+      }
+    }
+    if (Math.hypot(p1.x - p0.x, p1.y - p0.y) < 0.25) return
+    cur = [p0, p1]
+    out.push(cur)
+  }
+
+  if (projectH) {
+    let prev = projectH(pts[0])
+    for (let i = 1; i < pts.length; i++) {
+      const next = projectH(pts[i])
+      if (prev && next) {
+        let u1 = prev.u
+        let v1 = prev.v
+        let w1 = prev.w
+        let u2 = next.u
+        let v2 = next.v
+        let w2 = next.w
+        if (w1 >= W_MIN || w2 >= W_MIN) {
+          if (w1 < W_MIN) {
+            const t = (W_MIN - w1) / (w2 - w1)
+            u1 += t * (u2 - u1)
+            v1 += t * (v2 - v1)
+            w1 = W_MIN
+          } else if (w2 < W_MIN) {
+            const t = (W_MIN - w1) / (w2 - w1)
+            u2 = u1 + t * (u2 - u1)
+            v2 = v1 + t * (v2 - v1)
+            w2 = W_MIN
+          }
+          const ax = u1 / w1
+          const ay = v1 / w1
+          const bx = u2 / w2
+          const by = v2 / w2
+          if (Number.isFinite(ax) && Number.isFinite(ay) && Number.isFinite(bx) && Number.isFinite(by)) {
+            pushSeg(ax, ay, bx, by)
+          } else {
+            cur = null
+          }
+        } else {
+          cur = null
+        }
+      } else {
+        cur = null
+      }
+      prev = next
+    }
+    return out
+  }
+
+  let prev = project2D(pts[0])
+  for (let i = 1; i < pts.length; i++) {
+    const next = project2D(pts[i])
+    if (prev && next && Number.isFinite(prev.x) && Number.isFinite(prev.y) && Number.isFinite(next.x) && Number.isFinite(next.y)) {
+      pushSeg(prev.x, prev.y, next.x, next.y)
+    } else {
+      cur = null
+    }
+    prev = next
+  }
+  return out
+}
+
+/** 같은 색으로 이어지는 구간 묶음 */
+function buildColorRuns(pts: LngLat[], segColors: string[] | null | undefined, startSegIdx: number, baseColor: string) {
+  if (pts.length < 2) return [] as { pts: LngLat[]; color: string }[]
+  if (!segColors?.length) return [{ pts, color: baseColor }]
+  const runs: { pts: LngLat[]; color: string }[] = []
+  let runStart = 0
+  let curColor = segColors[startSegIdx] ?? baseColor
+  for (let i = 1; i < pts.length - 1; i++) {
+    const c = segColors[startSegIdx + i] ?? baseColor
+    if (c !== curColor) {
+      runs.push({ pts: pts.slice(runStart, i + 1), color: curColor })
+      runStart = i
+      curColor = c
+    }
+  }
+  runs.push({ pts: pts.slice(runStart), color: curColor })
+  return runs
+}
+
+/** 경로를 지나온 구간(0..atM)과 남은 구간(atM..끝)으로 나눠요 */
+function splitRouteAt(path: LngLat[], cum: number[], segColors: string[] | null | undefined, atM: number, baseColor: string) {
+  const n = path.length
+  const total = cum[n - 1] ?? 0
+  const m = Math.max(0, Math.min(total, atM))
+  if (m <= 5) {
+    return {
+      traveled: [] as LngLat[],
+      remaining: path,
+      remRuns: buildColorRuns(path, segColors, 0, baseColor),
+    }
+  }
+  if (m >= total - 0.5) {
+    return {
+      traveled: path,
+      remaining: [] as LngLat[],
+      remRuns: [] as { pts: LngLat[]; color: string }[],
+    }
+  }
+  let k = 0
+  while (k + 1 < n - 1 && cum[k + 1] < m) k++
+  const segLen = cum[k + 1] - cum[k]
+  const t = segLen > 0 ? Math.max(0, Math.min(1, (m - cum[k]) / segLen)) : 0
+  const cut: LngLat = [
+    path[k][0] + (path[k + 1][0] - path[k][0]) * t,
+    path[k][1] + (path[k + 1][1] - path[k][1]) * t,
+  ]
+  const traveled = path.slice(0, k + 1)
+  traveled.push(cut)
+  const remaining = [cut, ...path.slice(k + 1)]
+  const remRuns = buildColorRuns(remaining, segColors, k, baseColor)
+  return { traveled, remaining, remRuns }
+}
 
 export function CoachWaveCanvas({
   sections,
   routePath,
+  drawRoute = false,
+  segColors,
+  casingColor,
   project,
+  projectH,
   color,
   traveledM,
   carAt,
@@ -26,10 +214,18 @@ export function CoachWaveCanvas({
   style,
 }: {
   sections: LngLat[][] | null | undefined
-  /** 진행 방향 화살표를 그릴 경로 전체 (없으면 화살표 없음) */
+  /** 진행 방향 화살표·주행선을 그릴 경로 전체 (없으면 화살표 없음) */
   routePath?: LngLat[] | null
+  /** true 면 바깥 외곽선(12px)과 정체 색 안쪽 선(8px)까지 이 캔버스에서 한 번에 그려요 (티맵 주행선 외곽선 깨짐 방지) */
+  drawRoute?: boolean
+  /** 경로 구간별 정체 색 (path 점 i → i+1) */
+  segColors?: string[] | null
+  /** 경로 바깥 외곽선 색 (없으면 color 를 어둡게) */
+  casingColor?: string
   /** 좌표 → 이 캔버스 안 화면 위치 (못 구하면 null) */
   project: (p: LngLat) => Pt | null
+  /** 좌표 → 3D 호모그래피 동차좌표 (있으면 45° 기울인 지평선 경계도 끊김 없이 잘라요) */
+  projectH?: ((p: LngLat) => HomogeneousPt | null) | null
   /** 경로선 색 (#rrggbb) */
   color: string
   /** 지나온 거리(m): 경로선 앞부분을 회색으로 덮어요 (티맵처럼) */
@@ -44,6 +240,13 @@ export function CoachWaveCanvas({
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const projectRef = useRef(project)
+  projectRef.current = project
+  const projectHRef = useRef(projectH)
+  projectHRef.current = projectH
+  const segColorsRef = useRef(segColors)
+  segColorsRef.current = segColors
+  const casingColorRef = useRef(casingColor)
+  casingColorRef.current = casingColor
   const levelRef = useRef(0)
   const traveledRef = useRef(traveledM ?? 0)
   traveledRef.current = traveledM ?? 0
@@ -53,7 +256,6 @@ export function CoachWaveCanvas({
   carPosRef.current = carPos // 화살표 간격 단계 (2^level 개마다 하나)
   const avoidRef = useRef<LngLat[]>(avoidPoints ?? [])
   avoidRef.current = avoidPoints ?? []
-  projectRef.current = project
   const key = (sections ?? []).map((p) => `${p[0]?.join(',')}>${p[p.length - 1]?.join(',')}`).join('|')
   const routeKey = routePath && routePath.length > 1 ? `${routePath.length}:${routePath[0].join(',')}:${routePath[routePath.length - 1].join(',')}` : ''
 
@@ -61,11 +263,18 @@ export function CoachWaveCanvas({
     const canvas = ref.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
-    const secs = (sections ?? []).filter((p) => p.length >= 2).map(waveSection).filter((s) => s.length > 5)
+    const routeCum = routePath && routePath.length > 1 ? cumulative(routePath) : []
+    const secs = (sections ?? [])
+      .filter((p) => p.length >= 2)
+      .map(waveSection)
+      .filter((s) => s.length > 5)
+      .map((s) => {
+        const startAlong = routePath && routeCum.length > 1 ? (projectOnPath(routePath, routeCum, s.path[0])?.alongM ?? 0) : 0
+        return { ...s, startAlong, endAlong: startAlong + s.length }
+      })
     // 방향 화살표 후보: 경로를 따라 ARROW_STEP_M 마다 (좌표 + 바로 앞 좌표로 방향)
     const marks: [LngLat, LngLat][] = []
     const markAt: number[] = []
-    const routeCum = routePath && routePath.length > 1 ? cumulative(routePath) : []
     if (routePath && routePath.length > 1) {
       const cum = routeCum
       const total = cum[cum.length - 1]
@@ -86,19 +295,23 @@ export function CoachWaveCanvas({
     const sectionColor = color // 구간은 테마색 그대로 (경로선과 같은 색), 그 위로 조금 더 밝은 테마색이 흘러가요
     const glow = lighten(color, 0.42)
     const head = lighten(color, 0.22)
-    const line = (pts: Pt[]) => {
+    const strokeSubpaths = (subpaths: Pt[][]) => {
+      if (!subpaths.length) return
       ctx.beginPath()
-      pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
+      for (const pts of subpaths) {
+        if (pts.length < 2) continue
+        ctx.moveTo(pts[0].x, pts[0].y)
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y)
+      }
       ctx.stroke()
     }
-    const toScreen = (pts: LngLat[]) => {
-      const out: Pt[] = []
-      for (const p of pts) {
-        const s = projectRef.current(p)
-        if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.y)) return null
-        out.push(s)
-      }
-      return out
+    const drawCapDot = (p: LngLat, r: number, fill: string, vw: number, vh: number) => {
+      const s = projectRef.current(p)
+      if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.y) || s.x < -20 || s.y < -20 || s.x > vw + 20 || s.y > vh + 20) return
+      ctx.fillStyle = fill
+      ctx.beginPath()
+      ctx.arc(s.x, s.y, r, 0, Math.PI * 2)
+      ctx.fill()
     }
     let raf = 0
     const draw = (now: number) => {
@@ -107,18 +320,17 @@ export function CoachWaveCanvas({
       const dpr = Math.min(3, window.devicePixelRatio || 1)
       const w = canvas.clientWidth
       const h = canvas.clientHeight
+      if (w <= 0 || h <= 0) return
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
         canvas.width = Math.round(w * dpr)
         canvas.height = Math.round(h * dpr)
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, w, h)
-      ctx.lineWidth = 8 // 지도 경로선(안쪽 선)과 같은 굵기로 그 위에 덮어요
       ctx.lineCap = 'round'
-      ctx.lineJoin = 'round' // 티맵 경로선의 둥근 모서리와 자연스럽게 맞물리게
-      // 0-1) 지나온 길: 회색 (테두리 + 안쪽 선)
-      //   위치는 1초에 한 번쯤 들어오고 지도는 그 사이 부드럽게 따라가서, 받은 위치로 자르면 내 차보다 조금 앞에서 뚝뚝 바뀌었어요.
-      //   따라가기 중에는 매 프레임 화면의 내 차 자리에서 가장 가까운 경로 지점을 찾아 거기서 끊어요
+      ctx.lineJoin = 'round' // 경로선 외곽선·안쪽 선·코칭 물결 모두 둥근 모서리로 깨짐 없이 통일
+
+      // 0) 지나온 거리 계산 — 따라가기 중에는 매 프레임 화면의 내 차 자리에서 가장 가까운 경로 지점을 찾아 거기서 끊어요
       let tm = traveledRef.current
       const carLL = carPosRef.current?.() ?? null
       const carScr = carLL ? projectRef.current(carLL) : null
@@ -164,48 +376,97 @@ export function CoachWaveCanvas({
         }
       }
       travNow = tm
-      ctx.lineWidth = 8
-      for (const s of secs) {
-        const pts = toScreen(s.path)
-        if (!pts) continue
-        // 1) 구간 전체: 테마색 (움직임 줄이기를 켠 기기는 흐르는 띠 대신 구간만 조금 밝게)
-        ctx.strokeStyle = reduce ? lighten(color, 0.2) : sectionColor
-        line(pts)
-        if (reduce) continue
-        // 2) 조금 더 밝은 테마색 띠: 꼬리는 테마색에 스며들고 머리 쪽으로 밝아지다 맨 앞은 살짝 부드럽게
-        for (const band of waveBands(s.length, now)) {
-          if (!band) continue
-          const bp = toScreen(slicePath(s.path, s.cum, band[0], band[1]))
-          if (!bp || bp.length < 2) continue
-          const a = bp[0]
-          const b = bp[bp.length - 1]
-          const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y)
-          g.addColorStop(0, sectionColor)
-          g.addColorStop(0.8, glow)
-          g.addColorStop(1, head)
-          ctx.strokeStyle = g
-          line(bp)
-        }
-      }
-      // 지나온 길 회색은 코칭 물결보다 위에 (물결 구간 안을 지나가도 내 차 뒤는 회색)
-      ctx.lineCap = 'butt'
-      if (routePath && routeCum.length && travNow > 5) {
-        const done = slicePath(routePath, routeCum, 0, travNow)
-        const sp: Pt[] = []
-        for (const p of done) {
-          const q = projectRef.current(p)
-          if (q && Number.isFinite(q.x) && Number.isFinite(q.y)) sp.push(q)
-        }
-        if (sp.length >= 2) {
+
+      const proj = (pts: LngLat[]) => projectPolyline(pts, w, h, projectRef.current, projectHRef.current)
+
+      // 1) 주행 경로선 전체를 이 캔버스에서 그릴 때(티맵): 외곽선(12px) → 안쪽 선(8px)을 한 번에 그려 외곽선 깨짐/어긋남 원천 차단
+      if (drawRoute && routePath && routeCum.length > 1) {
+        const { traveled, remaining, remRuns } = splitRouteAt(routePath, routeCum, segColorsRef.current, travNow, color)
+        const casing = casingColorRef.current ?? darken(color, 0.38)
+        const travSubs = traveled.length >= 2 ? proj(traveled) : []
+        const remSubs = remaining.length >= 2 ? proj(remaining) : []
+
+        // 1-a) 지나온 길 회색 (외곽선 + 안쪽 선) — U턴/고리에서 다가올 경로보다 아래에 깔리도록 먼저 그려요
+        //      round 끝을 두어 내 차 뒤 꺾임 지점에서도 외곽선 모서리가 파이지 않게 해요
+        if (travSubs.length) {
+          ctx.lineCap = 'round'
           ctx.lineWidth = 12
           ctx.strokeStyle = '#6E767E'
-          line(sp)
+          strokeSubpaths(travSubs)
           ctx.lineWidth = 8
           ctx.strokeStyle = '#A7AEB5'
-          line(sp)
+          strokeSubpaths(travSubs)
+        }
+
+        // 1-b) 남은 경로 바깥 외곽선 (경로 전체를 연속 한 줄로 — 정체 색 경계나 꺾임에서도 외곽선이 깨지지 않아요)
+        if (remSubs.length) {
+          ctx.lineCap = travSubs.length ? 'butt' : 'round'
+          ctx.lineWidth = 12
+          ctx.strokeStyle = casing
+          strokeSubpaths(remSubs)
+          if (travSubs.length) drawCapDot(routePath[routePath.length - 1], 6, casing, w, h)
+        }
+
+        // 1-c) 남은 경로 안쪽 선 (구간별 정체 색, 둥근 연결로 색 경계 이음새 없이)
+        ctx.lineCap = 'round'
+        ctx.lineWidth = 8
+        for (const run of remRuns) {
+          const subs = proj(run.pts)
+          if (!subs.length) continue
+          ctx.strokeStyle = run.color
+          strokeSubpaths(subs)
         }
       }
+
+      // 2) 코칭 구간 물결 (지나온 뒤쪽은 제외하고 남은 구간만)
       ctx.lineCap = 'round'
+      ctx.lineWidth = 8
+      for (const s of secs) {
+        if (drawRoute && travNow > 5 && s.endAlong <= travNow) continue
+        const clipStart = drawRoute && travNow > 5 ? Math.max(0, travNow - s.startAlong) : 0
+        const visPath = clipStart > 0 ? slicePath(s.path, s.cum, clipStart, s.length) : s.path
+        const subs = proj(visPath)
+        if (!subs.length) continue
+        // 구간 전체: 테마색 (움직임 줄이기를 켠 기기는 흐르는 띠 대신 구간만 조금 밝게)
+        ctx.strokeStyle = reduce ? lighten(color, 0.2) : sectionColor
+        strokeSubpaths(subs)
+        if (reduce) continue
+        // 조금 더 밝은 테마색 띠: 꼬리는 테마색에 스며들고 머리 쪽으로 밝아지다 맨 앞은 살짝 부드럽게
+        for (const band of waveBands(s.length, now)) {
+          if (!band) continue
+          const b0 = Math.max(band[0], clipStart)
+          if (b0 >= band[1] - 0.5) continue
+          const bSubs = proj(slicePath(s.path, s.cum, b0, band[1]))
+          for (const bp of bSubs) {
+            if (bp.length < 2) continue
+            const a = bp[0]
+            const b = bp[bp.length - 1]
+            const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y)
+            g.addColorStop(0, sectionColor)
+            g.addColorStop(0.8, glow)
+            g.addColorStop(1, head)
+            ctx.strokeStyle = g
+            strokeSubpaths([bp])
+          }
+        }
+      }
+
+      // 카카오 폴백 지도(!drawRoute)는 지도 SVG 경로선 위에 지나온 회색 길을 덮어 그려요
+      if (!drawRoute && routePath && routeCum.length && travNow > 5) {
+        const done = slicePath(routePath, routeCum, 0, travNow)
+        const sp = proj(done)
+        if (sp.length) {
+          ctx.lineCap = 'butt'
+          ctx.lineWidth = 12
+          ctx.strokeStyle = '#6E767E'
+          strokeSubpaths(sp)
+          ctx.lineWidth = 8
+          ctx.strokeStyle = '#A7AEB5'
+          strokeSubpaths(sp)
+          ctx.lineCap = 'round'
+        }
+      }
+
       // 3) 진행 방향 화살표 (흰 '^'): 경로 위 고정 지점(20m 간격 후보)에만 그려요.
       //    확대·축소해도 화살표가 경로를 따라 미끄러지지 않고 그 자리에 붙어 있어요 — 간격만 2배씩 촘촘/듬성해지고,
       //    크기는 경로선 굵기에 맞춘 고정 크기라 바뀌지 않아요.
@@ -281,7 +542,7 @@ export function CoachWaveCanvas({
       clear()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, routeKey, color])
+  }, [key, routeKey, color, drawRoute])
 
   return <canvas ref={ref} className="map__wave" style={style} aria-hidden="true" />
 }
