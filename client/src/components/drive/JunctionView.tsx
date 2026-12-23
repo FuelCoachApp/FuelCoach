@@ -7,6 +7,9 @@
 import { useEffect, useRef } from 'react'
 import { formatDistance } from '../../lib/geo'
 import { LANE_W, type JunctionScene, type XY } from '../../lib/junctionView'
+import { darken, lighten } from '../../lib/coachWave'
+import { themeStore } from '../../lib/theme'
+import { routeColor } from '../map/MapView'
 
 type Props = {
   scene: JunctionScene
@@ -19,6 +22,9 @@ type Props = {
 }
 
 export function JunctionView({ scene, distM, showM, lineColor }: Props) {
+  // 화살표 색 = 테마 강조색 (지도 경로선과 같은 색) — 테마를 바꾸면 바로 다시 그려요
+  const theme = themeStore.useValue()
+  const themeKey = `${theme.mode}|${theme.base}|${theme.accent}`
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
@@ -26,6 +32,8 @@ export function JunctionView({ scene, distM, showM, lineColor }: Props) {
     const c = canvas.current
     if (!w || !c) return
     let lastW = 0
+    // 테마 CSS 변수(--mint)가 바뀐 다음에 읽어요
+    const accent = routeColor()
     const draw = () => {
       const W = Math.round(w.clientWidth)
       if (!W || W === lastW) return
@@ -38,13 +46,13 @@ export function JunctionView({ scene, distM, showM, lineColor }: Props) {
       const ctx = c.getContext('2d')
       if (!ctx) return
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      drawJunction(ctx, W, H, scene, lineColor ?? null, getComputedStyle(c).fontFamily || 'sans-serif')
+      drawJunction(ctx, W, H, scene, lineColor ?? null, getComputedStyle(c).fontFamily || 'sans-serif', accent)
     }
     draw()
     const ro = new ResizeObserver(draw)
     ro.observe(w)
     return () => ro.disconnect()
-  }, [scene, lineColor])
+  }, [scene, lineColor, themeKey])
   const left = Math.max(0, distM)
   const frac = Math.max(0, Math.min(1, left / Math.max(1, showM)))
   const where = scene.side === 'right' ? '오른쪽' : '왼쪽'
@@ -148,7 +156,15 @@ function rng(seed: string) {
   }
 }
 
-export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number, sc: JunctionScene, lineColor: string | null, font: string) {
+export function drawJunction(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  sc: JunctionScene,
+  lineColor: string | null,
+  font: string,
+  accent = '#2cc7b4',
+) {
   const s = sc.side === 'right' ? 1 : -1
   const { main, go, other } = sc.lanes
   const exitLike = sc.kind !== 'fork'
@@ -456,11 +472,12 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
       ctx.fill()
       ctx.restore()
       outlineAt(-0.35)
-      ctx.fillStyle = '#123f95'
+      ctx.fillStyle = darken(accent, 0.5) // 옆면(두께)
       ctx.fill()
+      // 윗면: 가까운 쪽은 테마색 그대로, 먼 쪽은 조금 밝게
       const top = ctx.createLinearGradient(0, H, 0, horizon)
-      top.addColorStop(0, '#2a7cf0')
-      top.addColorStop(1, '#5aaeff')
+      top.addColorStop(0, darken(accent, 0.06))
+      top.addColorStop(1, lighten(accent, 0.25))
       outlineAt(0.03)
       ctx.fillStyle = top
       ctx.fill()

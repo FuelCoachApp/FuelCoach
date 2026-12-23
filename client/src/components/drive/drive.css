@@ -1349,7 +1349,7 @@
   display: block;
   width: 100%;
   border-radius: 3px;
-  background: #3d9bff;
+  background: var(--mint, #2cc7b4);
   transition: height 0.4s linear;
 }
 .junction-view__dist {
