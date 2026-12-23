@@ -666,6 +666,30 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       roadPending.current = null
     }
   }
+  // 회전 · 출구 안내 앞인데 그 차로 데이터가 없을 때도 끊지 않아요 (고속도로 출구 · 입구 · 분기점 1.2km 앞, 로터리, 하이패스 정보 없는 톨게이트 …)
+  //   출구 · 입구 · 분기점 · 갈림길: 빠지는 쪽 끝 차로를 초록으로 (안내 종류에 방향이 없으면 경로선이 꺾이는 쪽, 그것도 모르면 추천 없이)
+  //   그 밖에는 지금 길 차로를 회색으로만 (직진 차로를 잘못 켜지 않게)
+  const branchSide = (() => {
+    if (!guide || !route || !geo || !turnAhead) return null
+    const gl = guide.glyph
+    const typed = gl.k === 'branch' || gl.k === 'keep' || gl.k === 'side' ? gl.side : guide.turn === 'bear-left' ? 'left' : guide.turn === 'bear-right' ? 'right' : null
+    if (typed && ![7, 10, 42, 45].includes(guide.type)) return typed
+    if (!typed) return null
+    const total = geo.total
+    const at = (m: number) => pointAlong(route.path, geo.cum, Math.max(0, Math.min(total, m))).point
+    const turn = ((bearingDeg(at(guide.alongM + 20), at(guide.alongM + 150)) - bearingDeg(at(guide.alongM - 80), at(guide.alongM - 10)) + 540) % 360) - 180
+    return Math.abs(turn) >= 8 ? (turn > 0 ? 'right' : 'left') : null
+  })()
+  const unknownTurnLanes = (() => {
+    const r = roadShown.current?.v
+    if (turnLanes || !turnAhead || !r) return null
+    const n = r.arrows && r.arrows.length >= 2 ? r.arrows.length : r.count
+    if (branchSide) {
+      const h = estimatedLaneHint(n, branchSide === 'right' ? 'bear-right' : 'bear-left')
+      if (h) return { lanes: fillLanes(h.lanes), active: h.active, text: null }
+    }
+    return { lanes: r.arrows && r.arrows.length >= 2 ? fillLanes(r.arrows) : Array.from({ length: n }, () => 'up' as const), active: [] as number[], text: null }
+  })()
   const cruiseLanes = (() => {
     const r = roadShown.current?.v
     if (turnLanes || turnAhead || !r) return null
@@ -676,7 +700,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     }
     return { lanes: Array.from({ length: r.count }, () => 'up' as const), active: Array.from({ length: r.count }, (_, i) => i), text: null }
   })()
-  const cardLanes = turnLanes ?? cruiseLanes
+  const cardLanes = turnLanes ?? unknownTurnLanes ?? cruiseLanes
   // 고속도로 출구 · 분기점 노면 색깔 유도선 (2km 앞부터, 한국도로공사 데이터에 있을 때만)
   const guideLine = guide && guideDist <= 2000 ? guideLineFor(guide) : null
   // 3D 진입로 그림: 고속도로 출구 · 입구 · 분기점(700m 앞) · 갈림길(350m 앞) — 경로선 · 차로 데이터로 그린 갈림 모양 (lib/junctionView)
