@@ -1468,9 +1468,12 @@
   font-weight: 800;
 }
 .drive-card__nums {
-  display: flex;
+  /* 두 칸 고정: 시각(오른쪽 정렬) | 거리(왼쪽 정렬) — 도착 시각 ↔ 남은 시간을 바꿔도 거리 자리가 안 움직여요 */
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   align-items: baseline;
-  gap: 22px;
+  width: 100%;
+  column-gap: 22px;
   line-height: 1.1;
 }
 .drive-card__time,
@@ -1482,7 +1485,13 @@
   font-variant-numeric: tabular-nums;
 }
 .drive-card__time {
+  text-align: right;
+  white-space: nowrap;
   animation: drive-bar-swap 0.35s ease-out;
+}
+.drive-card__km {
+  text-align: left;
+  white-space: nowrap;
 }
 .drive-card__time small {
   margin-right: 3px;
@@ -1496,4 +1505,11 @@
   background: #f4f5f7;
   border: 0.8px solid #e3e3e8;
   color: #8b82f0;
+}
+
+/* 티맵 지도의 기본 컨트롤(왼쪽 아래 · 오른쪽 아래 구석 — 축척 막대 등)이 아래 카드 가장자리로 삐져나와 보였어요.
+   주행 화면엔 우리 버튼 · 카드가 있어서 지도 기본 컨트롤은 숨겨요 (티맵 SDK 의 vsm-pos-* 묶음, 로고는 없어요) */
+.drive-screen .map__tmap .vsm-pos-bottom-left,
+.drive-screen .map__tmap .vsm-pos-bottom-right {
+  display: none !important;
 }
