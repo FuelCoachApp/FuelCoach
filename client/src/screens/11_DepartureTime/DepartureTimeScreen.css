@@ -30,9 +30,9 @@
   display: flex;
   justify-content: space-around;
   align-items: flex-end;
-  height: 148px;
+  min-height: 154px;
   margin-top: 18px;
-  padding: 10px 12px 12px;
+  padding: 14px 12px 12px;
   border-radius: var(--r);
   background: var(--bg);
 }
@@ -46,8 +46,12 @@
   background: none;
   font: inherit;
   font-size: 11px;
+  line-height: 1.25;
   color: var(--text-2);
   cursor: pointer;
+}
+.bars__item > span {
+  white-space: nowrap;
 }
 .bars__bar {
   width: 34px;

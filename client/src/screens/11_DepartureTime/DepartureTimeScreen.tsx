@@ -15,8 +15,8 @@ import './DepartureTimeScreen.css'
 import { requestMotionAccess } from '../../lib/motion'
 
 const OFFSETS = [0, 15, 30, 60, 90, 120] // 지금부터 몇 분 뒤 출발
-const BAR_MIN_PX = 36
-const BAR_MAX_PX = 104
+const BAR_MIN_PX = 28
+const BAR_MAX_PX = 84
 
 type Departure = { offsetMin: number; departAt: string; duration?: number; distance?: number; toll?: number; error?: string }
 
