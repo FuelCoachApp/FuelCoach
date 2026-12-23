@@ -1,11 +1,17 @@
 // 사용 가이드 4장(23~26번 프레임)이 함께 쓰는 틀
 // 위: '사용 가이드 n/4' + 건너뛰기 / 가운데: 그림 카드 / 아래: 제목·설명·점·버튼
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, Header, Screen } from '../ui'
 import './guide.css'
 
 export const GUIDE_TOTAL = 4
+const LEAVE_MS = 150
+
+type GuideNavState = {
+  from?: string
+  guideDir?: 'next' | 'prev'
+}
 
 type Props = {
   step: number
@@ -20,15 +26,46 @@ export function GuideLayout({ step, title, body, children }: Props) {
   const location = useLocation()
   const isLast = step === GUIDE_TOTAL
   // 나의 정보 > '사용 가이드 다시 보기'로 열었으면 { from: '/my' } 가 따라와요 → 끝내거나 뒤로 가면 거기로
-  const from = (location.state as { from?: string } | null)?.from
+  const navState = (location.state as GuideNavState | null) ?? null
+  const from = navState?.from
   const replay = Boolean(from)
+  const enterDir = navState?.guideDir
+
+  const [leaving, setLeaving] = useState<'next' | 'prev' | null>(null)
+  const timerRef = useRef<number | null>(null)
+  useEffect(() => {
+    setLeaving(null)
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    }
+  }, [step])
+
+  const goWithSlide = (dir: 'next' | 'prev', toStep: number) => {
+    if (leaving) return
+    const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const nextState: GuideNavState = { ...(from ? { from } : {}), guideDir: dir }
+    if (reduced) {
+      navigate(`/guide/${toStep}`, { replace: true, state: nextState })
+      return
+    }
+    setLeaving(dir)
+    timerRef.current = window.setTimeout(() => {
+      navigate(`/guide/${toStep}`, { replace: true, state: nextState })
+    }, LEAVE_MS)
+  }
 
   // TODO(기능): 가이드를 본 적 있다고 기기에 저장해서, 다음 실행부터는 바로 메인으로
   const finishGuide = () => navigate(from ?? '/main', { replace: true })
   const handleSkip = () => finishGuide()
-  const handleNext = () => (isLast ? finishGuide() : navigate(`/guide/${step + 1}`, { replace: true, state: location.state }))
+  const handleNext = () => (isLast ? finishGuide() : goWithSlide('next', step + 1))
   // 다시 보기: 뒤로 가기 = 이전 장, 1장에서 뒤로 가면 나의 정보로
-  const handleBack = () => (step > 1 ? navigate(`/guide/${step - 1}`, { replace: true, state: location.state }) : finishGuide())
+  const handleBack = () => (step > 1 ? goWithSlide('prev', step - 1) : finishGuide())
+
+  const stageClass = leaving
+    ? `guide-stage guide-stage--leave-${leaving}`
+    : enterDir
+      ? `guide-stage guide-stage--enter-${enterDir}`
+      : 'guide-stage guide-stage--enter-init'
 
   return (
     <Screen
@@ -49,9 +86,11 @@ export function GuideLayout({ step, title, body, children }: Props) {
         <b>사용 가이드 {step}/{GUIDE_TOTAL}</b>
         <button onClick={handleSkip}>건너뛰기</button>
       </header>
-      <div className="guide-art">{children}</div>
-      <h1 className="guide-title">{title}</h1>
-      <p className="guide-body">{body}</p>
+      <div key={step} className={stageClass}>
+        <div className="guide-art">{children}</div>
+        <h1 className="guide-title">{title}</h1>
+        <p className="guide-body">{body}</p>
+      </div>
     </Screen>
   )
 }

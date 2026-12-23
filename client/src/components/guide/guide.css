@@ -43,8 +43,90 @@
   height: 6px;
   border-radius: 3px;
   background: var(--muted);
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
 }
 .guide-dots__dot--on {
   width: 20px;
   background: var(--mint);
+  animation: guide-dot-grow 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 가이드 페이지 전환 애니메이션 */
+.guide-stage {
+  will-change: transform, opacity;
+}
+.guide-stage--enter-init {
+  animation: guide-fade-up 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.guide-stage--enter-next .guide-art {
+  animation: guide-in-next 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.guide-stage--enter-next .guide-title {
+  animation: guide-in-next 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both;
+}
+.guide-stage--enter-next .guide-body {
+  animation: guide-in-next 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+.guide-stage--enter-prev .guide-art {
+  animation: guide-in-prev 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.guide-stage--enter-prev .guide-title {
+  animation: guide-in-prev 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both;
+}
+.guide-stage--enter-prev .guide-body {
+  animation: guide-in-prev 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+.guide-stage--leave-next {
+  animation: guide-out-next 0.15s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+.guide-stage--leave-prev {
+  animation: guide-out-prev 0.15s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes guide-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes guide-in-next {
+  from {
+    opacity: 0;
+    transform: translateX(34px);
+  }
+}
+@keyframes guide-in-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-34px);
+  }
+}
+@keyframes guide-out-next {
+  to {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+@keyframes guide-out-prev {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes guide-dot-grow {
+  from {
+    width: 6px;
+  }
+  to {
+    width: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guide-stage,
+  .guide-stage *,
+  .guide-dots__dot--on {
+    animation: none !important;
+    transition: none !important;
+  }
 }
