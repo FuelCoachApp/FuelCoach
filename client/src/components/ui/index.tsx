@@ -370,8 +370,9 @@ type SheetProps = {
   label?: string
   /** 위쪽 손잡이(회색 막대) 표시 여부 */
   handle?: boolean
+  className?: string
 }
-export function BottomSheet({ children, backdrop, onClose, flat, style, label, handle = true }: SheetProps) {
+export function BottomSheet({ children, backdrop, onClose, flat, style, label, handle = true, className }: SheetProps) {
   const dismissible = Boolean(onClose)
   const collapsible = !dismissible && handle
   const interactive = dismissible || collapsible
@@ -386,6 +387,7 @@ export function BottomSheet({ children, backdrop, onClose, flat, style, label, h
     startOffset: number
     startTime: number
     startedOnHandle: boolean
+    scrollHost: HTMLElement | null
     dragging: boolean
   } | null>(null)
 
@@ -442,6 +444,7 @@ export function BottomSheet({ children, backdrop, onClose, flat, style, label, h
     const target = e.target as HTMLElement
     const startedOnHandle = Boolean(target.closest('.sheet__handle-btn'))
     if (!startedOnHandle && target.closest('input, textarea, select')) return
+    const scrollHost = (target.closest('[data-sheet-scroll]') as HTMLElement | null) ?? sheetRef.current
 
     dragRef.current = {
       pointerId: e.pointerId,
@@ -450,6 +453,7 @@ export function BottomSheet({ children, backdrop, onClose, flat, style, label, h
       startOffset: currentOffset,
       startTime: performance.now(),
       startedOnHandle,
+      scrollHost,
       dragging: false,
     }
   }
@@ -467,7 +471,7 @@ export function BottomSheet({ children, backdrop, onClose, flat, style, label, h
         dragRef.current = null
         return
       }
-      const el = sheetRef.current
+      const el = state.scrollHost ?? sheetRef.current
       if (dismissible) {
         if (dy < 0) {
           dragRef.current = null
@@ -583,6 +587,7 @@ export function BottomSheet({ children, backdrop, onClose, flat, style, label, h
           isDragging && 'sheet--dragging',
           closing && 'sheet--closing',
           collapsible && collapsed && 'sheet--collapsed',
+          className,
         )}
         style={sheetStyle}
         role={backdrop ? 'dialog' : undefined}

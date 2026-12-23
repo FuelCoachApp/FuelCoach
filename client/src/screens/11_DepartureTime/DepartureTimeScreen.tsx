@@ -120,18 +120,18 @@ export function DepartureTimeScreen() {
   return (
     <main className="screen screen--map">
       <MapView />
-      <BottomSheet backdrop onClose={() => navigate(-1)} label="출발 시간 비교">
-        <h2 className="sheet__title">언제 출발할까요?</h2>
-        <p className="sheet__desc">
-          {active ? `${active.dest.name} · 출발 시간별 예상 소요 시간` : '목적지를 먼저 골라 주세요'}
-        </p>
+      <BottomSheet backdrop onClose={() => navigate(-1)} label="출발 시간 비교" className="depart-sheet">
+        <div className="depart-head">
+          <h2 className="sheet__title">언제 출발할까요?</h2>
+          <p className="sheet__desc">
+            {active ? `${active.dest.name} · 출발 시간별 예상 소요 시간` : '목적지를 먼저 골라 주세요'}
+          </p>
 
-        {loading && <p className="depart-status">출발 시간별 교통을 계산하고 있어요…</p>}
-        {!loading && error && <p className="depart-status depart-status--error">{error}</p>}
+          {loading && <p className="depart-status">출발 시간별 교통을 계산하고 있어요…</p>}
+          {!loading && error && <p className="depart-status depart-status--error">{error}</p>}
 
-        {!loading && !error && ok.length > 0 && (
-          <>
-            {/* 출발 시간별 소요 시간 막대그래프 — 가장 빠른 시간을 민트로 강조 */}
+          {!loading && !error && ok.length > 0 && (
+            /* 출발 시간별 소요 시간 막대그래프 — 가장 빠른 시간을 민트로 강조 */
             <div className="bars" role="img" aria-label="출발 시간별 예상 소요 시간">
               {list.map((d) => {
                 const min = typeof d.duration === 'number' ? minutesOf(d.duration) : null
@@ -147,33 +147,39 @@ export function DepartureTimeScreen() {
                 )
               })}
             </div>
+          )}
+        </div>
 
-            <div role="radiogroup" style={{ marginTop: 14 }}>
-              {ok.map((d) => {
-                const on = d.offsetMin === selected
-                const depart = new Date(d.departAt)
-                const arrive = new Date(depart.getTime() + d.duration * 1000)
-                const min = minutesOf(d.duration)
-                return (
-                  <button key={d.offsetMin} role="radio" aria-checked={on} className={`option-card depart-row ${on ? 'option-card--on' : ''}`} onClick={() => setSelected(d.offsetMin)}>
-                    <div>
-                      <b>{offsetLabel(d.offsetMin)}</b>
-                      <small>{clock(depart)} 출발</small>
-                    </div>
-                    <div>
-                      <b>{clock(arrive)} 도착</b>
-                      <small>
-                        {formatMinutes(min)}
-                        {typeof d.distance === 'number' ? ` · ${(d.distance / 1000).toFixed(1)}km` : ''}
-                        {d.toll ? ` · 통행료 ${d.toll.toLocaleString()}원` : ''}
-                      </small>
-                    </div>
-                    <span className="depart-row__saving">{min === fastest && slowest > fastest ? '가장 빨라요' : ''}</span>
-                  </button>
-                )
-              })}
-            </div>
+        {!loading && !error && ok.length > 0 && (
+          <div role="radiogroup" className="depart-list" data-sheet-scroll>
+            {ok.map((d) => {
+              const on = d.offsetMin === selected
+              const depart = new Date(d.departAt)
+              const arrive = new Date(depart.getTime() + d.duration * 1000)
+              const min = minutesOf(d.duration)
+              return (
+                <button key={d.offsetMin} role="radio" aria-checked={on} className={`option-card depart-row ${on ? 'option-card--on' : ''}`} onClick={() => setSelected(d.offsetMin)}>
+                  <div>
+                    <b>{offsetLabel(d.offsetMin)}</b>
+                    <small>{clock(depart)} 출발</small>
+                  </div>
+                  <div>
+                    <b>{clock(arrive)} 도착</b>
+                    <small>
+                      {formatMinutes(min)}
+                      {typeof d.distance === 'number' ? ` · ${(d.distance / 1000).toFixed(1)}km` : ''}
+                      {d.toll ? ` · 통행료 ${d.toll.toLocaleString()}원` : ''}
+                    </small>
+                  </div>
+                  <span className="depart-row__saving">{min === fastest && slowest > fastest ? '가장 빨라요' : ''}</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
 
+        <div className="depart-foot">
+          {!loading && !error && ok.length > 0 && (
             <p className="depart-status">
               {pick && pick.offsetMin !== 0 && compareText
                 ? `${offsetLabel(pick.offsetMin)} 출발하면 ${compareText}.`
@@ -182,13 +188,12 @@ export function DepartureTimeScreen() {
                   : '지금 출발하는 게 가장 빨라요.'}
               {' '}나중 시간은 교통 예측이라 실제와 조금 다를 수 있어요.
             </p>
-          </>
-        )}
-
-        <div style={{ marginTop: 14 }}>
-          <Button variant="primary" onClick={handleStart} disabled={!active}>
-            지금 안내 시작
-          </Button>
+          )}
+          <div className="depart-foot__btn">
+            <Button variant="primary" onClick={handleStart} disabled={!active}>
+              지금 안내 시작
+            </Button>
+          </div>
         </div>
       </BottomSheet>
     </main>

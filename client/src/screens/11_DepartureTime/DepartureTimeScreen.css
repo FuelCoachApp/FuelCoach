@@ -1,4 +1,31 @@
-/* 출발 시간 추천 — 막대그래프, 시간별 선택 줄 */
+/* 출발 시간 추천 — 제목·막대그래프·하단 버튼은 고정하고 시간 목록만 스크롤 */
+.sheet.depart-sheet {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.depart-head,
+.depart-foot {
+  flex: none;
+}
+.depart-list {
+  flex: 1;
+  min-height: 0;
+  margin-top: 14px;
+  padding: 2px 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.depart-list::-webkit-scrollbar {
+  display: none;
+}
+.depart-foot__btn {
+  margin-top: 14px;
+}
+
 .bars {
   display: flex;
   justify-content: space-around;
