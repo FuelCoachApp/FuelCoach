@@ -57,6 +57,18 @@ KNOWN = {
     "lnmadr": "소재지지번주소",
     "insttcode": "제공기관코드",
     "insttnm": "제공기관명",
+    # 2026-12 실제 응답에서 확인한 도로안전표지 칸
+    "sflblsn": "안전표지일련번호",
+    "sflblse": "안전표지구분",
+    "asortsn": "안전표지종별일련번호",
+    "lmttve": "주행제한속도",
+    "sflbldc": "안전표지설명",
+    "roadstle": "도로형태",
+    "cartrkco": "차로수",
+    "roadbt": "도로폭",
+    "pllrfom": "지주형식",
+    "secondaryfgggmark": "제2외국어표기여부",
+    "instldate": "설치일자",
 }
 # 표지 칸은 이름이 확실하지 않아서 글자 조각으로 찾아요 (먼저 맞는 것)
 PARTS = [
