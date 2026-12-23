@@ -51,6 +51,15 @@ export function OAuthCallbackScreen() {
 
     const code = params.get('code') || ''
     const state = params.get('state') || ''
+    // 인가 코드는 한 번만 쓸 수 있어요 — 주소창에서 지워서 새로고침 · 뒤로 가기로 같은 코드를 또 보내지 않게
+    //   (또 보내면 카카오가 'authorization code not found' 로 거절해요)
+    if (code) window.history.replaceState(window.history.state, '', `/auth/callback/${provider}`)
+    const usedKey = 'soz.oauthUsedCode'
+    if (code && sessionStorage.getItem(usedKey) === code) {
+      setError('이미 처리한 로그인이에요. 간편 로그인 버튼을 다시 눌러 주세요.')
+      return
+    }
+    if (code) sessionStorage.setItem(usedKey, code)
 
     let pending: { state?: string; provider?: string; remember?: boolean; from?: string } | null = null
     try {

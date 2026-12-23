@@ -70,6 +70,16 @@ async function fetchJson(url, init, failMsg) {
   }
   const body = await res.json().catch(() => ({}));
   if (!res.ok || body.error) {
+    // 인가 코드는 한 번만 · 몇 분 안에만 쓸 수 있어요. 새로고침 · 뒤로 가기 · 서버 재시작으로 같은 코드를 또 보내면
+    //   카카오 KOE320(authorization code not found) · 구글 · 네이버 invalid_grant 가 와요 → 다시 로그인하면 돼요
+    const codeGone =
+      body.error === 'invalid_grant' || body.error_code === 'KOE320' || /authorization code not found|invalid.*code|code.*(expired|used)/i.test(String(body.error_description || ''));
+    if (codeGone) {
+      throw httpError(400, 'OAUTH_CODE_EXPIRED', '로그인 확인 정보가 만료됐거나 이미 쓰였어요. 간편 로그인 버튼을 다시 눌러 주세요.');
+    }
+    if (body.error === 'invalid_client' || body.error_code === 'KOE010') {
+      throw httpError(502, 'OAUTH_BAD_CLIENT', `${failMsg}: 클라이언트 ID · 시크릿이 맞지 않아요 (서버 환경 변수 확인)`);
+    }
     const detail = body.error_description || body.error || body.message || `HTTP ${res.status}`;
     throw httpError(502, 'OAUTH_UPSTREAM_ERROR', `${failMsg}: ${detail}`);
   }
