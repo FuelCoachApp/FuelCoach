@@ -109,6 +109,8 @@ async function fetchOAuthProfile(provider, { code, state, redirectUri }) {
       provider: 'kakao',
       providerId: String(me.id),
       email: me.kakao_account?.email ? String(me.kakao_account.email).trim().toLowerCase() : '',
+      // 카카오가 확인한 이메일인지 (확인된 이메일이 같은 계정만 자동으로 이어요)
+      emailVerified: me.kakao_account?.is_email_verified === true && me.kakao_account?.is_email_valid !== false,
       nickname: String(me.kakao_account?.profile?.nickname || me.properties?.nickname || '').trim(),
     };
   }
@@ -137,6 +139,7 @@ async function fetchOAuthProfile(provider, { code, state, redirectUri }) {
       provider: 'naver',
       providerId: String(info.id),
       email: info.email ? String(info.email).trim().toLowerCase() : '',
+      emailVerified: false, // 네이버는 확인 여부를 알려 주지 않아서 자동 연결은 안 해요 (비밀번호로 연결)
       nickname: String(info.nickname || info.name || '').trim(),
     };
   }
@@ -164,6 +167,7 @@ async function fetchOAuthProfile(provider, { code, state, redirectUri }) {
     provider: 'google',
     providerId: String(me.sub),
     email: me.email ? String(me.email).trim().toLowerCase() : '',
+    emailVerified: me.email_verified === true,
     nickname: String(me.name || me.given_name || '').trim(),
   };
 }

@@ -19,6 +19,18 @@ const userSchema = new Schema(
     // 간편 로그인 출처 (local: 일반 아이디/비밀번호, kakao · naver · google: 소셜 로그인)
     provider: { type: String, enum: ['local', 'kakao', 'naver', 'google'], default: 'local' },
     providerId: { type: String, trim: true, default: undefined },
+    // 나중에 연결한 간편 로그인 (앱 아이디로 가입한 계정에 카카오 · 네이버 · 구글을 이어 둔 것) — 그 계정으로 바로 로그인돼요
+    socialLinks: {
+      type: [
+        {
+          _id: false,
+          provider: { type: String, enum: ['kakao', 'naver', 'google'], required: true },
+          providerId: { type: String, trim: true, required: true },
+          linkedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: undefined,
+    },
     // 비밀번호 원문은 절대 저장하지 않고 bcrypt 해시만 저장해요. 조회할 때 기본으로 빠져요.
     // 간편 로그인으로 만든 계정은 비밀번호가 없어요 (hasPassword: false).
     passwordHash: {
@@ -60,6 +72,12 @@ const userSchema = new Schema(
 userSchema.index(
   { provider: 1, providerId: 1 },
   { unique: true, partialFilterExpression: { providerId: { $type: 'string' } } },
+);
+
+// 같은 간편 로그인 계정이 두 회원에 연결되지 않게
+userSchema.index(
+  { 'socialLinks.provider': 1, 'socialLinks.providerId': 1 },
+  { unique: true, partialFilterExpression: { 'socialLinks.providerId': { $type: 'string' } } },
 );
 
 module.exports = model('User', userSchema);

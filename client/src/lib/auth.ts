@@ -160,17 +160,51 @@ export async function getSocialLoginUrl(provider: SocialProvider, redirectUri: s
 }
 
 /** 간편 로그인 콜백: 인가 코드를 서버에 넘겨 JWT 로그인 완료 */
+/** 간편 로그인이 아직 어느 회원에도 연결 안 됐을 때 (기존 계정 연결 · 새로 가입 고르기) */
+export type SocialLinkNeeded = {
+  linkToken: string
+  provider: SocialProvider
+  nickname: string
+  /** 같은 이메일로 가입한 회원이 있으면 (가린 이메일 · 비밀번호가 있는 계정인지 · 어떤 방식으로 가입했는지) */
+  emailHint: { email: string; hasPassword: boolean; via: AuthProvider } | null
+  remember: boolean
+}
+type SocialLoginBody = { token: string; user: AuthUser; isNew?: boolean } | ({ needsLink: true } & SocialLinkNeeded)
+
+/**
+ * 간편 로그인 마무리 — 이미 연결된 회원이면 바로 로그인,
+ * 아니면 { link } (앱 아이디로 가입한 계정이 있으면 연결, 처음이면 새로 가입 — OAuthCallbackScreen 에서 골라요)
+ */
 export async function completeSocialLogin(
   provider: SocialProvider,
   input: { code: string; state: string; redirectUri: string; remember: boolean },
-): Promise<{ user: AuthUser; isNew: boolean }> {
-  const body = await request<{ token: string; user: AuthUser; isNew?: boolean }>(`/api/auth/oauth/${provider}`, {
+): Promise<{ user: AuthUser; isNew: boolean; link?: undefined } | { link: SocialLinkNeeded; user?: undefined; isNew?: undefined }> {
+  const body = await request<SocialLoginBody>(`/api/auth/oauth/${provider}`, {
     method: 'POST',
     body: JSON.stringify(input),
   })
   setRememberPref(input.remember)
+  if ('needsLink' in body) return { link: { ...body, remember: input.remember } }
   const user = saveSession(body, input.remember)
   return { user, isNew: Boolean(body.isNew) }
+}
+
+/** 앱 아이디(또는 이메일) · 비밀번호로 이 간편 로그인을 기존 계정에 연결하고 로그인 — 다음부터는 간편 로그인으로 바로 */
+export async function linkSocialAccount(link: SocialLinkNeeded, loginId: string, password: string): Promise<AuthUser> {
+  const body = await request<{ token: string; user: AuthUser }>('/api/auth/oauth/link', {
+    method: 'POST',
+    body: JSON.stringify({ linkToken: link.linkToken, loginId, password, remember: link.remember }),
+  })
+  return saveSession(body, link.remember)
+}
+
+/** 처음이에요: 간편 로그인으로 새로 가입 (가입하다 만 계정이 있으면 그대로 이어서) */
+export async function socialSignup(link: SocialLinkNeeded): Promise<{ user: AuthUser; isNew: boolean }> {
+  const body = await request<{ token: string; user: AuthUser; isNew?: boolean }>('/api/auth/oauth/signup', {
+    method: 'POST',
+    body: JSON.stringify({ linkToken: link.linkToken, remember: link.remember }),
+  })
+  return { user: saveSession(body, link.remember), isNew: Boolean(body.isNew) }
 }
 
 export type SignupInput = {

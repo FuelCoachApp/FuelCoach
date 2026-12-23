@@ -1,9 +1,14 @@
 // [프레임] 간편 로그인 콜백  |  주소: /auth/callback/:provider (kakao · naver · google)
 // 소셜 로그인 화면에서 돌아온 인가 코드(code)를 서버에 보내 JWT 를 발급받고 앱으로 이동해요.
+// 이 간편 로그인이 아직 어느 회원에도 연결 안 됐으면 고르게 해요:
+//   이미 앱 아이디로 가입했어요 → 아이디 · 비밀번호로 한 번 연결 (다음부터는 간편 로그인으로 바로 로그인, 처음 가입 절차 없이)
+//   처음이에요 → 새로 가입 (내 차 설정부터)
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Button, InfoNote, Screen } from '../../components/ui'
-import { completeSocialLogin, getRememberPref, SOCIAL_LABEL, type SocialProvider } from '../../lib/auth'
+import { Button, InfoNote, Screen, TextField } from '../../components/ui'
+import {
+  completeSocialLogin, getRememberPref, linkSocialAccount, socialSignup, SOCIAL_LABEL, type SocialLinkNeeded, type SocialProvider,
+} from '../../lib/auth'
 
 const PENDING_KEY = 'soz.oauthPending'
 
@@ -17,6 +22,8 @@ export function OAuthCallbackScreen() {
   const navigate = useNavigate()
   const started = useRef(false)
   const [error, setError] = useState('')
+  const [link, setLink] = useState<SocialLinkNeeded | null>(null)
+  const [from, setFrom] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     if (started.current) return
@@ -63,16 +70,21 @@ export function OAuthCallbackScreen() {
     }
 
     const remember = typeof pending?.remember === 'boolean' ? pending.remember : getRememberPref()
-    const from = pending?.from
+    const back = pending?.from
+    setFrom(back)
     const redirectUri = `${window.location.origin}/auth/callback/${provider}`
 
     completeSocialLogin(provider, { code, state, redirectUri, remember })
-      .then(({ isNew }) => {
-        if (isNew) {
+      .then((r) => {
+        if (r.link) {
+          setLink(r.link)
+          return
+        }
+        if (r.isNew) {
           navigate('/car/new', { replace: true })
           return
         }
-        navigate(from && from !== '/login' ? from : '/main', { replace: true })
+        navigate(back && back !== '/login' ? back : '/main', { replace: true })
       })
       .catch((err: Error) => {
         setError(err.message || `${SOCIAL_LABEL[provider]} 로그인에 실패했어요.`)
@@ -80,6 +92,17 @@ export function OAuthCallbackScreen() {
   }, [provider, params, navigate])
 
   const label = isProvider(provider) ? SOCIAL_LABEL[provider] : '간편'
+
+  if (link) {
+    return (
+      <SocialLinkChoice
+        link={link}
+        label={label}
+        onDone={(isNew) => navigate(isNew ? '/car/new' : from && from !== '/login' ? from : '/main', { replace: true })}
+        onCancel={() => navigate('/login', { replace: true })}
+      />
+    )
+  }
 
   return (
     <Screen padded>
@@ -95,6 +118,89 @@ export function OAuthCallbackScreen() {
           <p className="page-desc" style={{ textAlign: 'center' }}>
             {label} 계정으로 로그인하는 중이에요…
           </p>
+        )}
+      </div>
+    </Screen>
+  )
+}
+
+/* ---------------- 기존 계정 연결 · 새로 가입 고르기 ---------------- */
+function SocialLinkChoice({
+  link, label, onDone, onCancel,
+}: { link: SocialLinkNeeded; label: string; onDone: (isNew: boolean) => void; onCancel: () => void }) {
+  // 같은 이메일로 비밀번호 있는 계정이 있으면 연결 칸을 먼저 열어 둬요
+  const [mode, setMode] = useState<'choose' | 'link'>(link.emailHint?.hasPassword ? 'link' : 'choose')
+  const [loginId, setLoginId] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState<'link' | 'signup' | null>(null)
+  const [error, setError] = useState('')
+  const hint = link.emailHint
+
+  const handleLink = async () => {
+    if (!loginId.trim() || !password) return setError('아이디와 비밀번호를 입력해 주세요.')
+    setBusy('link')
+    setError('')
+    try {
+      await linkSocialAccount(link, loginId.trim(), password)
+      onDone(false)
+    } catch (err) {
+      setError((err as Error).message || '연결하지 못했어요.')
+    } finally {
+      setBusy(null)
+    }
+  }
+  const handleSignup = async () => {
+    setBusy('signup')
+    setError('')
+    try {
+      const r = await socialSignup(link)
+      onDone(r.isNew)
+    } catch (err) {
+      setError((err as Error).message || '가입하지 못했어요.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <Screen padded>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 14 }}>
+        <h1 className="page-title" style={{ margin: 0 }}>이미 FuelCoach 계정이 있나요?</h1>
+        <p className="page-desc" style={{ margin: 0 }}>
+          {label} 계정으로 처음 로그인했어요. 앱 아이디로 가입한 계정이 있으면 한 번만 연결해 주세요. 다음부터는 {label}로 바로 로그인돼요.
+        </p>
+        {hint && (
+          <InfoNote>
+            {hint.email} 로 가입한 계정이 있어요.
+            {hint.hasPassword ? ' 그 계정의 아이디(또는 이메일) · 비밀번호로 연결해 주세요.' : ` 그 계정은 ${SOCIAL_LABEL[hint.via as SocialProvider] ?? '다른 간편 로그인'}으로 가입했어요 — 그쪽으로 로그인해 주세요.`}
+          </InfoNote>
+        )}
+
+        {mode === 'link' ? (
+          <>
+            <TextField label="아이디 또는 이메일" value={loginId} onChange={setLoginId} autoComplete="username" />
+            <TextField label="비밀번호" type="password" value={password} onChange={setPassword} autoComplete="current-password" />
+            {error && <InfoNote warn>{error}</InfoNote>}
+            <Button variant="primary" loading={busy === 'link'} onClick={handleLink}>
+              연결하고 로그인
+            </Button>
+            <Button variant="secondary" disabled={!!busy} onClick={() => setMode('choose')}>
+              뒤로
+            </Button>
+          </>
+        ) : (
+          <>
+            {error && <InfoNote warn>{error}</InfoNote>}
+            <Button variant="primary" onClick={() => setMode('link')}>
+              네, 있어요 · 기존 계정에 연결
+            </Button>
+            <Button variant="outline-mint" loading={busy === 'signup'} onClick={handleSignup}>
+              처음이에요 · {label}로 새로 가입
+            </Button>
+            <Button variant="secondary" disabled={!!busy} onClick={onCancel}>
+              취소
+            </Button>
+          </>
         )}
       </div>
     </Screen>

@@ -365,6 +365,159 @@ router.get('/oauth/url/:provider', (req, res) => {
   res.json({ url, state });
 });
 
+/*
+ * 간편 로그인 → 회원 찾기
+ *   1) 이 간편 로그인이 이미 어떤 회원에 연결돼 있으면 → 그 회원으로 바로 로그인
+ *   2) 같은 이메일로 가입한 회원이 있고 두 쪽 다 '확인된 이메일'이면 → 그 회원에 자동으로 연결하고 로그인
+ *   3) 아니면 바로 가입시키지 않고 고르게 해요 (needsLink):
+ *        이미 앱 아이디로 가입했으면 → 아이디 · 비밀번호로 한 번 연결 (POST /oauth/link) — 다음부터는 바로 로그인
+ *        처음이면 → 새로 가입 (POST /oauth/signup)
+ *   간편 로그인으로 막 만들어 놓고 아무것도 안 한 계정(차 · 주행 기록 없음, 7일 안)은 아직 가입 중으로 봐서 3) 처럼 다시 고르게 해요
+ *   (예전엔 앱 아이디 회원이 카카오로 로그인하면 빈 새 계정이 생겨서 처음 가입 절차로 넘어갔어요)
+ */
+const LINK_TOKEN_MIN = 10;
+const findSocialUser = (provider, providerId) =>
+  User.findOne({ $or: [{ provider, providerId }, { socialLinks: { $elemMatch: { provider, providerId } } }] });
+
+function maskMail(email) {
+  const [id, domain] = String(email).split('@');
+  if (!domain) return '';
+  return `${id.slice(0, 2)}${'*'.repeat(Math.max(1, id.length - 2))}@${domain}`;
+}
+
+/** 간편 로그인으로 만들고 아직 아무것도 안 한 계정 (가입하다 만 것) */
+async function isUnfinishedSocialAccount(user, provider) {
+  if (!user || user.hasPassword !== false || user.provider !== provider) return false;
+  if (Date.now() - new Date(user.createdAt).getTime() > 7 * 24 * 60 * 60 * 1000) return false;
+  const [cars, trips, routes] = await Promise.all([
+    Vehicle.exists({ userId: user._id }),
+    Trip.exists({ userId: user._id }),
+    SavedRoute.exists({ userId: user._id }),
+  ]);
+  return !cars && !trips && !routes;
+}
+
+function signLinkToken(profile, pendingUserId) {
+  return jwt.sign(
+    {
+      purpose: 'social-link',
+      provider: profile.provider,
+      providerId: profile.providerId,
+      email: profile.email || '',
+      emailVerified: !!profile.emailVerified,
+      nickname: profile.nickname || '',
+      ...(pendingUserId ? { pendingUserId: String(pendingUserId) } : {}),
+    },
+    config.jwtSecret,
+    { expiresIn: `${LINK_TOKEN_MIN}m` },
+  );
+}
+function readLinkToken(token) {
+  try {
+    const p = jwt.verify(String(token || ''), config.jwtSecret);
+    if (p.purpose !== 'social-link') throw new Error('purpose');
+    return p;
+  } catch {
+    throw httpError(400, 'LINK_EXPIRED', `간편 로그인 확인 시간(${LINK_TOKEN_MIN}분)이 지났어요. 다시 로그인해 주세요.`);
+  }
+}
+
+/** user 에 이 간편 로그인을 이어요 (이미 있으면 그대로) */
+async function linkSocial(user, provider, providerId) {
+  if (user.provider === provider && user.providerId === providerId) return;
+  if ((user.socialLinks || []).some((l) => l.provider === provider && l.providerId === providerId)) return;
+  await User.updateOne({ _id: user._id }, { $push: { socialLinks: { provider, providerId, linkedAt: new Date() } } });
+  console.log(`[회원] 간편 로그인 연결(${provider}): ${user.loginId}`);
+}
+
+async function createSocialUser(profile) {
+  // 같은 이메일로 가입한 다른 회원이 있으면 새 계정엔 이메일을 안 넣어요 (이메일은 한 회원만)
+  const emailFree = profile.email && !(await User.exists({ email: profile.email }));
+  const loginId = await makeUniqueLoginId(profile.provider);
+  const nickname = await makeUniqueNickname(profile.nickname, profile.provider);
+  const user = await User.create({
+    loginId,
+    nickname,
+    ...(emailFree ? { email: profile.email, emailVerified: !!profile.emailVerified } : {}),
+    provider: profile.provider,
+    providerId: profile.providerId,
+    hasPassword: false,
+    lastLoginAt: new Date(),
+    agreements: {
+      terms: true,
+      privacy: true,
+      location: true,
+      marketing: false,
+      agreedAt: new Date(),
+    },
+  });
+  console.log(`[회원] 간편 로그인 가입(${profile.provider}): ${user.loginId}`);
+  return user;
+}
+
+async function loginResponse(res, user, remember, extra = {}) {
+  assertNotSuspended(user);
+  await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+  res.json({ token: issueToken(user, remember), user: publicUser(user), remember, isNew: false, ...extra });
+}
+
+router.post('/oauth/link', async (req, res) => {
+  const link = readLinkToken(req.body?.linkToken);
+  const loginId = str(req.body?.loginId);
+  const password = String(req.body?.password ?? '');
+  const remember = req.body?.remember === true;
+  if (!loginId || !password) throw httpError(400, 'BAD_REQUEST', '아이디와 비밀번호를 입력해 주세요.');
+
+  const key = `${req.ip}|${loginId.toLowerCase()}`;
+  const record = fails.get(key);
+  if (record && record.until > Date.now()) {
+    const sec = Math.ceil((record.until - Date.now()) / 1000);
+    throw httpError(429, 'TOO_MANY_ATTEMPTS', `로그인을 여러 번 틀렸어요. ${sec}초 뒤에 다시 시도해 주세요.`);
+  }
+  const query = loginId.includes('@') ? { email: loginId.toLowerCase() } : { loginId };
+  const user = await User.findOne(query).select('+passwordHash');
+  if (user && !user.passwordHash) {
+    const how = PROVIDER_NAME[user.provider] || '간편 로그인';
+    throw httpError(400, 'SOCIAL_ACCOUNT', `${how} 간편 로그인으로 가입된 계정이라 비밀번호가 없어요. ${how}(으)로 로그인해 주세요.`);
+  }
+  const ok = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
+  if (!user || !ok) {
+    const count = (record ? record.count : 0) + 1;
+    fails.set(key, count >= MAX_FAILS ? { count: 0, until: Date.now() + LOCK_MS } : { count, until: 0 });
+    throw httpError(401, 'INVALID_CREDENTIALS', '아이디 또는 비밀번호가 맞지 않아요.');
+  }
+  fails.delete(key);
+  assertNotSuspended(user);
+
+  // 이 간편 로그인이 이미 다른 회원에 붙어 있으면: 가입하다 만 빈 계정이면 지우고 옮겨요, 아니면 안 돼요
+  const owner = await findSocialUser(link.provider, link.providerId);
+  if (owner && String(owner._id) !== String(user._id)) {
+    const unfinished = String(owner._id) === String(link.pendingUserId || '') && (await isUnfinishedSocialAccount(owner, link.provider));
+    if (!unfinished) {
+      throw httpError(409, 'ALREADY_LINKED', `이 ${PROVIDER_LABEL[link.provider]} 계정은 이미 다른 FuelCoach 계정에 연결돼 있어요.`);
+    }
+    await User.deleteOne({ _id: owner._id });
+    console.log(`[회원] 가입하다 만 간편 로그인 계정 정리: ${owner.loginId} → ${user.loginId} 에 연결`);
+  }
+  await linkSocial(user, link.provider, link.providerId);
+  await loginResponse(res, user, remember, { linked: link.provider });
+});
+
+router.post('/oauth/signup', async (req, res) => {
+  const link = readLinkToken(req.body?.linkToken);
+  const remember = req.body?.remember === true;
+  let user = await findSocialUser(link.provider, link.providerId);
+  if (user) {
+    // 가입하다 만 계정이면 그대로 이어서 (차 등록부터)
+    const unfinished = await isUnfinishedSocialAccount(user, link.provider);
+    assertNotSuspended(user);
+    await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+    return res.json({ token: issueToken(user, remember), user: publicUser(user), remember, isNew: unfinished });
+  }
+  user = await createSocialUser(link);
+  res.json({ token: issueToken(user, remember), user: publicUser(user), remember, isNew: true });
+});
+
 router.post('/oauth/:provider', async (req, res) => {
   const provider = assertProvider(str(req.params.provider).toLowerCase());
   const code = str(req.body?.code);
@@ -374,48 +527,29 @@ router.post('/oauth/:provider', async (req, res) => {
 
   const profile = await fetchOAuthProfile(provider, { code, state, redirectUri });
 
-  let user = await User.findOne({ provider, providerId: profile.providerId });
-  let isNew = false;
+  // 1) 이미 연결된 회원
+  const user = await findSocialUser(provider, profile.providerId);
+  const unfinished = user ? await isUnfinishedSocialAccount(user, provider) : false;
+  if (user && !unfinished) return loginResponse(res, user, remember);
 
-  if (!user) {
-    if (profile.email) {
-      const existingByEmail = await User.findOne({ email: profile.email });
-      if (existingByEmail) {
-        const how = PROVIDER_NAME[existingByEmail.provider || 'local'] || '다른 방식';
-        throw httpError(
-          409,
-          'EMAIL_EXISTS_OTHER_PROVIDER',
-          `이미 ${how} 계정으로 가입된 이메일(${profile.email})이에요. ${how} 로그인을 이용해 주세요.`,
-        );
-      }
-    }
-
-    const loginId = await makeUniqueLoginId(provider);
-    const nickname = await makeUniqueNickname(profile.nickname, provider);
-    user = await User.create({
-      loginId,
-      nickname,
-      ...(profile.email ? { email: profile.email, emailVerified: true } : {}),
-      provider,
-      providerId: profile.providerId,
-      hasPassword: false,
-      lastLoginAt: new Date(),
-      agreements: {
-        terms: true,
-        privacy: true,
-        location: true,
-        marketing: false,
-        agreedAt: new Date(),
-      },
-    });
-    isNew = true;
-    console.log(`[회원] 간편 로그인 가입(${provider}): ${user.loginId}`);
-  } else {
-    assertNotSuspended(user);
-    await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+  // 2) 같은 이메일 · 두 쪽 다 확인된 이메일이면 자동 연결
+  const sameEmail = profile.email ? await User.findOne({ email: profile.email, _id: { $ne: user?._id } }) : null;
+  if (sameEmail && profile.emailVerified && sameEmail.emailVerified && !sameEmail.suspended) {
+    if (user) await User.deleteOne({ _id: user._id }); // 가입하다 만 빈 계정은 정리
+    await linkSocial(sameEmail, provider, profile.providerId);
+    return loginResponse(res, sameEmail, remember, { linked: provider });
   }
 
-  res.json({ token: issueToken(user, remember), user: publicUser(user), remember, isNew });
+  // 3) 기존 계정 연결 · 새로 가입 고르기
+  res.json({
+    needsLink: true,
+    linkToken: signLinkToken(profile, user?._id),
+    provider,
+    nickname: profile.nickname || '',
+    // 같은 이메일 회원이 있으면 알려 줘요 (그 계정으로 연결하라고) — 이메일은 가려서
+    emailHint: sameEmail ? { email: maskMail(sameEmail.email), hasPassword: sameEmail.hasPassword !== false, via: sameEmail.provider || 'local' } : null,
+    remember,
+  });
 });
 
 /* ---------- 내 정보 ---------- */
