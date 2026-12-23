@@ -635,7 +635,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     const roadName = roadNameAt(route.roads ?? [], geo.cum, Math.max(0, guide.alongM - 60))
     const lanesAt = (pos: LngLat, heading: number) => {
       const r = currentRoadLanes(pos, heading)
-      return r && !r.assumed ? r.count : null
+      return r && !r.assumed ? { count: r.count, arrows: r.arrows } : null
     }
     return junctionScene(guide, route.path, geo.cum, lanesAt, roadName)
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -63,10 +63,11 @@ export function JunctionView({ scene, distM, showM, lineColor }: Props) {
 
 /* ---------------- 그리기 ---------------- */
 
-// 카메라: 갈림 지점 24m 앞, 높이 4.2m (운전석 조금 위), 넓은 화각 — 갈림 지점이 그림 가운데, 지평선은 위 30%
-const CAM_BACK = 24
-const CAM_H = 4.2
-const PITCH = (1.5 * Math.PI) / 180
+// 카메라: 갈림 지점 30m 앞, 높이 5m (운전석 조금 위), 갈 쪽 맨 바깥 차로에서 — 갈림 지점이 그림 가운데, 지평선은 위 30%
+//   (더 가깝고 넓은 화각이면 옆 차로 차선 · 노면 화살표가 눕다시피 비스듬해져요)
+const CAM_BACK = 30
+const CAM_H = 5
+const PITCH = (2 * Math.PI) / 180
 const HORIZON = 0.3
 
 type P3 = [number, number, number] // 화면 x, y, 깊이
@@ -156,8 +157,11 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
   const goW = go * LANE_W
   const otherW = other * LANE_W
   // 카메라 옆 위치: 출구는 본선과 감속차로 경계 쪽 · 갈림길은 두 갈래 경계 (갈 쪽이 오른쪽 · 왼쪽으로 잘 보이게)
-  const camX = exitLike ? s * (mainW / 2 + goW * 0.1) : s * (mainW / 2 - goW)
-  const f = W * 0.72
+  const camX = exitLike ? s * (mainW / 2 - LANE_W / 2) : s * (mainW / 2 - goW)
+  const f = W * 0.85
+  const opposite = sc.highway && exitLike // 고속도로: 중앙분리대 너머 반대 방향 차로
+  const MEDIAN = 3.2 // 본선 가장자리 ~ 반대 방향 차로 가장자리
+  const oppX = -s * (mainW / 2 + MEDIAN + mainW / 2) // 반대 방향 차로 가운데
   const cx = W / 2
   const horizon = H * HORIZON
   const cy = horizon + f * Math.tan(PITCH)
@@ -255,9 +259,12 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
   asphalt.addColorStop(0.25, '#6a7078')
   asphalt.addColorStop(1, '#4f545b')
   const shoulder = '#a3a8ad'
+  const oppC: XY[] = opposite ? [...approach.map((p) => [p[0] + oppX, p[1]] as XY), ...otherC.filter((p) => p[1] > 0).map((p) => [oppX, p[1]] as XY)] : []
+  if (opposite) ribbon(oppC, -mainW / 2 - 1.6, mainW / 2 + 1.6, shoulder)
   ribbon(otherC, -otherW / 2 - 1.6, otherW / 2 + 1.6, shoulder)
   ribbon(goC, -goW / 2 - 1.4, goW / 2 + 1.4, shoulder)
   ribbon(approach, (i) => appL(i) - 1.6, (i) => appR(i) + 1.6, shoulder)
+  if (opposite) ribbon(oppC, -mainW / 2, mainW / 2, asphalt)
   ribbon(otherC, -otherW / 2, otherW / 2, asphalt)
   ribbon(goC, -goW / 2, goW / 2, asphalt)
   ribbon(approach, appL, appR, asphalt)
@@ -330,6 +337,11 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
     line(offset(approach, mainW / 2), 0.2, WHITE)
     for (let k = 1; k < main; k++) line(offset(approach, -mainW / 2 + k * LANE_W), 0.15, WHITE, DASH)
   }
+  if (opposite) {
+    line(offset(oppC, -mainW / 2), 0.2, WHITE)
+    line(offset(oppC, mainW / 2), 0.2, WHITE)
+    for (let k = 1; k < main; k++) line(offset(oppC, -mainW / 2 + k * LANE_W), 0.15, WHITE, DASH)
+  }
   // 계속 가는 길은 이음선을 감추려고 갈림 12m 앞부터 바닥을 겹쳐 그렸어요 — 차선은 갈림 지점부터만
   for (const [c, n, w] of [
     [goC, go, goW],
@@ -340,27 +352,54 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
     for (let k = 1; k < n; k++) line(offset(c, -w / 2 + k * LANE_W), 0.15, WHITE, DASH)
   }
 
-  /* ---------- 노면 화살표 (본선 직진 차로) ---------- */
-  const paintArrow = (x: number, y: number, len: number) => {
-    const sw = 0.25
-    const hw = 0.7
-    const hl = 1.8
-    fill(
-      [
-        proj(x - sw, y),
-        proj(x - sw, y + len - hl),
-        proj(x - hw, y + len - hl),
-        proj(x, y + len),
-        proj(x + hw, y + len - hl),
-        proj(x + sw, y + len - hl),
-        proj(x + sw, y),
-      ],
-      'rgba(255,255,255,0.9)',
-    )
+  /* ---------- 노면 화살표 (차로별: 데이터에 있으면 그대로 · 없으면 본선 직진) ---------- */
+  // 다가오는 길 위 back m 앞 자리의 방향 (길이 굽어 있어도 차선과 나란히 그려야 해요)
+  const frameAt = (back: number) => {
+    let acc = 0
+    for (let i = approach.length - 1; i > 0; i--) {
+      const q = approach[i]
+      const p = approach[i - 1]
+      const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1
+      if (acc + L >= back || i === 1) {
+        const t = Math.min(1, (back - acc) / L)
+        const tx = (q[0] - p[0]) / L
+        const ty = (q[1] - p[1]) / L
+        return { o: [q[0] - tx * L * t, q[1] - ty * L * t] as XY, tx, ty }
+      }
+      acc += L
+    }
+    return { o: [0, -back] as XY, tx: 0, ty: 1 }
   }
-  for (let k = 0; k < (exitLike ? main : other); k++) {
-    const x = exitLike ? -mainW / 2 + LANE_W * (k + 0.5) : -s * (mainW / 2) + s * LANE_W * (k + 0.5)
-    paintArrow(x, -15, 5)
+  // 차로 가운데(u, 오른쪽 m)에서 길 방향으로 len m 짜리 화살표 (turnDeg: 0 직진 · ± 비스듬히 · ±70 좌우회전)
+  const paintArrow = (u: number, back: number, len: number, turnDeg: number) => {
+    const { o, tx, ty } = frameAt(back)
+    const W2 = (uu: number, vv: number): XY => [o[0] + ty * uu + tx * vv, o[1] - tx * uu + ty * vv]
+    const P = (uu: number, vv: number) => {
+      const w = W2(uu, vv)
+      return proj(w[0], w[1], 0.01)
+    }
+    const bendV = len * (turnDeg ? 0.55 : 0.72)
+    const a = (turnDeg * Math.PI) / 180
+    const rest = len - bendV
+    const eu = u + Math.sin(a) * rest
+    const ev = bendV + Math.cos(a) * rest
+    const color = 'rgba(255,255,255,0.9)'
+    line([W2(u, 0), W2(u, bendV)], 0.3, color)
+    const hl = 1.6
+    const su = Math.sin(a)
+    const sv = Math.cos(a)
+    const bu = eu - su * hl
+    const bv = ev - sv * hl
+    if (turnDeg) line([W2(u, bendV), W2(bu, bv)], 0.3, color)
+    fill([P(bu - sv * 0.7, bv + su * 0.7), P(eu, ev), P(bu + sv * 0.7, bv - su * 0.7)], color)
+  }
+  const turnOf = (a: string) =>
+    a === 'right' ? 70 : a === 'left' ? -70 : a === 'bear-right' || a === 'up-right' ? 32 : a === 'bear-left' || a === 'up-left' ? -32 : 0
+  for (let k = 0; k < main; k++) {
+    const x = -mainW / 2 + LANE_W * (k + 0.5)
+    if (!exitLike && s * x > mainW / 2 - goW) continue // 갈림길: 갈 차로에는 파란 화살표가 있어요
+    const arrow = sc.approachArrows?.[k]
+    paintArrow(x, 11, 6, arrow ? turnOf(arrow) : 0)
   }
 
   /* ---------- 노면 색깔 유도선 ---------- */
@@ -376,7 +415,7 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
   {
     const appIn = approach.filter((p) => p[1] < 0)
     const lead = offset(appIn, (i) => laneAt(appIn[i][1])) // 차로 가운데: 길 방향에 수직으로
-    const center = smooth(resample([...lead, ...cut(goC, 2, 17)], 1), 4)
+    const center = smooth(resample([...lead, ...cut(goC, 2, 30)], 1), 4)
     if (center.length > 10) {
       const HALF = 0.8 // 몸통 폭 1.6m (차로의 절반쯤)
       const HEAD_L = 7.5
@@ -545,6 +584,7 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
     [approach, mainW / 2 + goW + 4],
     [otherC, otherW / 2 + 5],
     [goC, goW / 2 + 5],
+    ...(opposite ? ([[oppC, mainW / 2 + 5]] as [XY[], number][]) : []),
   ]
   const offRoad = (x: number, y: number) =>
     roads.every(([c, hw]) => c.every((p) => Math.abs(p[1] - y) > 6 || Math.abs(p[0] - x) > hw))
@@ -552,7 +592,14 @@ export function drawJunction(ctx: CanvasRenderingContext2D, W: number, H: number
   for (let i = 0; i < 90; i++) {
     const y = -8 + rand() * 260
     const sideT = rand() < 0.5 ? -1 : 1
-    const x = sideT * (12 + rand() * 45) + (sideT === s ? s * (y > 0 ? 0.3 * y : 0) : 0)
+    let x: number
+    if (sideT === s && y > 0) {
+      // 갈 쪽: 진입로 바깥
+      const g = goC.reduce((b, q) => (Math.abs(q[1] - y) < Math.abs(b[1] - y) ? q : b), goC[0])
+      x = g[0] + s * (goW / 2 + 7 + rand() * 40)
+    } else if (sideT === -s && opposite) {
+      x = -s * (mainW + MEDIAN + 7 + rand() * 40) // 반대 방향 차로 너머
+    } else x = sideT * (mainW / 2 + goW + 8 + rand() * 40)
     if (!offRoad(x, y)) continue
     trees.push({ x, y, r: 2 + rand() * 1.8, tone: rand() })
   }

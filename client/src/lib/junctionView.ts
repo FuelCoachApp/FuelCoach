@@ -8,7 +8,7 @@
 //   - 표지판 글자: 안내 이름(천안IC) · 방면(천안, 아산) · 본선 도로 이름(경부고속도로)
 // 그리기는 components/drive/JunctionView.tsx (캔버스 원근 그림)
 import { angleDiff, bearingDeg, pointAlong, type LngLat } from './geo'
-import type { GuideOnPath } from './guidance'
+import type { GuideOnPath, LaneArrow } from './guidance'
 
 export type JunctionKind = 'exit' | 'entry' | 'jc' | 'fork'
 
@@ -26,6 +26,10 @@ export type JunctionScene = {
   /** 안 가는 쪽 표지판 (본선 도로 이름) */
   otherSign: string | null
   lanes: { main: number; go: number; other: number }
+  /** 고속도로(중앙분리대 너머 반대 방향 차로를 그려요) */
+  highway: boolean
+  /** 다가오는 길 차로별 노면 화살표 (왼쪽부터, 데이터에 있을 때만) */
+  approachArrows: readonly LaneArrow[] | null
   /** 갈림 지점 앞 길 중심선 (y < 0) */
   approach: XY[]
   /** 갈 길 중심선 (갈림 지점부터) */
@@ -34,8 +38,8 @@ export type JunctionScene = {
   other: XY[]
 }
 
-/** 차로 수 찾기: 그 자리 · 방향의 이 방향 차로 수 (모르면 null) */
-export type LanesAt = (pos: LngLat, heading: number) => number | null
+/** 차로 찾기: 그 자리 · 방향의 이 방향 차로 수 (+ 오픈스트리트맵 차로별 노면 화살표가 있으면) — 모르면 null */
+export type LanesAt = (pos: LngLat, heading: number) => { count: number; arrows?: readonly LaneArrow[] } | null
 
 /** 이 안내에서 진입로 그림을 보여 주는지 — 고속도로 출구 · 입구 · 분기점, 왼쪽 · 오른쪽 방향, 왼쪽 · 오른쪽 직진, 고가 · 지하차도 옆길 */
 export function junctionKind(g: Pick<GuideOnPath, 'glyph' | 'type' | 'name' | 'guidance'>): JunctionKind | null {
@@ -120,40 +124,73 @@ export function junctionScene(
   const side: 'left' | 'right' = sideless && geoSide ? geoSide : glyphSide
   const s = side === 'right' ? 1 : -1
 
-  // 차로 수
-  const highway = /고속도로|고속국도|도시고속|고속화|순환/.test(roadName) || kind !== 'fork'
-  const at = (m: number) => {
+  // 차로 수 (lib/osmLanes 데이터 — 표준노드링크 · 오픈스트리트맵)
+  const highway = /고속도로|고속국도|도시고속|고속화|순환/.test(roadName) || (kind !== 'fork' && kind !== 'entry')
+  const kx = 111320 * Math.cos((origin[1] * Math.PI) / 180)
+  const shift = (p: LngLat, hdg: number, side: number, fwd = 0): LngLat => {
+    const h = (hdg * Math.PI) / 180
+    const e = Math.sin(h) * fwd + Math.cos(h) * side
+    const n = Math.cos(h) * fwd - Math.sin(h) * side
+    return [p[0] + e / kx, p[1] + n / 110540]
+  }
+  // 경로선 위 m 지점(옆으로 lat m 옮겨서)의 차로
+  const at = (m: number, lat = 0) => {
     const a = pointAlong(path, cum, Math.max(0, Math.min(total, m)))
-    return lanesAt(a.point, a.heading)
+    return lanesAt(lat ? shift(a.point, a.heading, lat) : a.point, a.heading)
+  }
+  const maxOf = (...xs: (number | null | undefined)[]) => {
+    const v = xs.filter((x): x is number => typeof x === 'number' && x > 0)
+    return v.length ? Math.max(...v) : null
   }
   const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(n)))
-  const main = clamp(at(B - 150) ?? (highway ? 3 : 2), 1, 6)
-  // 갈 길 차로 수: 진입로는 처음에 본선과 나란히 가서 본선 차로 수가 잡히기 쉬워요 → 램프는 1~2, 갈림길은 본선보다 적게
-  let go = at(B + 150)
+  // 다가오는 길: 갈림 지점 앞은 감속차로 · 램프 링크가 본선과 겹쳐 지나가서(몇 m 차이) 그게 잡히기 쉬워요
+  //   → 경로선 자리 + 갈 쪽 반대로 5m 옮긴 자리(본선 쪽)에서 찾아 큰 값
+  const appLanes = at(B - 150)
+  const appIn = at(B - 150, -s * 5)
+  const main = clamp(maxOf(appLanes?.count, appIn?.count) ?? (highway ? 3 : 2), 1, 6)
+  // 갈 길: 본선에서 15m 넘게 떨어진 곳에서 찾아야 해요 (처음엔 본선과 나란히 가서 본선 차로 수가 잡혀요)
+  let go: number | null = null
+  for (const d of [120, 180, 250, 350, 450]) {
+    if (B + d > total) break
+    const q = pointAlong(path, cum, B + d).point
+    const e = (q[0] - origin[0]) * kx
+    const n = (q[1] - origin[1]) * 110540
+    const r = (rot * Math.PI) / 180
+    if (Math.abs(e * Math.cos(r) - n * Math.sin(r)) > 15) {
+      go = at(B + d)?.count ?? null
+      if (go !== null) break
+    }
+  }
   if (go === null || go > main) go = kind === 'fork' ? Math.max(1, Math.floor(main / 2)) : 1
   go = kind === 'fork' ? clamp(go, 1, Math.max(1, main - 1)) : clamp(go, 1, 2)
-  const other = kind === 'fork' ? Math.max(1, main - go) : main
+  // 계속 가는 길: 갈림 지점에서 앞으로 곧게 간 자리들의 차로 수 (출구 뒤 본선 차로가 줄어드는 곳도 있어요)
+  //   여기도 램프 링크가 겹쳐 있어서 본선 쪽으로 옮겨 찾고 큰 값 · 본선과 1개 넘게 차이 나면 못 믿어요
+  const ahead = (fwd: number) => lanesAt(shift(origin, rot, -s * 4, fwd), rot)?.count
+  const otherLook = maxOf(ahead(150), ahead(250), ahead(350))
+  const other =
+    kind === 'fork' ? Math.max(1, main - go) : otherLook !== null && Math.abs(otherLook - main) <= 1 ? clamp(otherLook, 1, 6) : main
   const lanes = { main, go, other }
+  const arrowSrc = [appLanes, appIn].find((l) => l?.arrows && l.arrows.length === main)
+  const approachArrows = arrowSrc?.arrows ?? null
 
   // 길 모양 (차로 폭 3.5m)
   //   출구 · 입구 · 분기점: 본선(가운데) 옆에 갈 차로(감속차로)가 붙어 오다가 갈라져요
   //   갈림길: 한 길(main = other + go)이 둘로 나뉘어요
-  // 갈 길: 갈라지는 폭이 너무 작으면(본선과 나란히) 그림에서 보이게 조금 벌려요 (실제로 더 벌어지면 실제 모양 그대로)
+  // 갈 길: 경로선 실제 모양 그대로 (갈림 지점에서 본선 옆 차로 자리 + 경로선이 벌어지는 만큼)
+  //   갈림 구역이 생기게 아주 조금(100m 에 4m)만 벌려요
   const base = kind === 'fork' ? ((main - go) * LANE_W) / 2 : ((main + go) * LANE_W) / 2
   let sAlong = 0
   const goPts: XY[] = goReal.map((p, i) => {
     if (i > 0) sAlong += Math.hypot(p[0] - goReal[i - 1][0], p[1] - goReal[i - 1][1])
-    // 그림에서는 갈라지는 각도를 실제보다 크게 (상용 내비 진입로 그림처럼 한눈에 보이게)
-    const want = base + 0.2 * sAlong + 0.0012 * sAlong * sAlong
-    return [s * Math.max(s * p[0], want), p[1]]
+    return [s * (base + Math.max(0.04 * sAlong, s * p[0])), p[1]]
   })
-  // 안 가는 길: 갈림 지점 앞 방향 그대로 (갈림길이면 반대쪽으로 조금 벌어져요)
+  // 안 가는 길: 갈림 지점 앞 방향 그대로 곧게 (갈림길이면 반대쪽으로 아주 조금)
   const otherPts: XY[] = []
   const ox = kind === 'fork' ? -s * ((go * LANE_W) / 2) : 0
   // 갈림 지점 12m 앞부터 (다가오는 길과 겹쳐 그려야 이음선이 안 보여요)
   for (let d = -12; d <= 320; d += STEP) {
     const k = Math.max(0, d)
-    const spread = kind === 'fork' ? -s * (0.05 * k + 0.0004 * k * k) : 0
+    const spread = kind === 'fork' ? -s * 0.04 * k : 0
     otherPts.push([ox * Math.min(1, Math.max(0, (d + 12) / 12)) + spread, d])
   }
 
@@ -167,6 +204,8 @@ export function junctionScene(
     sign: g.direction ? `${g.direction} 방면` : null,
     otherSign: roadName || null,
     lanes,
+    highway,
+    approachArrows,
     approach,
     go: goPts,
     other: otherPts,
