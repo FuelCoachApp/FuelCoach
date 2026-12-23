@@ -7,6 +7,9 @@ Actions '도로안전표지 전국 받기'가 돌려서 릴리스 lane-data 에 
   공공데이터포털 15028194 페이지에서 오픈API 활용신청이 되어 있어야 해요 (보통 바로 승인)
 
 사용법:  DATA_GO_KR_KEY=... python fetch_road_signs_api.py --out road-signs.csv
+  내 PC(Windows PowerShell): $env:DATA_GO_KR_KEY="키"; python fetch_road_signs_api.py --out raw\road-signs.csv
+    (키는 파일 · 채팅에 남기지 말고 그 창에서만. 창을 닫으면 사라져요. data/.env 에 넣어도 읽어요 — .env 는 커밋 안 돼요)
+    공공데이터포털이 해외(GitHub) 서버를 막거나 새벽 점검일 때는 국내 PC 에서 돌리면 돼요
   API 주소: SIGN_API_URL 환경변수 > 데이터 페이지에서 찾은 주소 > 아래 후보 순서로 시도해요
   응답 칸 이름이 KNOWN 표에 없으면 값을 보고 추측하고, 받은 칸 이름 · 첫 줄을 로그에 남겨요
   로그 · 오류 메시지에는 키를 *** 로 가려요 (로그 파일을 공개 릴리스에 올려서)
@@ -71,7 +74,19 @@ PARTS = [
 SIGN_WORDS = re.compile(r"표지|굽은|방지턱|횡단보도|금지|제한|주의|보호|서행|정지|일방|양보|커브|오르막|내리막|교차로|최고속도")
 NEED = ("위도", "경도")
 
-KEY = os.environ.get("DATA_GO_KR_KEY", "").strip()
+def _key():
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+    except ImportError:
+        pass
+    k = os.environ.get("DATA_GO_KR_KEY", "").strip().strip('"')
+    # 'Encoding' 키(%2B 같은 글자가 든 것)를 넣었으면 풀어서 써요 — 아래에서 한 번 더 인코딩하니까
+    return urllib.parse.unquote(k) if "%" in k else k
+
+
+KEY = _key()
 
 
 def hide(text):
@@ -98,7 +113,7 @@ def discover():
     found = []
     for page in PAGES:
         try:
-            html = fetch_text(page, timeout=30)
+            html = fetch_text(page, timeout=20)
         except Exception as e:  # noqa: BLE001
             say(f"[찾기] {page} 못 읽음: {type(e).__name__}")
             continue
@@ -113,9 +128,9 @@ def discover():
 def call(url, page, rows):
     q = urllib.parse.urlencode({"serviceKey": KEY, "pageNo": page, "numOfRows": rows, "type": "json"})
     last = None
-    for attempt in range(5):
+    for attempt in range(3):
         try:
-            raw = fetch_text(f"{url}?{q}", timeout=120)
+            raw = fetch_text(f"{url}?{q}", timeout=60)
             try:
                 return json.loads(raw), None
             except json.JSONDecodeError:
@@ -130,7 +145,7 @@ def call(url, page, rows):
             last = e
         except Exception as e:  # noqa: BLE001
             last = e
-        time.sleep(10 * (attempt + 1))
+        time.sleep(5 * (attempt + 1))
     return None, f"연결 실패: {type(last).__name__}: {last}"
 
 

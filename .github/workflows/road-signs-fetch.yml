@@ -24,7 +24,7 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -36,9 +36,18 @@ jobs:
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           SIGN_API_URL: ${{ vars.SIGN_API_URL }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -o pipefail
-          python data/fetch_road_signs_api.py --out road-signs.csv 2>&1 | tee road-signs-fetch.log
+          python data/fetch_road_signs_api.py --out road-signs.csv > road-signs-fetch.log 2>&1 &
+          pid=$!
+          # 오래 걸려도 진행 상황을 볼 수 있게 3분마다 로그를 릴리스에 올려요
+          while kill -0 $pid 2>/dev/null; do
+            sleep 180
+            kill -0 $pid 2>/dev/null && gh release upload lane-data road-signs-fetch.log --clobber >/dev/null 2>&1 || true
+          done
+          wait $pid; code=$?
+          cat road-signs-fetch.log
+          [ $code -eq 0 ] || exit $code
           gzip -9 -f road-signs.csv
           ls -lh road-signs.csv.gz
 
