@@ -66,7 +66,7 @@ module.exports = {
     voice: process.env.AZURE_SPEECH_VOICE || 'ko-KR-SunHiNeural', // 젊은 여성 목소리
     rate: process.env.AZURE_SPEECH_RATE || '+5%', // 읽는 빠르기
   },
-  // 관리자 아이디 (쉼표로 여러 개). DB 에 role: admin 이 없어도 이 아이디로 로그인하면 관리자예요 — Render 환경 변수로 넣어요
+  // 관리자 (쉼표로 여러 개): 앱 로그인 아이디 또는 가입 이메일. DB 에 role: admin 이 없어도 관리자예요 — Render 환경 변수로 넣어요
   adminLoginIds: (process.env.ADMIN_LOGIN_IDS || '')
     .split(',')
     .map((s) => s.trim())

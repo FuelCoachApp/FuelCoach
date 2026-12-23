@@ -22,8 +22,12 @@ function requireAuth(req, res, next) {
 const CACHE_MS = 60 * 1000;
 const accountCache = new Map(); // userId → { at, suspended, admin }
 
+// ADMIN_LOGIN_IDS 에는 앱 로그인 아이디나 이메일을 넣어요 (간편 로그인 계정은 아이디가 자동으로 만들어져서 이메일이 편해요)
 function isAdminUser(user) {
-  return !!user && (user.role === 'admin' || config.adminLoginIds.includes(user.loginId));
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  const ids = config.adminLoginIds.map((v) => v.toLowerCase());
+  return ids.includes(String(user.loginId || '').toLowerCase()) || (!!user.email && ids.includes(String(user.email).toLowerCase()));
 }
 
 async function accountOf(userId) {
@@ -31,7 +35,7 @@ async function accountOf(userId) {
   if (hit && Date.now() - hit.at < CACHE_MS) return hit;
   // require 를 여기서: 모델 → 이 파일 순서로 불러올 때 순환 참조가 안 생기게
   const User = require('../models/User');
-  const user = await User.findById(userId).select('loginId role suspended').lean();
+  const user = await User.findById(userId).select('loginId email role suspended').lean();
   const v = { at: Date.now(), exists: !!user, suspended: !!user?.suspended, admin: isAdminUser(user) };
   accountCache.set(userId, v);
   if (accountCache.size > 5000) accountCache.delete(accountCache.keys().next().value);

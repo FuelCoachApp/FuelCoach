@@ -5,7 +5,7 @@
 //   PATCH /api/admin/feedback/:id  { status?, reply? }   확인함 표시 · 답변 (답변을 쓰면 '답변 완료')
 //   GET   /api/admin/users?q=&status=&page=   회원 목록 (아이디 · 닉네임 · 이메일로 찾기), status: active | suspended | all
 //   PATCH /api/admin/users/:id  { suspended, reason? }   정지 · 해제 (관리자 계정 · 나 자신은 안 돼요)
-// 관리자 지정은 화면에서 하지 않아요: node scripts/users.js admin <아이디> 또는 Render 환경 변수 ADMIN_LOGIN_IDS
+// 관리자 지정은 화면에서 하지 않아요: node scripts/users.js admin <아이디> 또는 Render 환경 변수 ADMIN_LOGIN_IDS (아이디 · 이메일)
 const router = require('express').Router();
 const mongoose = require('mongoose');
 const Feedback = require('../models/Feedback');
