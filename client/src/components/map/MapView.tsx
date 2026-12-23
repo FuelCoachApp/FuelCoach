@@ -104,8 +104,14 @@ const END_RING_SVG =
 /** 출발 · 도착 표시는 경로선 맨 앞 · 맨 끝 점에 딱 붙여요 (경로가 없으면 원래 좌표) */
 export function routeEndOf(rp: MapRoutePoint, path: LngLat[] | null | undefined): LngLat {
   if (path && path.length > 1) {
-    if (rp.kind === 'start') return path[0]
-    if (rp.kind === 'end') return path[path.length - 1]
+    const end = rp.kind === 'start' ? path[0] : rp.kind === 'end' ? path[path.length - 1] : null
+    // 경로 끝이 그 지점과 멀면(경유지를 막 넣어서 아직 예전 경로 — 예전 도착지가 지금 경유지) 경로 끝이 아니라 그 지점에 그려요
+    //   (경유지 자리에 도착 핀이 같이 뜨던 것)
+    if (end) {
+      const dx = (end[0] - rp.x) * 88_000
+      const dy = (end[1] - rp.y) * 111_000
+      if (Math.hypot(dx, dy) <= 300) return end
+    }
   }
   return [rp.x, rp.y]
 }
