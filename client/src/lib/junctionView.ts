@@ -10,7 +10,7 @@
 import { angleDiff, bearingDeg, pointAlong, type LngLat } from './geo'
 import type { GuideOnPath, LaneArrow } from './guidance'
 
-export type JunctionKind = 'exit' | 'entry' | 'jc' | 'fork'
+export type JunctionKind = 'exit' | 'entry' | 'jc' | 'fork' | 'underpass' | 'overpass'
 
 /** 갈림 지점 기준 좌표 (m): x 오른쪽 +, y 앞 + */
 export type XY = [number, number]
@@ -25,7 +25,7 @@ export type JunctionScene = {
   sign: string | null
   /** 안 가는 쪽 표지판 (본선 도로 이름) */
   otherSign: string | null
-  lanes: { main: number; go: number; other: number }
+  lanes: { main: number; go: number; other: number; /** 갈 길 차로 수를 데이터에서 찾았는지 (못 찾으면 짐작값) */ goKnown?: boolean }
   /** 고속도로(중앙분리대 너머 반대 방향 차로를 그려요) */
   highway: boolean
   /** 다가오는 길 차로별 노면 화살표 (왼쪽부터, 데이터에 있을 때만) */
@@ -36,6 +36,8 @@ export type JunctionScene = {
   go: XY[]
   /** 안 가는 길 중심선 (갈림 지점부터) */
   other: XY[]
+  /** 지하차도 · 고가차로 (카카오 안내 14 · 15 · 16 · 17): into 어느 쪽인지 · route 경로가 그 안으로 들어가는지(14 · 15) 옆길로 가는지(16 · 17) */
+  grade?: { into: 'under' | 'over'; route: boolean }
 }
 
 /** 차로 찾기: 그 자리 · 방향의 이 방향 차로 수 (+ 오픈스트리트맵 차로별 노면 화살표가 있으면) — 모르면 null */
@@ -44,6 +46,10 @@ export type LanesAt = (pos: LngLat, heading: number) => { count: number; arrows?
 /** 이 안내에서 진입로 그림을 보여 주는지 — 고속도로 출구 · 입구 · 분기점, 왼쪽 · 오른쪽 방향, 왼쪽 · 오른쪽 직진, 고가 · 지하차도 옆길 */
 export function junctionKind(g: Pick<GuideOnPath, 'glyph' | 'type' | 'name' | 'guidance'>): JunctionKind | null {
   const gl = g.glyph
+  // 지하차도 · 고가차로 진입(15 · 14)과 그 옆길(17 · 16)
+  if (gl.k === 'underpass') return 'underpass'
+  if (gl.k === 'overpass') return 'overpass'
+  if (gl.k === 'side' && gl.via) return gl.via === 'underpass' ? 'underpass' : 'overpass'
   if (gl.k === 'branch') {
     if (gl.label === 'JC') return 'jc'
     return gl.io === 'in' ? 'entry' : 'exit'
@@ -55,8 +61,11 @@ export function junctionKind(g: Pick<GuideOnPath, 'glyph' | 'type' | 'name' | 'g
 
 /** 진입로 그림을 몇 m 앞부터 보여 주나 (고속도로 쪽 700m · 시내 갈림길 350m) */
 export function junctionShowM(kind: JunctionKind) {
-  return kind === 'fork' ? 350 : 700
+  return kind === 'fork' || kind === 'underpass' || kind === 'overpass' ? 350 : 700
 }
+
+/** 지하차도 · 고가차로 장면인지 (갈림길처럼 한 길이 둘로 나뉘는데 한쪽이 내려가거나 올라가요) */
+export const isGradeKind = (k: JunctionKind | null | undefined): k is 'underpass' | 'overpass' => k === 'underpass' || k === 'overpass'
 
 const STEP = 6
 /** 차로 폭 (m) */
@@ -121,11 +130,15 @@ export function junctionScene(
   const geoSide = Math.abs(turnDeg) >= 6 ? (turnDeg > 0 ? 'right' : 'left') : Math.abs(lat) >= 4 ? (lat > 0 ? 'right' : 'left') : null
   // 안내에 방향이 적힌 종류(왼쪽 · 오른쪽 출구, 왼쪽 · 오른쪽 방향)는 안내를 믿고, 방향 없는 출구 · 입구(7 · 10 · 42 · 45)만 경로선으로
   const sideless = [7, 10, 42, 45].includes(g.type)
-  const side: 'left' | 'right' = sideless && geoSide ? geoSide : glyphSide
+  // 지하차도 · 고가차로: 안쪽(왼쪽) 차로가 내려가거나 올라가고 바깥쪽(오른쪽) 차로가 옆길이에요
+  //   경로가 그 안으로 들어가면(14 · 15) 갈 쪽은 왼쪽, 옆길로 가면(16 · 17) 오른쪽
+  const grade = isGradeKind(kind) ? { into: kind === 'underpass' ? ('under' as const) : ('over' as const), route: g.glyph.k !== 'side' } : undefined
+  const forkLike = kind === 'fork' || !!grade
+  const side: 'left' | 'right' = grade ? (grade.route ? 'left' : 'right') : sideless && geoSide ? geoSide : glyphSide
   const s = side === 'right' ? 1 : -1
 
   // 차로 수 (lib/osmLanes 데이터 — 표준노드링크 · 오픈스트리트맵)
-  const highway = /고속도로|고속국도|도시고속|고속화|순환/.test(roadName) || (kind !== 'fork' && kind !== 'entry')
+  const highway = /고속도로|고속국도|도시고속|고속화|순환/.test(roadName) || kind === 'exit' || kind === 'jc'
   const kx = 111320 * Math.cos((origin[1] * Math.PI) / 180)
   const shift = (p: LngLat, hdg: number, side: number, fwd = 0): LngLat => {
     const h = (hdg * Math.PI) / 180
@@ -161,15 +174,22 @@ export function junctionScene(
       if (go !== null) break
     }
   }
-  if (go === null || go > main) go = kind === 'fork' ? Math.max(1, Math.floor(main / 2)) : 1
-  go = kind === 'fork' ? clamp(go, 1, Math.max(1, main - 1)) : clamp(go, 1, 2)
+  // 지하차도 · 고가차로는 두 길이 나란히 가서 옆으로 15m 안 벌어져요 → 경로선 100m 앞(들어간 길 위)의 차로 수
+  if (grade && go === null) {
+    const v = at(B + 100)?.count ?? null
+    if (v !== null && v < main) go = v
+  }
+  const goKnown = go !== null && go <= main
+  if (go === null || go > main)
+    go = grade ? (grade.route ? Math.max(1, main - 1) : 1) : kind === 'fork' ? Math.max(1, Math.floor(main / 2)) : 1
+  go = forkLike ? clamp(go, 1, Math.max(1, main - 1)) : clamp(go, 1, 2)
   // 계속 가는 길: 갈림 지점에서 앞으로 곧게 간 자리들의 차로 수 (출구 뒤 본선 차로가 줄어드는 곳도 있어요)
   //   여기도 램프 링크가 겹쳐 있어서 본선 쪽으로 옮겨 찾고 큰 값 · 본선과 1개 넘게 차이 나면 못 믿어요
   const ahead = (fwd: number) => lanesAt(shift(origin, rot, -s * 4, fwd), rot)?.count
   const otherLook = maxOf(ahead(150), ahead(250), ahead(350))
   const other =
-    kind === 'fork' ? Math.max(1, main - go) : otherLook !== null && Math.abs(otherLook - main) <= 1 ? clamp(otherLook, 1, 6) : main
-  const lanes = { main, go, other }
+    forkLike ? Math.max(1, main - go) : otherLook !== null && Math.abs(otherLook - main) <= 1 ? clamp(otherLook, 1, 6) : main
+  const lanes = { main, go, other, goKnown }
   const arrowSrc = [appLanes, appIn].find((l) => l?.arrows && l.arrows.length === main)
   const approachArrows = arrowSrc?.arrows ?? null
 
@@ -178,7 +198,7 @@ export function junctionScene(
   //   갈림길: 한 길(main = other + go)이 둘로 나뉘어요
   // 갈 길: 경로선 실제 모양 그대로 (갈림 지점에서 본선 옆 차로 자리 + 경로선이 벌어지는 만큼)
   //   갈림 구역이 생기게 아주 조금(100m 에 4m)만 벌려요
-  const base = kind === 'fork' ? ((main - go) * LANE_W) / 2 : ((main + go) * LANE_W) / 2
+  const base = forkLike ? ((main - go) * LANE_W) / 2 : ((main + go) * LANE_W) / 2
   let sAlong = 0
   const goPts: XY[] = goReal.map((p, i) => {
     if (i > 0) sAlong += Math.hypot(p[0] - goReal[i - 1][0], p[1] - goReal[i - 1][1])
@@ -186,16 +206,20 @@ export function junctionScene(
   })
   // 안 가는 길: 갈림 지점 앞 방향 그대로 곧게 (갈림길이면 반대쪽으로 아주 조금)
   const otherPts: XY[] = []
-  const ox = kind === 'fork' ? -s * ((go * LANE_W) / 2) : 0
+  const ox = forkLike ? -s * ((go * LANE_W) / 2) : 0
   // 갈림 지점 12m 앞부터 (다가오는 길과 겹쳐 그려야 이음선이 안 보여요)
   for (let d = -12; d <= 320; d += STEP) {
     const k = Math.max(0, d)
-    const spread = kind === 'fork' ? -s * 0.04 * k : 0
+    const spread = forkLike ? -s * 0.04 * k : 0
     otherPts.push([ox * Math.min(1, Math.max(0, (d + 12) / 12)) + spread, d])
   }
 
-  const label =
-    kind === 'fork' ? (g.name?.trim() && !/^(출발|목적지)/.test(g.name) ? g.name.trim() : g.word) : g.name?.trim() || (kind === 'jc' ? '분기점' : kind === 'entry' ? '입구' : '출구')
+  const named = g.name?.trim() && !/^(출발|목적지)/.test(g.name) ? g.name.trim() : ''
+  const label = grade
+    ? named || (grade.into === 'under' ? (grade.route ? '지하차도' : '지하차도 옆길') : grade.route ? '고가차로' : '고가차로 옆길')
+    : kind === 'fork'
+      ? named || g.word
+      : g.name?.trim() || (kind === 'jc' ? '분기점' : kind === 'entry' ? '입구' : '출구')
   return {
     key: `${B.toFixed(0)}:${g.type}:${path.length}`,
     kind,
@@ -209,6 +233,7 @@ export function junctionScene(
     approach,
     go: goPts,
     other: otherPts,
+    ...(grade ? { grade } : {}),
   }
 }
 

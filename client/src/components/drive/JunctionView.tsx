@@ -169,26 +169,33 @@ export function drawJunction(
 ) {
   const s = sc.side === 'right' ? 1 : -1
   const { main, go, other } = sc.lanes
-  const exitLike = sc.kind !== 'fork'
+  // 출구 · 입구 · 분기점: 본선 옆에 감속차로가 붙어요. 갈림길 · 지하차도 · 고가차로: 한 길이 둘로 나뉘어요
+  const exitLike = sc.kind === 'exit' || sc.kind === 'entry' || sc.kind === 'jc'
   const rand = rng(sc.key)
   const mainW = main * LANE_W
   const goW = go * LANE_W
   const otherW = other * LANE_W
   // 카메라 옆 위치: 출구는 본선과 감속차로 경계 쪽 · 갈림길은 두 갈래 경계 (갈 쪽이 오른쪽 · 왼쪽으로 잘 보이게)
-  const camX = exitLike ? s * (mainW / 2 - LANE_W / 2) : s * (mainW / 2 - goW)
+  // 지하차도 · 고가차로: 갈 차로 가운데에서 (지하차도는 내려가는 길 안이 보이게, 고가는 올라가는 길 윗면이 보이게 높이)
+  const grade = sc.grade
+  const camX = grade ? s * (mainW / 2 - goW / 2) : exitLike ? s * (mainW / 2 - LANE_W / 2) : s * (mainW / 2 - goW)
+  //   지하차도 · 고가는 갈림 지점에 더 가깝게(20m) · 높이(지하차도 9m · 고가 12m) · 더 내려다보게 — 내려가는 길 안쪽 · 올라가는 길 윗면이 잘 보여요
+  const camH = grade?.into === 'over' ? 12 : grade ? 9 : CAM_H
+  const camBack = grade ? 20 : CAM_BACK
+  const pitch = grade ? (9 * Math.PI) / 180 : PITCH
   const f = W * 0.85
   const opposite = sc.highway && exitLike // 고속도로: 중앙분리대 너머 반대 방향 차로
   const MEDIAN = 3.2 // 본선 가장자리 ~ 반대 방향 차로 가장자리
   const oppX = -s * (mainW / 2 + MEDIAN + mainW / 2) // 반대 방향 차로 가운데
   const cx = W / 2
   const horizon = H * HORIZON
-  const cy = horizon + f * Math.tan(PITCH)
-  const cosP = Math.cos(PITCH)
-  const sinP = Math.sin(PITCH)
+  const cy = horizon + f * Math.tan(pitch)
+  const cosP = Math.cos(pitch)
+  const sinP = Math.sin(pitch)
   const proj = (x: number, y: number, z = 0): P3 | null => {
     const X = x - camX
-    const Y = y + CAM_BACK
-    const Z = z - CAM_H
+    const Y = y + camBack
+    const Z = z - camH
     const depth = Y * cosP - Z * sinP
     if (depth < 1.2) return null
     const up = Y * sinP + Z * cosP
@@ -203,18 +210,33 @@ export function drawJunction(
     ctx.fillStyle = color
     ctx.fill()
   }
+  /** 높이 (m): 숫자 하나 또는 앞 거리(y)에 따라 — 지하차도 · 고가차로로 내려가고 올라가는 길 */
+  type ZF = number | ((y: number) => number)
+  const zOf = (z: ZF, y: number) => (typeof z === 'number' ? z : z(y))
   /** 길 위 띠 (왼쪽 선 · 오른쪽 선 사이) */
-  const band = (left: XY[], right: XY[], color: string | CanvasGradient, z = 0) => {
+  const band = (left: XY[], right: XY[], color: string | CanvasGradient, z: ZF = 0) => {
     const n = Math.min(left.length, right.length)
     for (let i = 1; i < n; i++) {
       // 조각마다 그려야 카메라 뒤로 넘어가는 점이 있어도 모양이 안 깨져요
-      const q = [proj(left[i - 1][0], left[i - 1][1], z), proj(left[i][0], left[i][1], z), proj(right[i][0], right[i][1], z), proj(right[i - 1][0], right[i - 1][1], z)]
+      const P = (p: XY) => proj(p[0], p[1], zOf(z, p[1]))
+      const q = [P(left[i - 1]), P(left[i]), P(right[i]), P(right[i - 1])]
       if (q.some((p) => !p)) continue
       fill(q, color)
     }
   }
-  const ribbon = (c: XY[], l: number | ((i: number) => number), r: number | ((i: number) => number), color: string | CanvasGradient, z = 0) =>
+  const ribbon = (c: XY[], l: number | ((i: number) => number), r: number | ((i: number) => number), color: string | CanvasGradient, z: ZF = 0) =>
     band(offset(c, l), offset(c, r), color, z)
+
+  // 지하차도 · 고가차로: 갈림 지점 4m 뒤부터 70m 동안 7m 내려가거나 올라가요 (부드럽게)
+  //   경로가 그 안으로 들어가면 갈 길이, 옆길로 가면 안 가는 길이 내려가고 올라가요
+  //   (실제보다 짧고 가파르게 — 그림에서 한눈에 보이게)
+  const RAMP0 = 4
+  const RAMP_L = 70
+  const PORTAL = RAMP0 + RAMP_L + 8 // 지하차도 입구 (그 위로 가로지르는 길)
+  const DEPTH = grade?.into === 'under' ? -7 : 7
+  const rampZ = (y: number) => (y <= RAMP0 ? 0 : (DEPTH * (1 - Math.cos(Math.PI * Math.min(1, (y - RAMP0) / RAMP_L)))) / 2)
+  const zGo: ZF = grade?.route ? rampZ : 0
+  const zOther: ZF = grade && !grade.route ? rampZ : 0
 
   /* ---------- 하늘 · 구름 ---------- */
   const sky = ctx.createLinearGradient(0, 0, 0, horizon)
@@ -262,7 +284,7 @@ export function drawJunction(
   ctx.fillRect(0, horizon, W, H - horizon)
 
   /* ---------- 길 모양 ---------- */
-  const approach = resample(sc.approach.filter((p) => p[1] >= -CAM_BACK - 10 && p[1] <= 0), 2)
+  const approach = resample(sc.approach.filter((p) => p[1] >= -camBack - 10 && p[1] <= 0), 2)
   const goC = resample(sc.go, 2)
   const otherC = resample(sc.other, 2)
   const TAPER_FROM = -110
@@ -278,13 +300,36 @@ export function drawJunction(
   asphalt.addColorStop(1, '#4f545b')
   const shoulder = '#a3a8ad'
   const oppC: XY[] = opposite ? [...approach.map((p) => [p[0] + oppX, p[1]] as XY), ...otherC.filter((p) => p[1] > 0).map((p) => [oppX, p[1]] as XY)] : []
+  // 지하차도 쪽 길은 입구까지만 (그 뒤는 굴 안)
+  const tunnelCut = (c: XY[], ramp: boolean) => (grade?.into === 'under' && ramp ? c.filter((p) => p[1] <= PORTAL + 1) : c)
+  const goRd = tunnelCut(goC, !!grade?.route)
+  const otherRd = tunnelCut(otherC, !!grade && !grade.route)
+  // 지하차도 위를 가로지르는 길 · 고가 밑을 지나는 길 (땅 높이)
+  if (grade) {
+    const cross: XY[] = [
+      [-90, PORTAL],
+      [90, PORTAL],
+    ]
+    band(cross, cross.map((p) => [p[0], p[1] + 16] as XY), shoulder)
+    band(
+      cross.map((p) => [p[0], p[1] + 1] as XY),
+      cross.map((p) => [p[0], p[1] + 15] as XY),
+      asphalt,
+    )
+  }
+  // 고가차로는 올라가는 길이 땅 위 길(옆길)을 가려야 해서 나중에 그려요
+  const rampLast = grade?.into === 'over'
+  const goFirst = rampLast && !grade.route
+  const roadsOf = (c: XY[], w: number, edge: number, z: ZF) => {
+    ribbon(c, -w / 2 - edge, w / 2 + edge, shoulder, z)
+    ribbon(c, -w / 2, w / 2, asphalt, z)
+  }
   if (opposite) ribbon(oppC, -mainW / 2 - 1.6, mainW / 2 + 1.6, shoulder)
-  ribbon(otherC, -otherW / 2 - 1.6, otherW / 2 + 1.6, shoulder)
-  ribbon(goC, -goW / 2 - 1.4, goW / 2 + 1.4, shoulder)
-  ribbon(approach, (i) => appL(i) - 1.6, (i) => appR(i) + 1.6, shoulder)
   if (opposite) ribbon(oppC, -mainW / 2, mainW / 2, asphalt)
-  ribbon(otherC, -otherW / 2, otherW / 2, asphalt)
-  ribbon(goC, -goW / 2, goW / 2, asphalt)
+  if (goFirst) roadsOf(goRd, goW, 1.4, zGo)
+  roadsOf(otherRd, otherW, 1.6, zOther)
+  if (!goFirst) roadsOf(goRd, goW, 1.4, zGo)
+  ribbon(approach, (i) => appL(i) - 1.6, (i) => appR(i) + 1.6, shoulder)
   ribbon(approach, appL, appR, asphalt)
 
   /* ---------- 갈림 구역: 빗금 ---------- */
@@ -295,7 +340,9 @@ export function drawJunction(
     const o = otherInner.reduce((b, q) => (Math.abs(q[1] - p[1]) < Math.abs(b[1] - p[1]) ? q : b), otherInner[0])
     return Math.abs(p[0] - o[0]) > 16
   })
-  const gA = goInner.slice(0, gN < 0 ? 40 : Math.max(4, gN))
+  const gA0 = goInner.slice(0, gN < 0 ? 40 : Math.max(4, gN))
+  // 지하차도 · 고가차로: 갈림 구역 빗금은 내려가기 · 올라가기 시작 전까지만 (그 뒤는 옹벽 · 난간)
+  const gA = grade ? gA0.filter((p) => p[1] <= RAMP0 + 4) : gA0
   const gEnd = goreY(gA[gA.length - 1])
   const gB = otherInner.filter((p) => p[1] >= 0 && p[1] <= gEnd)
   const goreAt = (y: number): [XY, XY] | null => {
@@ -322,7 +369,7 @@ export function drawJunction(
   }
 
   /* ---------- 차선 ---------- */
-  const line = (pts: XY[], widthM: number, color: string, dash?: [number, number]) => {
+  const line = (pts: XY[], widthM: number, color: string, dash?: [number, number], z: ZF = 0) => {
     const p2 = resample(pts, 1)
     const n = normals(p2)
     let along = 0
@@ -332,12 +379,14 @@ export function drawJunction(
       along += segL
       if (dash && mid % (dash[0] + dash[1]) > dash[0]) continue
       const h = widthM / 2
+      const z0 = zOf(z, p2[i - 1][1]) + 0.01
+      const z1 = zOf(z, p2[i][1]) + 0.01
       fill(
         [
-          proj(p2[i - 1][0] - n[i - 1][0] * h, p2[i - 1][1] - n[i - 1][1] * h, 0.01),
-          proj(p2[i][0] - n[i][0] * h, p2[i][1] - n[i][1] * h, 0.01),
-          proj(p2[i][0] + n[i][0] * h, p2[i][1] + n[i][1] * h, 0.01),
-          proj(p2[i - 1][0] + n[i - 1][0] * h, p2[i - 1][1] + n[i - 1][1] * h, 0.01),
+          proj(p2[i - 1][0] - n[i - 1][0] * h, p2[i - 1][1] - n[i - 1][1] * h, z0),
+          proj(p2[i][0] - n[i][0] * h, p2[i][1] - n[i][1] * h, z1),
+          proj(p2[i][0] + n[i][0] * h, p2[i][1] + n[i][1] * h, z1),
+          proj(p2[i - 1][0] + n[i - 1][0] * h, p2[i - 1][1] + n[i - 1][1] * h, z0),
         ],
         color,
       )
@@ -361,13 +410,13 @@ export function drawJunction(
     for (let k = 1; k < main; k++) line(offset(oppC, -mainW / 2 + k * LANE_W), 0.15, WHITE, DASH)
   }
   // 계속 가는 길은 이음선을 감추려고 갈림 12m 앞부터 바닥을 겹쳐 그렸어요 — 차선은 갈림 지점부터만
-  for (const [c, n, w] of [
-    [goC, go, goW],
-    [otherC.filter((p) => p[1] >= 0), other, otherW],
+  for (const [c, n, w, z] of [
+    [goRd, go, goW, zGo],
+    [otherRd.filter((p) => p[1] >= 0), other, otherW, zOther],
   ] as const) {
-    line(offset(c, -w / 2), 0.2, WHITE)
-    line(offset(c, w / 2), 0.2, WHITE)
-    for (let k = 1; k < n; k++) line(offset(c, -w / 2 + k * LANE_W), 0.15, WHITE, DASH)
+    line(offset(c, -w / 2), 0.2, WHITE, undefined, z)
+    line(offset(c, w / 2), 0.2, WHITE, undefined, z)
+    for (let k = 1; k < n; k++) line(offset(c, -w / 2 + k * LANE_W), 0.15, WHITE, DASH, z)
   }
 
   /* ---------- 노면 화살표 (차로별: 데이터에 있으면 그대로 · 없으면 본선 직진) ---------- */
@@ -431,13 +480,14 @@ export function drawJunction(
      윗면은 차로 가운데 길 바로 위(z 0)에 그리고, 두께 · 그림자를 아래로 내려 떠 있어 보이게 해요
      (윗면을 1m 띄우면 원근 때문에 오른쪽 차로에서는 바깥으로 밀려 보여요) */
   {
-    const appIn = approach.filter((p) => p[1] < 0)
+    // 지하차도 · 고가는 카메라가 가까워서, 카메라 바로 앞(8m 안) 부분은 빼요 (화면 아래에서 옆으로 휘어 보여요)
+    const appIn = approach.filter((p) => p[1] < 0 && (!grade || p[1] > -camBack + 8))
     const lead = offset(appIn, (i) => laneAt(appIn[i][1])) // 차로 가운데: 길 방향에 수직으로
-    const center = smooth(resample([...lead, ...cut(goC, 2, 30)], 1), 4)
+    const center = smooth(resample([...lead, ...cut(goC, 2, grade ? 55 : 30)], 1), 4)
     if (center.length > 10) {
       // 몸통 폭: 출구 · 분기점 1.6m (차로의 절반쯤)
       //   갈림길 · 입구는 화살표가 카메라 바로 앞을 지나가서 아래쪽이 넓게 보여요 → 1.2m 로 좁게
-      const nearCam = sc.kind === 'fork' || sc.kind === 'entry'
+      const nearCam = sc.kind === 'fork' || sc.kind === 'entry' || !!grade
       const HALF = nearCam ? 0.6 : 0.8
       const HEAD_L = 7.5
       const HEAD_W = nearCam ? 1.6 : 2.0
@@ -456,15 +506,17 @@ export function drawJunction(
       const tip: XY = [base[0] + ux * HEAD_L, base[1] + uy * HEAD_L]
       const hL: XY = [base[0] - uy * HEAD_W, base[1] + ux * HEAD_W]
       const hR: XY = [base[0] + uy * HEAD_W, base[1] - ux * HEAD_W]
+      // 높이: 갈 길이 내려가거나 올라가면 그 길 위로 (다가오는 길은 땅 높이)
+      const zg = (p: XY) => (p[1] > 0 ? zOf(zGo, p[1]) : 0)
       const outlineAt = (z: number) => {
         const P = [
-          ...offset(shaft, -HALF).map((p) => proj(p[0], p[1], z)),
-          proj(hL[0], hL[1], z),
-          proj(tip[0], tip[1], z),
-          proj(hR[0], hR[1], z),
+          ...offset(shaft, -HALF).map((p) => proj(p[0], p[1], zg(p) + z)),
+          proj(hL[0], hL[1], zg(hL) + z),
+          proj(tip[0], tip[1], zg(tip) + z),
+          proj(hR[0], hR[1], zg(hR) + z),
           ...offset(shaft, HALF)
             .reverse()
-            .map((p) => proj(p[0], p[1], z)),
+            .map((p) => proj(p[0], p[1], zg(p) + z)),
         ].filter(Boolean) as P3[]
         ctx.beginPath()
         P.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])))
@@ -512,11 +564,94 @@ export function drawJunction(
     ctx.lineWidth = 1
     ctx.stroke()
   }
-  // 반대쪽(갈 쪽이 아닌 쪽) 바깥: 콘크리트 중앙분리대
-  const medianPts = [...offset(approach, -s * (mainW / 2 + 1.7)), ...offset(otherC, -s * (otherW / 2 + 1.7)).filter((p) => p[1] > 0)]
+  /* ---------- 지하차도 · 고가차로: 입구 · 옹벽 · 난간 ---------- */
+  if (grade) {
+    const rampC = grade.route ? goC : otherC
+    const rampW = grade.route ? goW : otherW
+    const under = grade.into === 'under'
+    const yEnd = under ? PORTAL : 300
+    const edge = (side: -1 | 1) => offset(rampC, side * (rampW / 2 + 0.7)).filter((p) => p[1] >= RAMP0 - 2 && p[1] <= yEnd)
+    // 세로 벽 (pts 를 따라 zLow ~ zHigh) — nx: 벽이 보는 쪽 (+1 오른쪽). 카메라 반대쪽을 보는 면은 안 그려요. 먼 것부터
+    const face = (pts: XY[], zLow: (y: number) => number, zHigh: (y: number) => number, nx: number, color: string) => {
+      const p2 = resample(pts, 2)
+      for (let i = p2.length - 1; i > 0; i--) {
+        const a = p2[i - 1]
+        const b = p2[i]
+        if ((camX - (a[0] + b[0]) / 2) * nx <= 0) continue
+        fill([proj(a[0], a[1], zLow(a[1])), proj(b[0], b[1], zLow(b[1])), proj(b[0], b[1], zHigh(b[1])), proj(a[0], a[1], zHigh(a[1]))], color)
+      }
+    }
+    const cap = (pts: XY[], zf: (y: number) => number) => {
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      let on = false
+      for (const p of resample(pts, 2)) {
+        const q = proj(p[0], p[1], zf(p[1]))
+        if (!q) continue
+        if (on) ctx.lineTo(q[0], q[1])
+        else ctx.moveTo(q[0], q[1])
+        on = true
+      }
+      ctx.stroke()
+    }
+    if (under) {
+      // 입구: 어두운 굴 + 위 콘크리트 벽 (그 위로 가로지르는 길)
+      const c = rampC.reduce((b, q) => (Math.abs(q[1] - PORTAL) < Math.abs(b[1] - PORTAL) ? q : b), rampC[0])
+      const xL = c[0] - rampW / 2 - 0.7
+      const xR = c[0] + rampW / 2 + 0.7
+      const zf = rampZ(PORTAL)
+      const ceil = zf + 4.8
+      const dark = ctx.createLinearGradient(0, horizon, 0, H)
+      dark.addColorStop(0, '#0e1114')
+      dark.addColorStop(1, '#2a3036')
+      fill([proj(xL, PORTAL, zf), proj(xR, PORTAL, zf), proj(xR, PORTAL, ceil), proj(xL, PORTAL, ceil)], dark)
+      // 굴 안 불빛 (양옆 위)
+      for (let k = 0; k < 4; k++) {
+        const yy = PORTAL + 6 + k * 9
+        for (const xx of [xL + 0.4, xR - 0.4]) {
+          const q = proj(xx, yy, ceil - 0.6)
+          if (!q) continue
+          ctx.fillStyle = 'rgba(255,214,140,0.85)'
+          ctx.fillRect(q[0] - 1.5, q[1] - 0.6, 3, 1.2)
+        }
+      }
+      fill([proj(xL - 1.5, PORTAL, ceil), proj(xR + 1.5, PORTAL, ceil), proj(xR + 1.5, PORTAL, 1.1), proj(xL - 1.5, PORTAL, 1.1)], '#c4c9ce')
+      cap(
+        [
+          [xL - 1.5, PORTAL],
+          [xR + 1.5, PORTAL],
+        ],
+        () => 1.1,
+      )
+      // 옹벽: 굴 쪽 안쪽 면(바닥 ~ 땅 위 0.9m) + 땅 위 난간 바깥 면
+      for (const side of [-1, 1] as const) {
+        const pts = edge(side)
+        face(pts, () => 0, () => 0.9, side, '#d3d7db')
+        face(pts, rampZ, () => 0.9, -side, '#b4b9be')
+        cap(pts, () => 0.9)
+      }
+    } else {
+      // 고가차로: 옆면(땅 ~ 길) + 난간(길 위 1m)
+      for (const side of [-1, 1] as const) {
+        const pts = edge(side)
+        face(pts, () => 0, (y) => rampZ(y) + 1, side, '#c9cdd2')
+        face(pts, rampZ, (y) => rampZ(y) + 1, -side, '#e2e5e8')
+        cap(pts, (y) => rampZ(y) + 1)
+      }
+    }
+  }
+
+  // 반대쪽(갈 쪽이 아닌 쪽) 바깥: 콘크리트 중앙분리대 (지하차도 · 고가로 내려가고 올라가는 길 옆은 위에서 옹벽 · 난간으로 그렸어요)
+  const rampOther = !!grade && !grade.route
+  const rampGo = !!grade && grade.route
+  const medianPts = [...offset(approach, -s * (mainW / 2 + 1.7)), ...offset(otherC, -s * (otherW / 2 + 1.7)).filter((p) => p[1] > 0 && (!rampOther || p[1] <= RAMP0))]
   wall(medianPts, 0, 0.9, '#c7cbcf', '#eef0f2')
   // 갈 쪽 바깥: 가드레일 (기둥 + 띠)
-  const railPts = [...offset(approach, (i) => appR(i) * (s > 0 ? 1 : 0) + appL(i) * (s < 0 ? 1 : 0) + s * 1.5), ...offset(goC, s * (goW / 2 + 1.5)).filter((p, i) => i > 0)]
+  const railPts = [
+    ...offset(approach, (i) => appR(i) * (s > 0 ? 1 : 0) + appL(i) * (s < 0 ? 1 : 0) + s * 1.5),
+    ...offset(goC, s * (goW / 2 + 1.5)).filter((p, i) => i > 0 && (!rampGo || p[1] <= RAMP0)),
+  ]
   {
     const p2 = resample(railPts, 4)
     for (const p of p2) {
@@ -608,8 +743,12 @@ export function drawJunction(
     [goC, goW / 2 + 5],
     ...(opposite ? ([[oppC, mainW / 2 + 5]] as [XY[], number][]) : []),
   ]
+  const deckC = grade?.into === 'over' ? (grade.route ? goC : otherC) : null
   const offRoad = (x: number, y: number) =>
-    roads.every(([c, hw]) => c.every((p) => Math.abs(p[1] - y) > 6 || Math.abs(p[0] - x) > hw))
+    roads.every(([c, hw]) => c.every((p) => Math.abs(p[1] - y) > 6 || Math.abs(p[0] - x) > hw)) &&
+    // 고가 뒤(위로 올라간 길 너머) 나무는 길 위로 그려져서 빼요
+    !(deckC && y > RAMP0 && deckC.some((p) => Math.abs(p[1] - y) < 8 && Math.abs(p[0] - x) < 25)) &&
+    !(grade && Math.abs(y - PORTAL - 8) < 12)
   const trees: { x: number; y: number; r: number; tone: number }[] = []
   for (let i = 0; i < 90; i++) {
     const y = -8 + rand() * 260
@@ -717,7 +856,7 @@ export function drawJunction(
     ctx.restore()
     ctx.globalAlpha = 1
   }
-  board(s, sc.label, sc.sign, s > 0 ? 'right' : 'left', true)
+  board(s, sc.label, sc.sign, grade?.route ? 'up' : s > 0 ? 'right' : 'left', true)
   if (sc.otherSign && !compact) board(-s as -1 | 1, sc.otherSign, sc.kind === 'exit' || sc.kind === 'jc' ? '본선' : null, 'up', false)
 
   /* ---------- 아래쪽 살짝 어둡게 (거리 글자가 잘 보이게) ---------- */

@@ -558,6 +558,18 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     angleDiff(shownHeading ?? 0, lastRoad.current.heading) < 30
   )
     roadLanes = lastRoad.current.v
+  // 3D 진입로 그림: 고속도로 출구 · 입구 · 분기점(700m 앞) · 갈림길(350m 앞) — 경로선 · 차로 데이터로 그린 갈림 모양 (lib/junctionView)
+  const jvKind = guide ? junctionKind(guide) : null
+  const jvScene = useMemo(() => {
+    if (!guide || !jvKind || !route || !geo) return null
+    const roadName = roadNameAt(route.roads ?? [], geo.cum, Math.max(0, guide.alongM - 60))
+    const lanesAt = (pos: LngLat, heading: number) => {
+      const r = currentRoadLanes(pos, heading)
+      return r && !r.assumed ? { count: r.count, arrows: r.arrows } : null
+    }
+    return junctionScene(guide, route.path, geo.cum, lanesAt, roadName)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guide?.alongM, guide?.type, guide?.direction, jvKind, route, geo, lanesVer])
   // 톨게이트 하이패스 차로 번호: 고속도로로 들어가는지(입구) 나오는지(출구) 앞뒤 도로 이름으로 정해요
   const tollGate = useMemo(() => {
     if (!guide || guide.turn !== 'toll' || !route || !geo) return null
@@ -608,7 +620,61 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 교차로 바로 앞에서 공식 도로 데이터를 못 찾아 차로 수를 1로 짐작했는데, 지금 달리는 같은 길(교차로로 이어지는 길)은
   //   차로 수를 알면 그 수로 다시 그려요 (예: 4차로 길에서 옆길로 빠질 때 1 · 2 · 3차로는 회색, 4차로만 초록)
   //   그래도 1차로뿐이면 고를 차로가 없어서 차로 안내를 하지 않아요 (칸 하나만 덩그러니 뜨던 것)
+  // 지하차도 · 고가차로 진입(14 · 15)과 옆길(16 · 17): 진입로 그림과 같은 차로 수로 — 안쪽(왼쪽) 차로가 지하차도 · 고가, 바깥쪽(오른쪽)이 옆길
+  const gradeLane: LaneHint | null = (() => {
+    const g = jvScene?.grade
+    if (!g || !jvScene) return null
+    const { main, go } = jvScene.lanes
+    if (main < 2) return null
+    const idx = g.route ? Array.from({ length: go }, (_, i) => i) : Array.from({ length: go }, (_, i) => main - go + i)
+    const what = g.into === 'under' ? '지하차도' : '고가차로'
+    const nums = idx.map((i) => i + 1).join(', ')
+    return {
+      side: g.route ? 'left' : 'right',
+      lanes: Array.from({ length: main }, (_, i) => (!g.route && idx.includes(i) ? 'bear-right' : 'up')),
+      active: idx,
+      text: `${nums}차로로`,
+      voice: g.route ? `${what}는 ${nums}차로를 이용하세요.` : `${what} 옆길은 ${go === 1 ? '맨 오른쪽 차로' : `${nums}차로`}를 이용하세요.`,
+      count: main,
+    }
+  })()
+  // 고속도로 출구 · 입구 · 분기점 · 갈림길: 진입로 그림과 같은 차로 수로 (갈 차로가 2개면 2개 다 초록)
+  //   출구 · 입구 · 분기점: 본선 차로 + 갈 차로(감속차로)를 갈 쪽 끝에 붙여서 — 500m 안에서만 (그 전엔 갈 쪽 끝 본선 차로)
+  //   갈림길: 한 길이 둘로 나뉘어서 갈 쪽 차로들 — 갈 길 차로 수를 데이터에서 찾았을 때만 (짐작이면 끝 차로 하나)
+  const sceneLane: LaneHint | null = (() => {
+    if (!jvScene || jvScene.grade || !guide) return null
+    const { main, go, goKnown } = jvScene.lanes
+    const right = jvScene.side === 'right'
+    const sideWord = right ? '오른쪽' : '왼쪽'
+    const bear = right ? ('bear-right' as const) : ('bear-left' as const)
+    if (jvScene.kind === 'fork') {
+      if (!goKnown || main < 2 || go >= main) return null
+      const idx = Array.from({ length: go }, (_, i) => (right ? main - go + i : i))
+      return {
+        side: right ? 'right' : 'left',
+        lanes: Array.from({ length: main }, (_, i) => (idx.includes(i) ? bear : 'up')),
+        active: idx,
+        text: `${idx.map((i) => i + 1).join(', ')}차로로`,
+        voice: go === 1 ? `맨 ${sideWord} 차로로 이동하세요.` : `${sideWord} ${go}개 차로로 이동하세요.`,
+        count: main,
+      }
+    }
+    if (guideDist > 500 || main + go > 10) return null
+    const total = main + go
+    const idx = Array.from({ length: go }, (_, i) => (right ? main + i : i))
+    return {
+      side: right ? 'right' : 'left',
+      lanes: Array.from({ length: total }, (_, i) => (idx.includes(i) ? bear : 'up')),
+      active: idx,
+      text: `${idx.map((i) => i + 1).join(', ')}차로로`,
+      voice: '',
+      count: total,
+    }
+  })()
   const laneFor = (() => {
+    if (gradeLane) return gradeLane
+    // 화살표 데이터(정확)가 없을 때만 진입로 그림 차로로
+    if (sceneLane && (!laneRaw || laneRaw.estimated)) return sceneLane
     if (guide?.turn === 'toll') return approach ? tollLane : null
     if (!laneRaw || !guide) return laneRaw
     let h = laneRaw
@@ -706,18 +772,6 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const cardLanes = turnLanes ?? unknownTurnLanes ?? cruiseLanes
   // 고속도로 출구 · 분기점 노면 색깔 유도선 (2km 앞부터, 한국도로공사 데이터에 있을 때만)
   const guideLine = guide && guideDist <= 2000 ? guideLineFor(guide) : null
-  // 3D 진입로 그림: 고속도로 출구 · 입구 · 분기점(700m 앞) · 갈림길(350m 앞) — 경로선 · 차로 데이터로 그린 갈림 모양 (lib/junctionView)
-  const jvKind = guide ? junctionKind(guide) : null
-  const jvScene = useMemo(() => {
-    if (!guide || !jvKind || !route || !geo) return null
-    const roadName = roadNameAt(route.roads ?? [], geo.cum, Math.max(0, guide.alongM - 60))
-    const lanesAt = (pos: LngLat, heading: number) => {
-      const r = currentRoadLanes(pos, heading)
-      return r && !r.assumed ? { count: r.count, arrows: r.arrows } : null
-    }
-    return junctionScene(guide, route.path, geo.cum, lanesAt, roadName)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [guide?.alongM, guide?.type, guide?.direction, jvKind, route, geo, lanesVer])
   const jvShowM = jvKind ? junctionShowM(jvKind) : 0
   const junction = jvScene && guideDist <= jvShowM && guideDist > -15 && approach ? jvScene : null
   // 차로 그림은 길안내 카드 아래 차로 띠 하나만 (지도 위 교차로 옆 차로 그림은 겹쳐서 뺐어요)
