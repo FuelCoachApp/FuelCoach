@@ -158,6 +158,15 @@ def build_docs(df, want, bbox=True):
             "attrs": attrs,
             "source": {"dataset": DATASET, "sourceId": source_id, "fetchedAt": now},
         })
+    # 같은 관리번호인데 15m 넘게 떨어진 줄은 다른 표지예요 (관리번호 칸에 종류 번호를 넣은 기관이 있어서)
+    #   → 뒤엣것은 관리번호에 위치를 붙여 따로 넣어요. 15m 안이면 같은 표지가 두 번 적힌 것이라 하나만 넣어요
+    first = {}
+    for d in docs:
+        sid, c = d["source"]["sourceId"], d["location"]["coordinates"]
+        if sid not in first:
+            first[sid] = c
+        elif _dist_m(first[sid], c) > NEAR_M:
+            d["source"]["sourceId"] = f"{sid}@{c[0]:.5f},{c[1]:.5f}"
     return docs, skipped, swapped, other, seen_codes
 
 

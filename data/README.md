@@ -145,6 +145,12 @@ python load_car_models.py discontinued_cars.csv                                 
    전체는 오픈API 로만 받아져서 Actions **'도로안전표지 전국 받기 (오픈API)'** 가 받아 릴리스 `lane-data` 에 `road-signs.csv.gz` 로 올려요.
    그 파일을 받아 `raw/` 에 넣어요 (`.csv.gz` 그대로 읽어요). 결과 기록은 같은 릴리스의 `road-signs-fetch.log`.
    다시 받으려면 GitHub > Actions > 이 작업 > Run workflow (키는 Secret `DATA_GO_KR_KEY`, 15028194 오픈API 활용신청 필요)
+   2026-12 기준 전국 113,789줄 · 관리기관 61곳 → 굽은도로 · 오르막 · 내리막 · 과속방지턱 약 1만 2천 개.
+   지자체가 등록한 곳만 있어요 (경기 · 경남 · 충남 · 강원 · 인천 · 경북 · 대전은 많고 서울 · 부산 · 충북 · 전북은 거의 없음)
+   ```powershell
+   curl.exe -L -o raw\road-signs.csv.gz https://github.com/FuelCoachApp/FuelCoach/releases/download/lane-data/road-signs.csv.gz
+   python load_road_signs.py raw\road-signs.csv.gz --all --dry-run
+   ```
 2. 미리보기 — 천안 표지 수, 종류별 개수, `[표지 번호 · 설명 → 종류]` 목록이 나와요. 번호와 설명이 맞게 묶였는지 봐 주세요.
    ```bash
    python load_road_signs.py raw/파일이름.csv --dry-run
