@@ -622,21 +622,61 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   })()
   const showLaneM = guide ? laneShowM(guide, live.speedKmh) : 0
   const lane = guide && approach && guideDist > 0 && guideDist <= showLaneM ? laneFor : null
-  // 차로 표시 (티맵처럼 교차로 앞에서만 — 평소엔 숨겨요)
+  // 차로 표시 — 티맵 · 카카오내비처럼 끊기지 않고 늘 (차로 데이터가 있는 길이면)
   //   1) 회전 · 분기 안내 앞(시내 300~500m · 고속도로 1~1.2km, 접근 도로 진입 후): 갈 차로를 초록색으로
-  //   2) 그 밖에 직진으로 지나가는 교차로: 지금 달리는 길에 차로 화살표 데이터(교차로 앞 노면 화살표)가 있으면
-  //      직진 차로를 초록색으로. 모든 차로가 직진이면 차로를 고를 필요가 없어서 안 보여 줘요
-  //   회전 안내 앞인데 차로 데이터가 없으면 직진 차로를 잘못 켜지 않도록 아무것도 안 보여 줘요
+  //      한 번 띄운 회전 차로는 그 지점을 20m 지날 때까지 붙잡아 둬요 — 교차로 바로 앞에서 지금 길이 회전 전용 차로(1차로)로
+  //      바뀌어 차로 그림이 사라지거나, 안내가 3m 앞에서 다음 것으로 넘어가 꺾는 중에 사라지던 것
+  //   2) 그 밖에는 지금 달리는 길의 차로: 노면 화살표 데이터가 있으면 직진할 수 있는 차로를, 차로 수만 알면 모든 차로를 초록으로
+  //      교차로 안 · 링크가 짧게 끊긴 곳(40m 안)은 직전 차로를 이어서 보여 주고, 차로 수가 바뀌면 15m 이어질 때 바꿔요 (깜빡이지 않게)
+  //   회전 안내 앞인데 그 회전 차로를 모르면 직진 차로를 잘못 켜지 않도록 보여 주지 않아요
   const fillLanes = (ls: readonly LaneArrow[]) => ls.map((l) => (l === 'none' ? 'up' : l))
+  const turnHeld = useRef<{ path: LngLat[] | null; key: string; atM: number; hint: LaneHint; hipass: boolean } | null>(null)
+  if (lane && guide) turnHeld.current = { path: route?.path ?? null, key: laneKey, atM: guide.alongM, hint: lane, hipass: guide.turn === 'toll' && lane === tollLane }
+  if (turnHeld.current && (turnHeld.current.path !== (route?.path ?? null) || myAlong > turnHeld.current.atM + 20 || turnHeld.current.atM - myAlong > 1500))
+    turnHeld.current = null
+  // 같은 안내인데 잠깐 못 찾았거나(회전 전용 차로 · 속도가 줄어 보여 줄 거리가 짧아짐) · 안내가 다음 것으로 넘어갔는데 아직 그 지점을 안 지났으면 붙잡은 그림
+  const heldTurn = !lane && turnHeld.current && (turnHeld.current.key === laneKey || myAlong >= turnHeld.current.atM - 10) ? turnHeld.current : null
+  const turnLanes = lane
+    ? { lanes: fillLanes(lane.lanes), active: lane.active, text: lane.text, hipass: guide?.turn === 'toll' && lane === tollLane }
+    : heldTurn
+      ? { lanes: fillLanes(heldTurn.hint.lanes), active: heldTurn.hint.active, text: heldTurn.hint.text, hipass: heldTurn.hipass }
+      : null
   const turnAhead = !!guide && (guide.group === 'turn' || guide.group === 'highway') && guide.turn !== 'straight' && guideDist > 0 && guideDist <= showLaneM && approach
-  const straightLanes = (() => {
-    if (turnAhead || lane || !roadLanes?.arrows || roadLanes.arrows.length < 2 || roadLanes.arrows.length > 10) return null
-    const ls = fillLanes(roadLanes.arrows)
-    const active = ls.flatMap((l, i) => (l === 'up' || l === 'up-left' || l === 'up-right' ? [i] : []))
-    if (!active.length || active.length === ls.length) return null
-    return { lanes: ls, active, text: null }
+  // 지금 길 차로 (2차로 넘는 것만 — 1차로는 고를 차로가 없어요)
+  const roadGood = roadLanes && !roadLanes.assumed && Math.max(roadLanes.count, roadLanes.arrows?.length ?? 0) >= 2 && Math.max(roadLanes.count, roadLanes.arrows?.length ?? 0) <= 10 ? roadLanes : null
+  const roadShown = useRef<{ v: NonNullable<typeof roadLanes>; atM: number; heading: number } | null>(null)
+  const roadPending = useRef<{ v: NonNullable<typeof roadLanes>; atM: number } | null>(null)
+  const sameRoadLanes = (x: NonNullable<typeof roadLanes>, y: NonNullable<typeof roadLanes>) => x.count === y.count && (x.arrows ?? []).join() === (y.arrows ?? []).join()
+  {
+    const held = roadShown.current
+    const turned = held && angleDiff(shownHeading ?? 0, held.heading) >= 30
+    const away = held && (myAlong - held.atM > 40 || myAlong < held.atM - 30)
+    if (roadGood) {
+      if (!held || turned || away || sameRoadLanes(held.v, roadGood)) {
+        roadShown.current = { v: roadGood, atM: myAlong, heading: shownHeading ?? 0 }
+        roadPending.current = null
+      } else if (!roadPending.current || !sameRoadLanes(roadPending.current.v, roadGood)) {
+        roadPending.current = { v: roadGood, atM: myAlong }
+      } else if (myAlong - roadPending.current.atM >= 15) {
+        roadShown.current = { v: roadGood, atM: myAlong, heading: shownHeading ?? 0 }
+        roadPending.current = null
+      }
+    } else if (held && (turned || away)) {
+      roadShown.current = null
+      roadPending.current = null
+    }
+  }
+  const cruiseLanes = (() => {
+    const r = roadShown.current?.v
+    if (turnLanes || turnAhead || !r) return null
+    if (r.arrows && r.arrows.length >= 2) {
+      const ls = fillLanes(r.arrows)
+      const straight = ls.flatMap((l, i) => (l === 'up' || l === 'up-left' || l === 'up-right' ? [i] : []))
+      return { lanes: ls, active: straight.length ? straight : ls.map((_, i) => i), text: null }
+    }
+    return { lanes: Array.from({ length: r.count }, () => 'up' as const), active: Array.from({ length: r.count }, (_, i) => i), text: null }
   })()
-  const cardLanes = lane ? { lanes: fillLanes(lane.lanes), active: lane.active, text: lane.text, hipass: guide?.turn === 'toll' && lane === tollLane } : straightLanes
+  const cardLanes = turnLanes ?? cruiseLanes
   // 고속도로 출구 · 분기점 노면 색깔 유도선 (2km 앞부터, 한국도로공사 데이터에 있을 때만)
   const guideLine = guide && guideDist <= 2000 ? guideLineFor(guide) : null
   // 3D 진입로 그림: 고속도로 출구 · 입구 · 분기점(700m 앞) · 갈림길(350m 앞) — 경로선 · 차로 데이터로 그린 갈림 모양 (lib/junctionView)
