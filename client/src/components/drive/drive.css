@@ -433,6 +433,11 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
   transition: transform 0.12s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
+/* 주행 화면 오른쪽 아래 돋보기 · 내 위치: 왼쪽 아래 새로고침 · 메뉴(.drive-dock__btn)와 같은 크기 */
+.locate-btn.locate-btn--sm {
+  width: 40px;
+  height: 40px;
+}
 .locate-btn:active {
   transform: scale(0.93);
 }
@@ -1331,11 +1336,11 @@
 .junction-view__bar {
   position: absolute;
   right: 9px;
-  top: 64px;
+  top: 62px;
   bottom: 12px;
   width: 6px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.28);
   overflow: hidden;
   display: flex;
   align-items: flex-end;
@@ -1344,7 +1349,7 @@
   display: block;
   width: 100%;
   border-radius: 3px;
-  background: var(--lane-on, #c4f04e);
+  background: #3d9bff;
   transition: height 0.4s linear;
 }
 .junction-view__dist {

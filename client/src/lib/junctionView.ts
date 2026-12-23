@@ -67,7 +67,11 @@ function localPath(path: LngLat[], cum: number[], fromM: number, toM: number, or
   const r = (rot * Math.PI) / 180
   const cos = Math.cos(r)
   const sin = Math.sin(r)
-  for (let m = Math.max(0, fromM); m <= Math.min(total, toM) + 0.01; m += STEP) {
+  const end = Math.min(total, toM)
+  const ms: number[] = []
+  for (let m = Math.max(0, fromM); m < end - 0.5; m += STEP) ms.push(m)
+  ms.push(end) // 끝 점(갈림 지점)을 꼭 넣어요 — 안 넣으면 다가오는 길과 갈 길 사이에 틈이 생겨요
+  for (const m of ms) {
     const p = pointAlong(path, cum, m).point
     const e = (p[0] - origin[0]) * kx // 동쪽
     const n = (p[1] - origin[1]) * ky // 북쪽
@@ -124,9 +128,10 @@ export function junctionScene(
   }
   const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(n)))
   const main = clamp(at(B - 150) ?? (highway ? 3 : 2), 1, 6)
+  // 갈 길 차로 수: 진입로는 처음에 본선과 나란히 가서 본선 차로 수가 잡히기 쉬워요 → 램프는 1~2, 갈림길은 본선보다 적게
   let go = at(B + 150)
   if (go === null || go > main) go = kind === 'fork' ? Math.max(1, Math.floor(main / 2)) : 1
-  go = clamp(go, 1, 4)
+  go = kind === 'fork' ? clamp(go, 1, Math.max(1, main - 1)) : clamp(go, 1, 2)
   const other = kind === 'fork' ? Math.max(1, main - go) : main
   const lanes = { main, go, other }
 
@@ -139,7 +144,7 @@ export function junctionScene(
   const goPts: XY[] = goReal.map((p, i) => {
     if (i > 0) sAlong += Math.hypot(p[0] - goReal[i - 1][0], p[1] - goReal[i - 1][1])
     // 그림에서는 갈라지는 각도를 실제보다 크게 (상용 내비 진입로 그림처럼 한눈에 보이게)
-    const want = base + 0.3 * sAlong + 0.001 * sAlong * sAlong
+    const want = base + 0.2 * sAlong + 0.0012 * sAlong * sAlong
     return [s * Math.max(s * p[0], want), p[1]]
   })
   // 안 가는 길: 갈림 지점 앞 방향 그대로 (갈림길이면 반대쪽으로 조금 벌어져요)
