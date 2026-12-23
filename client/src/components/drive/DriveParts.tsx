@@ -928,9 +928,9 @@ function durationShort(seconds: number) {
 
 /* ---------------- 내 위치 버튼 ---------------- */
 /** 주행 중 목적지 바꾸기 (왼쪽 아래 돋보기) */
-export function SearchFab({ onClick, style }: { onClick?: () => void; style?: CSSProperties }) {
+export function SearchFab({ onClick, style, small }: { onClick?: () => void; style?: CSSProperties; /** 주행 화면: 왼쪽 아래 새로고침 · 메뉴와 같은 40px */ small?: boolean }) {
   return (
-    <button type="button" className="locate-btn search-fab" onClick={onClick} aria-label="목적지 바꾸기" style={style}>
+    <button type="button" className={`locate-btn search-fab ${small ? 'locate-btn--sm' : ''}`} onClick={onClick} aria-label="목적지 바꾸기" style={style}>
       <Icon name="search" size={22} strokeWidth={2.3} />
     </button>
   )
@@ -960,15 +960,18 @@ export function LocateButton({
   onClick,
   style,
   state = 'idle',
+  small,
 }: {
   onClick?: () => void
   style?: CSSProperties
   state?: 'idle' | 'locating' | 'tracking' | 'error'
+  /** 주행 화면: 왼쪽 아래 새로고침 · 메뉴와 같은 40px */
+  small?: boolean
 }) {
   return (
     <button
       type="button"
-      className={`locate-btn ${state !== 'idle' ? `locate-btn--${state}` : ''}`}
+      className={`locate-btn ${small ? 'locate-btn--sm' : ''} ${state !== 'idle' ? `locate-btn--${state}` : ''}`}
       onClick={onClick}
       aria-label="현재 위치로 이동"
       aria-pressed={state === 'tracking'}

@@ -433,6 +433,11 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
   transition: transform 0.12s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
+/* 주행 화면 오른쪽 아래 돋보기 · 내 위치: 왼쪽 아래 새로고침 · 메뉴(.drive-dock__btn)와 같은 크기 */
+.locate-btn.locate-btn--sm {
+  width: 40px;
+  height: 40px;
+}
 .locate-btn:active {
   transform: scale(0.93);
 }
