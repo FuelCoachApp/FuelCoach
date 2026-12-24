@@ -1,5 +1,6 @@
 // 장소 검색 & 즐겨찾기 장소 API
 //   GET    /api/places/search?q=검색어&near=경도,위도   전국 장소 · 주소 검색 (카카오 응답은 저장하지 않아요)
+//                                                     addressQuery: 주소처럼 생긴 검색어면 true (화면이 주소 결과를 바로 도착지로 쓸 수 있게)
 //   GET    /api/places/gas-stations?x=&y=&radius=&fuel=  주변 주유소 — 오피넷 실제 가격, 싼 순 (키가 없으면 카카오 목록 · 가격 없음)
 //   GET    /api/places/gas-stations/detail/:id?fuel=  주유소 한 곳 주소 · 전화 · 가격 시각 (카드에 띄울 때만)
 //   POST   /api/places/gas-stations/route    { path, fuel }  경로 전체를 따라 주유소 — 경로선 1km 안 싼 곳 + 가는 길(150m 안) 섞어서
@@ -12,7 +13,7 @@ const router = require('express').Router();
 const mongoose = require('mongoose');
 const Place = require('../models/Place');
 const FuelPrice = require('../models/FuelPrice');
-const { searchPlaces, reverseGeocode, searchGasStations, inspectPoint } = require('../services/kakao');
+const { searchPlaces, looksLikeAddress, reverseGeocode, searchGasStations, inspectPoint } = require('../services/kakao');
 const { stationDetail, cheapStationsAround, cheapStationsAlongRoute, routeSamples, isOppositeHighwayStation, mixOnWay } = require('../services/opinetStations');
 const { cumulative, projectOnPath } = require('../utils/pathGeo');
 const { httpError } = require('../utils/httpError');
@@ -57,7 +58,7 @@ router.get('/search', async (req, res) => {
     const [x, y] = String(req.query.near).split(',').map(Number);
     if (validCoords(x, y)) near = { x, y };
   }
-  res.json({ places: await searchPlaces(q, near) });
+  res.json({ places: await searchPlaces(q, near), addressQuery: looksLikeAddress(q) });
 });
 
 router.get('/reverse', async (req, res) => {

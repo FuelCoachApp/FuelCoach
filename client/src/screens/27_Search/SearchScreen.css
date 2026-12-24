@@ -130,3 +130,64 @@
   background: var(--bg);
   padding-top: var(--safe-top);
 }
+
+/* 주소 카드 — 주소를 치면 맨 위에 떠요. 누르면 그 주소로 바로 정해요 */
+.search-addr {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 8px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--mint);
+  background: var(--mint-tint);
+  text-align: left;
+  color: var(--text);
+}
+.search-addr:active {
+  filter: brightness(0.97);
+}
+.search-addr__icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--mint);
+  color: var(--bg);
+}
+.search-addr__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.search-addr__body b {
+  font-size: 16px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-addr__body span {
+  font-size: 12px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-addr__go {
+  flex: none;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--mint);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 800;
+}
+.search__field input[type='search']::-webkit-search-cancel-button {
+  display: none; /* 브라우저 기본 지우기 버튼 대신 우리 버튼 */
+}

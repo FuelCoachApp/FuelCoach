@@ -102,6 +102,7 @@ export function SearchScreen() {
       onBack={() => navigate(-1)}
       remember={!mode || mode === 'pick-dest'}
       onUseCurrentLocation={mode === 'pick-origin' ? handleUseCurrentLocation : undefined}
+      pickLabel={mode === 'pick-origin' ? '출발' : mode === 'pick-via' ? '경유' : mode === 'pick-place' ? '선택' : '도착'}
     />
   )
 }

@@ -1,10 +1,15 @@
 // 장소 검색 패널 (전국 · 장소 이름과 주소 둘 다): 검색 화면(/search)과 주행 중 목적지 바꾸기·모의 주행 출발지/목적지 고르기에 같이 써요.
 // - 입력하고 0.3초 쉬면 서버(/api/places/search)로 찾아요. 고른 곳은 '최근'에 올라가요.
-import { useEffect, useState, type ReactNode } from 'react'
+// - 주소를 치면(예: '경기 의왕시 오전로 156') 맨 위에 주소 카드가 떠요 — 카카오내비처럼
+//   · 카드를 누르면 그 주소로 바로 정해요
+//   · 키보드의 검색(엔터)을 누르면, 그 주소가 한 곳뿐일 때 목록을 거치지 않고 바로 정해요
+//     (같은 주소가 여러 도시에 있으면 카드만 보여 주고 고르게 해요)
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Badge, Icon } from '../ui'
 import { apiFetch } from '../../lib/auth'
 import { shortAddress, useRecentPlaces, type Place } from '../../lib/recentSearch'
 import { getLastKnownLocation } from '../map/MapView'
+import { formatDistance } from '../../lib/geo'
 import '../../screens/27_Search/SearchScreen.css'
 
 /** 검색어와 같은 부분을 민트색으로 표시 */
@@ -18,6 +23,20 @@ function highlight(text: string, query: string): ReactNode {
       {text.slice(i + query.length)}
     </>
   )
+}
+
+/** 주소를 도착지 이름으로: '경기도 의왕시 오전로 156' → '의왕시 오전로 156' (시·도는 빼요) */
+function addressTitle(address: string): string {
+  const t = address.trim().split(/\s+/)
+  return t.length > 2 && /(도|특별시|광역시|특별자치시|특별자치도)$|^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)$/.test(t[0])
+    ? t.slice(1).join(' ')
+    : address.trim()
+}
+
+/** 서버 주소 결과 → 도착지로 쓸 장소: 이름은 주소, 건물 이름은 주소 뒤 괄호에 */
+function addressPlace(p: Place): Place {
+  const building = p.name && p.name !== p.address ? p.name : ''
+  return { ...p, name: addressTitle(p.address), address: building ? `${p.address} (${building})` : p.address }
 }
 
 /** 최근 기록 날짜를 'MM.DD' 형식으로 표시 */
@@ -40,6 +59,8 @@ type PlaceSearchProps = {
   remember?: boolean
   /** 출발지 검색 등에서 '현재 위치(내 위치)'를 바로 고를 수 있는 버튼 */
   onUseCurrentLocation?: () => void
+  /** 주소 카드 오른쪽 버튼 글자 (도착 · 출발 · 경유 · 선택) */
+  pickLabel?: string
 }
 
 export function PlaceSearch({
@@ -50,8 +71,13 @@ export function PlaceSearch({
   overlay = false,
   remember = true,
   onUseCurrentLocation,
+  pickLabel = '선택',
 }: PlaceSearchProps) {
   const [query, setQuery] = useState('')
+  const [addressQuery, setAddressQuery] = useState(false) // 서버가 본 '주소처럼 생긴 검색어'
+  const [resultQ, setResultQ] = useState('') // 지금 결과가 어떤 검색어의 결과인지
+  const [submitQ, setSubmitQ] = useState<string | null>(null) // 엔터를 누른 검색어 (결과가 오면 처리)
+  const inputRef = useRef<HTMLInputElement>(null)
   const { recent: recentAll, addRecent, removeRecent } = useRecentPlaces()
   const [places, setPlaces] = useState<Place[]>([])
   const [loading, setLoading] = useState(false)
@@ -63,6 +89,8 @@ export function PlaceSearch({
     setError(null)
     if (!q) {
       setPlaces([])
+      setAddressQuery(false)
+      setResultQ('')
       setLoading(false)
       return
     }
@@ -76,7 +104,10 @@ export function PlaceSearch({
         .then(async (res) => {
           const body = await res.json().catch(() => ({}))
           if (!res.ok) throw new Error(body.message || `서버 오류 (HTTP ${res.status})`)
-          setPlaces((body as { places: Place[] }).places)
+          const data = body as { places: Place[]; addressQuery?: boolean }
+          setPlaces(data.places)
+          setAddressQuery(Boolean(data.addressQuery))
+          setResultQ(q)
         })
         .catch((err: Error) => {
           if (err.name === 'AbortError') return
@@ -95,12 +126,39 @@ export function PlaceSearch({
 
   const recent = recentAll.filter((r) => !q || r.name.includes(q))
   const recentIds = new Set(recent.map((r) => r.id))
-  const placeRows = places.filter((p) => !recentIds.has(p.id)) // 최근에 있는 곳은 한 번만
+  // 주소 카드: 주소처럼 생긴 검색어의 주소 결과 (같은 주소는 한 번만)
+  const addrHits =
+    addressQuery && resultQ === q
+      ? places.filter((p, i, all) => p.category === '주소' && all.findIndex((o) => o.category === '주소' && o.address === p.address) === i)
+      : []
+  const addrIds = new Set(addrHits.map((p) => p.id))
+  const placeRows = places.filter((p) => !recentIds.has(p.id) && !addrIds.has(p.id)) // 최근 · 주소 카드에 있는 곳은 한 번만
 
   const pick = (place: Place) => {
     if (remember) addRecent(place)
     onPick(place)
   }
+  const pickAddress = (p: Place) => pick(addressPlace(p))
+
+  // 키보드 검색(엔터): 결과가 오면 주소가 한 곳뿐일 때 바로 정해요
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!q) return
+    inputRef.current?.blur() // 키보드 내리기
+    setSubmitQ(q)
+  }
+  const onlyAddress = addrHits.length === 1 ? addrHits[0] : null
+  useEffect(() => {
+    if (submitQ === null) return
+    if (submitQ !== q) {
+      setSubmitQ(null) // 엔터 뒤에 검색어를 또 바꿨으면 취소
+      return
+    }
+    if (loading || resultQ !== q) return // 결과 기다리는 중
+    setSubmitQ(null)
+    if (onlyAddress) pickAddress(onlyAddress)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitQ, q, loading, resultQ, onlyAddress?.id])
 
   return (
     <main className={`screen search ${overlay ? 'search--overlay' : ''}`}>
@@ -108,15 +166,24 @@ export function PlaceSearch({
         <button className="search__back" onClick={onBack} aria-label="뒤로 가기">
           <Icon name="back" size={26} strokeWidth={2.2} />
         </button>
-        <label className="search__field">
+        <form className="search__field" onSubmit={onSubmit} role="search">
           <Icon name="search" size={20} strokeWidth={2.2} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={placeholder} autoFocus aria-label={label} />
+          <input
+            ref={inputRef}
+            type="search"
+            enterKeyHint="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={placeholder}
+            autoFocus
+            aria-label={label}
+          />
           {query && (
-            <button className="search__clear" onClick={() => setQuery('')} aria-label="지우기">
+            <button type="button" className="search__clear" onClick={() => setQuery('')} aria-label="지우기">
               <Icon name="close" size={12} strokeWidth={2.8} />
             </button>
           )}
-        </label>
+        </form>
       </div>
 
       {onUseCurrentLocation && (
@@ -124,6 +191,30 @@ export function PlaceSearch({
           <Icon name="locate" size={18} strokeWidth={2.2} />
           <span>현재 위치로 설정 (내 위치)</span>
         </button>
+      )}
+
+      {addrHits.length > 0 && (
+        <section>
+          <h2 className="search__section">주소</h2>
+          {addrHits.map((p) => {
+            const building = p.name && p.name !== p.address ? p.name : ''
+            const dist = (p as Place & { distance?: number }).distance
+            return (
+              <button key={p.id} type="button" className="search-addr" onClick={() => pickAddress(p)}>
+                <span className="search-addr__icon"><Icon name="pin" size={20} strokeWidth={2.2} /></span>
+                <span className="search-addr__body">
+                  <b>{shortAddress(p.address)}</b>
+                  <span>
+                    {[building, addrHits.length > 1 && Number.isFinite(dist) ? formatDistance(dist as number) : '']
+                      .filter(Boolean)
+                      .join(' · ') || '이 주소로 바로 정해요'}
+                  </span>
+                </span>
+                <span className="search-addr__go">{pickLabel}</span>
+              </button>
+            )
+          })}
+        </section>
       )}
 
       {recent.length > 0 && (

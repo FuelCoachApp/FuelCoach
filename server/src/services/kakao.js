@@ -198,6 +198,14 @@ async function addressSearch(query, near) {
   });
 }
 
+/** 주소처럼 생긴 검색어인지: '○○로 156' · '○○동 12-3' 처럼 번지로 끝나거나 '경기 의왕시 …' 처럼 시·군·구로 시작 */
+function looksLikeAddress(query) {
+  const q = String(query || '').trim();
+  return /(로|길|동|리|가)\s*\d+(-\d+)?\s*$/.test(q) || /^\S+(시|도|군|구)\s/.test(q);
+}
+
+module.exports.looksLikeAddress = looksLikeAddress;
+
 async function searchPlaces(query, near) {
   // 주소 검색은 실패해도 키워드 결과는 보여줘요 (반대도 마찬가지)
   const [first, addresses] = await Promise.allSettled([keywordSearch(query, near, 1), addressSearch(query, near)]);
@@ -209,8 +217,7 @@ async function searchPlaces(query, near) {
   }
   const addr = addresses.status === 'fulfilled' ? addresses.value : [];
   // 주소처럼 생긴 검색어(숫자로 끝남 · 로/길/동/리)는 주소 결과를 먼저
-  const looksLikeAddress = /(로|길|동|리|가)\s*\d+(-\d+)?\s*$/.test(query) || /^\S+(시|도|군|구)\s/.test(query);
-  const merged = looksLikeAddress ? [...addr, ...keyword] : [...keyword, ...addr];
+  const merged = looksLikeAddress(query) ? [...addr, ...keyword] : [...keyword, ...addr];
   const seen = new Set();
   return merged.filter((p) => {
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;

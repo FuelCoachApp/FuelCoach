@@ -327,6 +327,7 @@ export function SafeDriveScreen() {
           overlay
           placeholder={picker === 'origin' ? '모의 주행 출발지 검색' : '어디로 갈까요? 목적지 검색'}
           label={picker === 'origin' ? '출발지 검색' : '목적지 검색'}
+          pickLabel={picker === 'origin' ? '출발' : '도착'}
           onPick={handlePickPlace}
           onBack={() => setPicker(null)}
         />
