@@ -1,10 +1,11 @@
 // [프레임] 도착  |  주소: /drive/arrive — 10초 뒤 리포트로 자동 이동
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BottomSheet, Button, Icon } from '../../components/ui'
-import { MapView } from '../../components/map/MapView'
+import { getLastKnownLocation, MapView } from '../../components/map/MapView'
 import { useCountdown } from '../../hooks/useCountdown'
 import { appSettings } from '../../lib/appSettings'
-import { mockDestination, mockTripSummary } from '../../mocks/data'
+import { mockDestination, mockTrip, mockTripSummary } from '../../mocks/data'
 import { driveSession } from '../../lib/driveSession'
 import { formatArrival, formatDistance } from '../../lib/geo'
 import './ArriveScreen.css'
@@ -63,10 +64,36 @@ export function ArriveScreen() {
     navigate('/drive/safe')
   }
 
+  // 지도: 목적지에 핀, 실제 주행이면 GPS 내 위치 점(계속 따라가요), 모의 주행이면 끝난 자리에 모의 차
+  //   처음 화면은 주행이 끝난 자리 → 마지막으로 확인된 내 위치 → 목적지 순서로 잡아요
+  const sim = summary?.saveState === 'sim'
+  const destLngLat = summary ? destination.lngLat : mockTrip.destination
+  const startAt = summary?.endPos ?? getLastKnownLocation() ?? destLngLat
+  // 하단 시트가 가리는 높이 — 내 위치를 시트 위 보이는 영역 가운데에 맞추려고요
+  const screenRef = useRef<HTMLElement>(null)
+  const [sheetH, setSheetH] = useState(330)
+  useEffect(() => {
+    const el = screenRef.current?.querySelector<HTMLElement>('.sheet')
+    if (!el) return
+    const update = () => setSheetH(Math.round(el.getBoundingClientRect().height))
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   return (
-    <main className="screen screen--map">
-      <MapView plain>
-        <span className="map-pin" style={{ left: '84%', top: '30%', color: 'var(--blue)' }}>
+    <main ref={screenRef} className="screen screen--map">
+      <MapView
+        center={startAt}
+        level={3}
+        pin={destLngLat}
+        myLocation={!sim}
+        vehicle={sim && summary?.endPos ? { pos: summary.endPos, heading: null } : null}
+        locateBottomOffset={sheetH}
+      >
+        {/* 지도를 못 불러올 때만 보이는 그림 (실제 지도에서는 CSS 로 숨겨요) */}
+        <span className="map-pin" style={{ left: '50%', top: '30%', color: 'var(--blue)' }}>
           <Icon name="pin" size={36} strokeWidth={2.2} />
         </span>
       </MapView>

@@ -430,6 +430,8 @@ export function MapView({
         const [x, y] = center ?? myPosRef.current ?? DEFAULT_CENTER
         const map = new kakao.maps.Map(boxRef.current, { center: new kakao.maps.LatLng(y, x), level })
         mapRef.current = map
+        // 하단 시트가 가리는 화면이면 처음 위치도 보이는 영역 가운데로 (도착 화면처럼 center 를 줄 때)
+        if (center && locateBottomOffsetRef.current > 0) moveMapTo(x, y, false)
         kakao.maps.event.addListener(map, 'idle', () => {
           const c = map.getCenter()
           onCenterChangeRef.current?.([c.getLng(), c.getLat()])

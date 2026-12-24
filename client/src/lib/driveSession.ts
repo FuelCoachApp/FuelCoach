@@ -29,6 +29,8 @@ export type TripSummary = {
   arrivedAt: number
   /** 목적지까지 가서 끝났는지 (중간에 '주행 종료'면 false) */
   arrived: boolean
+  /** 주행이 끝난 자리 [경도, 위도] — 도착 화면 지도를 여기서 시작해요 (모의 주행이면 모의 차 위치) */
+  endPos?: LngLat
   /** 서버가 계산한 절감 금액·연료 (저장이 끝나면 채워져요) */
   savedWon?: number
   savedL?: number

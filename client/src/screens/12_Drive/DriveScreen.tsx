@@ -1131,6 +1131,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
       durationS: Math.round((endedAt - startedAt.current) / 1000),
       arrivedAt: endedAt,
       arrived,
+      endPos: live.pos ?? undefined,
     }
     // 거의 안 움직였으면 기록·에코 점수를 남기지 않아요 (절감 금액은 0원)
     const tooShort = summary.distanceM < MIN_TRIP_M
