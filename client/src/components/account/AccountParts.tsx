@@ -105,7 +105,7 @@ export function EmailVerifyFields({ purpose, onVerified, hint, onEdit }: EmailVe
           onEdit?.()
         }}
         addon={{ label: verified ? '인증 완료' : sending ? '보내는 중' : codeSent ? '다시 받기' : '인증번호 받기', onClick: handleSend, tone: 'neutral' }}
-        help={errors.email ?? (verified ? undefined : codeSent ? (devMode ? '인증번호를 보냈어요 (개발 모드: 서버 터미널에서 확인)' : '인증번호를 보냈어요') : undefined)}
+        help={errors.email ?? (verified ? undefined : codeSent ? (devMode ? '인증번호를 보냈어요 (개발 모드: 서버 터미널에서 확인)' : '인증번호를 보냈어요 · 메일이 안 보이면 스팸함도 확인해 주세요') : undefined)}
         status={errors.email ? 'error' : codeSent && !verified ? 'success' : 'default'}
         autoComplete="email"
       />
