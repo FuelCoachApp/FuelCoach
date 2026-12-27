@@ -48,6 +48,8 @@ NEAR_PLACE_M = 300.0  # 지명이 이보다 가까우면 길 방향과 45° 안�
 NEAR_SIDEWAYS_DEG = 45.0
 SIDEWAYS_DEG = 75.0
 AGREE_DEG = 60.0
+OFFICE = re.compile(r"^(.*?)(시청|군청|구청)(앞|입구|방향|방면)?$")
+OFFICE_MIN_M = 1500.0  # 시청 · 구청이 이보다 가까우면(그 동네 안) 방향을 못 정해요
 
 ARROW = re.compile(r"(→|->|－>|⇒|➝|➔|=>|>)")
 BOTH = re.compile(r"양방향|↔|<->|<=>")
@@ -101,6 +103,10 @@ def place_variants(name, guess=False):
     n = re.sub(r"(방향|방면|쪽|행)$", "", n)
     n = re.sub(r"(앞|부근|인근|입구앞|건너편|맞은편)$", "", n)
     n = n.replace("4거리", "사거리").replace("3거리", "삼거리").replace("5거리", "오거리")
+    n = n.replace("@", "아파트")  # '푸르지오@' = 푸르지오아파트
+    n = re.sub(r"([가-힣])4$", r"\1사거리", n)  # '도림4' = 도림사거리 (줄여 쓴 것)
+    n = re.sub(r"([가-힣])3$", r"\1삼거리", n)
+    n = re.sub(r"([가-힣])5$", r"\1오거리", n)
     out = [n]
     for a, b in (("초교", "초등학교"), ("초등학교", "초교"), ("중학교", "중"), ("고교", "고등학교"), ("고등학교", "고"),
                  ("초", "초등학교"), ("중", "중학교"), ("고", "고등학교"),
@@ -415,6 +421,37 @@ def camera_headings(nl, cams, log=print):
     if places.n_osm:
         log(f"  오픈스트리트맵 지명 {places.n_osm:,}줄")
 
+    # 시청 · 군청 · 구청 자리: 같은 시 · 도 안의 그 시 · 군 · 구 카메라 평균 자리 (청사는 대개 가운데라서)
+    #   '구청' · '중구청' 처럼 흔한 이름이 다른 도시와 섞이지 않게 시 · 도 이름과 같이 찾아요
+    local = defaultdict(lambda: [0.0, 0.0, 0])
+    for (x, y), c in zip(pts, cams):
+        sd = clean(c.get("sido") or "")
+        for t in (c.get("sigungu") or "").split():
+            t = clean(t)
+            for n in {t, re.sub(r"(시|군|구)$", "", t)}:
+                if len(n) >= 1:
+                    a = local[(sd, n)]
+                    a[0] += x
+                    a[1] += y
+                    a[2] += 1
+    local = {k: (a[0] / a[2], a[1] / a[2]) for k, a in local.items() if a[2] >= 3}
+
+    def office_place(name, c, x, y):
+        m = OFFICE.match(clean(name or ""))
+        if not m:
+            return None
+        sd = clean(c.get("sido") or "")
+        base, kind = m.group(1), m.group(2)
+        if not base:  # '시청' · '구청' 만 쓴 곳 → 카메라가 있는 시 · 군 · 구
+            toks = [clean(t) for t in (c.get("sigungu") or "").split()]
+            want = {"시청": "시", "군청": "군", "구청": "구"}.get(kind)
+            base = next((t for t in toks if want and t.endswith(want)), toks[0] if toks else "")
+        for v in (base, re.sub(r"(시|군|구)$", "", base)):
+            p = local.get((sd, v))
+            if p and math.hypot(p[0] - x, p[1] - y) >= OFFICE_MIN_M:
+                return p
+        return None
+
     out = []
     stats = defaultdict(int)
     reasons = defaultdict(int)  # '지명 못 찾음' 이유 (한 카메라에 둘 다 있을 수 있어요)
@@ -439,7 +476,8 @@ def camera_headings(nl, cams, log=print):
         for name, toward in ((b, True), (a, False)):
             if not name:
                 continue
-            p = places.find(name, x, y, road_points)
+            # 이름 그대로 찾고, 못 찾은 시청 · 군청 · 구청만 그 시 · 군 · 구 가운데로
+            p = places.find(name, x, y, road_points) or office_place(name, c, x, y)
             dp = math.hypot(p[0] - x, p[1] - y) if p else 0
             if not p:
                 why.append("자리 못 찾음")
