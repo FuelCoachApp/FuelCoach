@@ -1,0 +1,40 @@
+# 서버 깨워 두기 (Render 무료 서버)
+#   Render 무료 서버는 15분 동안 요청이 없으면 잠들고, 다시 깨는 데 1분쯤 걸려요 (그동안 앱은 '서버를 깨우는 중')
+#   → 사람들이 앱을 쓰는 시간(한국 시간 아침 8시 ~ 밤 12시)에만 10분마다 /api/health 를 불러 깨워 둬요
+#
+# 왜 밤에는 안 깨우나: Render 무료 시간은 계정 전체 한 달 750시간이에요. 24시간 깨워 두면 한 서비스가
+#   720~744시간을 써서 거의 다 쓰고, 다 쓰면 그달 남은 기간 동안 서버가 멈춰요.
+#   아침 8시 ~ 밤 12시(16시간)만 깨우면 한 달 약 500시간 (밤에 누가 쓰면 그만큼 더)
+#
+# 끄기: GitHub > Actions > '서버 깨워 두기' > ··· > Disable workflow (시연 주간에만 켜 둬도 돼요)
+# 서버 주소: 저장소 Settings > Secrets and variables > Actions > Variables 의 SERVER_URL (없으면 아래 기본 주소)
+#   GitHub 예약 실행은 붐비면 몇 분씩 늦을 수 있어요 — 시연 직전엔 앱을 한 번 열어 두는 게 가장 확실해요
+name: 서버 깨워 두기
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 한국 시간 08:03 ~ 23:53 (UTC 23시 · 0~14시), 매시 3 · 13 · 23 · 33 · 43 · 53분 — 정각은 GitHub 이 붐벼서 피해요
+    - cron: '3-53/10 23 * * *'
+    - cron: '3-53/10 0-14 * * *'
+
+permissions: {}
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: /api/health 부르기
+        env:
+          SERVER_URL: ${{ vars.SERVER_URL || 'https://fuelcoach-server.onrender.com' }}
+        run: |
+          # 잠들어 있으면 깨는 데 1분쯤 걸려요 → 최대 100초 기다리고, 실패해도 작업은 실패로 두지 않아요 (실패 메일이 쌓이지 않게)
+          for i in 1 2; do
+            if out=$(curl -fsS --max-time 100 "${SERVER_URL%/}/api/health"); then
+              echo "깨어 있어요: $out"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::서버가 응답하지 않아요 — Render 대시보드에서 서버 상태 · 무료 시간을 확인해 주세요"
