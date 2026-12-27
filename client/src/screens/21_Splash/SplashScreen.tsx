@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { mockTips } from '../../mocks/data'
-import { isLoggedIn } from '../../lib/auth'
+import { isLoggedIn, needsGuide } from '../../lib/auth'
 import './SplashScreen.css'
 import { MainScreen, preloadWhenIdle } from '../lazyScreens'
 
@@ -18,8 +18,9 @@ export function SplashScreen() {
   }, [])
 
   useEffect(() => {
-    // 로그인 토큰이 있으면 메인, 없으면 로그인. TODO(기능): 처음 켠 사람이면 /guide/1
-    const t = setTimeout(() => navigate(isLoggedIn() ? '/main' : '/login', { replace: true }), SPLASH_MS)
+    // 로그인 토큰이 있으면 메인, 없으면 로그인
+    //   가입하고 사용 가이드를 아직 안 본 사람(가이드 도중 앱을 닫은 경우 등)은 가이드부터
+    const t = setTimeout(() => navigate(!isLoggedIn() ? '/login' : needsGuide() ? '/guide/1' : '/main', { replace: true }), SPLASH_MS)
     return () => clearTimeout(t)
   }, [navigate])
 

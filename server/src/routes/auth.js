@@ -48,6 +48,9 @@ const str = (v) => String(v ?? '').trim();
 const hashCode = (email, code) => crypto.createHash('sha256').update(`${email}:${code}`).digest('hex');
 const sameHash = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
+/** 이 때부터 가입한 사람에게 사용 가이드를 띄워요 */
+const GUIDE_SINCE = new Date('2026-12-28T00:00:00+09:00');
+
 function publicUser(user) {
   return {
     id: String(user._id),
@@ -58,6 +61,9 @@ function publicUser(user) {
     hasPassword: user.hasPassword !== false,
     fuelPriceWon: user.fuelPriceWon ?? null, // 절감 금액 계산 기준 유가 (없으면 기본값)
     role: isAdminUser(user) ? 'admin' : 'user', // 관리자면 나의 정보에 '관리자 화면'이 보여요
+    // 사용 가이드를 봤는지 — false 면 앱이 가입 · 차 등록 뒤(또는 다음에 켤 때) 가이드를 띄워요
+    //   이 기능 전에 가입한 사람은 본 걸로 쳐요 (기존 회원에게 갑자기 뜨지 않게)
+    guideSeen: Boolean(user.guideSeenAt) || (user.createdAt ? user.createdAt < GUIDE_SINCE : true),
   };
 }
 
@@ -560,7 +566,7 @@ router.get('/me', requireAuth, async (req, res) => {
   res.json({ user: publicUser(user) });
 });
 /* ---------- 프로필 수정 (닉네임 · 기준 유가) ---------- */
-// 바꿀 것만 보내요. 예) { nickname: '연비왕' } 또는 { fuelPriceWon: 1650 }
+// 바꿀 것만 보내요. 예) { nickname: '연비왕' } 또는 { fuelPriceWon: 1650 } 또는 { guideSeen: true }
 // fuelPriceWon 에 null 을 보내면 직접 정한 값을 지우고 기본값으로 돌아가요.
 router.patch('/me', requireAuth, async (req, res) => {
   const b = req.body || {};
@@ -586,6 +592,9 @@ router.patch('/me', requireAuth, async (req, res) => {
       set.fuelPriceWon = won;
     }
   }
+
+  // 사용 가이드를 끝까지 봤거나 건너뛰었어요
+  if (b.guideSeen === true) set.guideSeenAt = new Date();
 
   if (Object.keys(set).length === 0) throw httpError(400, 'BAD_REQUEST', '바꿀 내용을 보내 주세요.');
 

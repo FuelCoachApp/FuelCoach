@@ -44,6 +44,8 @@ const userSchema = new Schema(
     // 닉네임은 겹치면 안 돼요 (회원가입 '중복 확인')
     nickname: { type: String, trim: true, minlength: 2, maxlength: 20, unique: true, sparse: true },
     lastLoginAt: Date,
+    // 사용 가이드(처음 가입 후 4장)를 본 때 — 끝까지 보거나 건너뛰면 저장해서 어느 기기에서든 다시 안 띄워요
+    guideSeenAt: Date,
     // 관리자: 건의 · 신고 답변, 회원 목록 · 정지 (관리자 화면 /admin). node scripts/users.js admin <아이디> 로 정해요
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
     // 정지된 계정은 로그인 · 앱 사용이 막혀요 (관리자 화면에서 정지 · 해제)

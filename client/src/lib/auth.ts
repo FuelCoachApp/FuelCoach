@@ -22,6 +22,8 @@ export type AuthUser = {
   fuelPriceWon?: number | null
   /** 관리자면 'admin' — 나의 정보에 '관리자 화면'이 보여요 (서버가 정해요) */
   role?: 'user' | 'admin'
+  /** 사용 가이드를 봤는지 (서버가 계정에 저장) — false 일 때만 가이드를 띄워요. 없으면(예전 기록) 본 걸로 쳐요 */
+  guideSeen?: boolean
 }
 export const SOCIAL_LABEL: Record<SocialProvider, string> = {
   kakao: '카카오',
@@ -339,7 +341,7 @@ function authHeaders(): Record<string, string> {
 }
 
 /** 프로필 바꾸기 (닉네임 · 기준 유가) → 저장된 내 정보도 바로 바꿔요. fuelPriceWon: null 이면 자동(전국 평균) */
-export async function updateProfile(patch: { nickname?: string; fuelPriceWon?: number | null }): Promise<AuthUser> {
+export async function updateProfile(patch: { nickname?: string; fuelPriceWon?: number | null; guideSeen?: true }): Promise<AuthUser> {
   const { user } = await request<{ user: AuthUser }>('/api/auth/me', {
     method: 'PATCH',
     headers: authHeaders(),
@@ -361,5 +363,26 @@ export async function changePassword(currentPassword: string, newPassword: strin
     method: 'PATCH',
     headers: authHeaders(),
     body: JSON.stringify({ currentPassword, newPassword }),
+  })
+}
+
+/** 처음 가입한 사람에게 사용 가이드를 띄울지 (계정에 '봤음'이 저장돼 있으면 안 띄워요) */
+export function needsGuide() {
+  return getUser()?.guideSeen === false
+}
+
+/** 사용 가이드를 끝까지 봤거나 건너뛰었어요 → 계정에 저장 (실패해도 앱은 그대로 — 이 기기에선 바로 '봤음'으로) */
+export function markGuideSeen() {
+  const u = getUser()
+  if (!u || u.guideSeen !== false) return
+  let s: Store = 'local'
+  try {
+    if (sessionStorage.getItem(TOKEN_KEY)) s = 'session'
+  } catch {
+    /* 기본은 local */
+  }
+  write(s, USER_KEY, JSON.stringify({ ...u, guideSeen: true }))
+  updateProfile({ guideSeen: true }).catch(() => {
+    /* 서버에 못 남기면 다음에 다른 기기에서 한 번 더 뜰 수 있어요 */
   })
 }

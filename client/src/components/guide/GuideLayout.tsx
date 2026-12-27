@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, Header, Screen } from '../ui'
+import { markGuideSeen } from '../../lib/auth'
 import './guide.css'
 
 export const GUIDE_TOTAL = 4
@@ -54,8 +55,11 @@ export function GuideLayout({ step, title, body, children }: Props) {
     }, LEAVE_MS)
   }
 
-  // TODO(기능): 가이드를 본 적 있다고 기기에 저장해서, 다음 실행부터는 바로 메인으로
-  const finishGuide = () => navigate(from ?? '/main', { replace: true })
+  // 끝까지 보거나 건너뛰면 '봤음'을 계정에 저장해서 다음부터(다른 기기에서도) 안 띄워요 — 다시 보기는 저장할 게 없어요
+  const finishGuide = () => {
+    if (!replay) markGuideSeen()
+    navigate(from ?? '/main', { replace: true })
+  }
   const handleSkip = () => finishGuide()
   const handleNext = () => (isLast ? finishGuide() : goWithSlide('next', step + 1))
   // 다시 보기: 뒤로 가기 = 이전 장, 1장에서 뒤로 가면 나의 정보로
