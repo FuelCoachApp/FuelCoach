@@ -17,6 +17,7 @@ import { shortAddress, useRecentPlaces, type RecentPlace } from '../../lib/recen
 import { formatDistanceLabel, setActiveRoute } from '../../lib/routeSelection'
 import { updateVoice, voiceSettings } from '../../lib/voice'
 import './MainScreen.css'
+import { DriveScreen, preloadWhenIdle, RouteRecommendScreen, SearchScreen } from '../lazyScreens'
 import { requestMotionAccess } from '../../lib/motion'
 
 type HomeTab = 'favorites' | 'recent'
@@ -62,6 +63,8 @@ export function MainScreen() {
   const [mapMoving, setMapMoving] = useState(false)
   const mapRestTimer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(mapRestTimer.current), [])
+  // 메인에서 곧 갈 화면(검색 · 경로 추천 · 주행) 코드를 쉬는 틈에 미리 받아 둬요 — 주행 시작할 때 기다리지 않게
+  useEffect(() => preloadWhenIdle(SearchScreen, RouteRecommendScreen, DriveScreen), [])
   const [dragHeight, setDragHeight] = useState<number | null>(null)
   const [screenHeight, setScreenHeight] = useState(() =>
     typeof window !== 'undefined' ? window.innerHeight : 844,

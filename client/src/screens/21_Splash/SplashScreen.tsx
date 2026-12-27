@@ -5,11 +5,17 @@ import { useNavigate } from 'react-router-dom'
 import { mockTips } from '../../mocks/data'
 import { isLoggedIn } from '../../lib/auth'
 import './SplashScreen.css'
+import { MainScreen, preloadWhenIdle } from '../lazyScreens'
 
 const SPLASH_MS = 2500
 
 export function SplashScreen() {
   const navigate = useNavigate()
+
+  // 로딩 화면이 떠 있는 동안 다음 화면(메인) 코드를 미리 받아요
+  useEffect(() => {
+    if (isLoggedIn()) preloadWhenIdle(MainScreen)
+  }, [])
 
   useEffect(() => {
     // 로그인 토큰이 있으면 메인, 없으면 로그인. TODO(기능): 처음 켠 사람이면 /guide/1
