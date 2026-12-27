@@ -417,6 +417,9 @@ def camera_headings(nl, cams, log=print):
 
     out = []
     stats = defaultdict(int)
+    reasons = defaultdict(int)  # '지명 못 찾음' 이유 (한 카메라에 둘 다 있을 수 있어요)
+    no_name = []  # 지명이 없는 설치장소 글 예시 (글 읽기 보강용, 골고루 뽑아요)
+    unfound = defaultdict(int)  # 자리를 못 찾은 지명 → 횟수 (지명 찾기 보강할 때 보려고 기록에 남겨요)
     for (x, y), c in zip(pts, cams):
         ab = parse_text(c.get("text"))
         if ab == "both":
@@ -426,16 +429,24 @@ def camera_headings(nl, cams, log=print):
         a, b = ab
         if not a and not b:
             stats["지명 없음"] += 1
+            if len(no_name) < 60 and c.get("text") and len(no_name) * 150 <= stats["지명 없음"]:
+                no_name.append(clean(c.get("text"))[:40])
             out.append(None)
             continue
         road_h = link_heading(x, y, c.get("road"))
         hs = []
+        why = []
         for name, toward in ((b, True), (a, False)):
             if not name:
                 continue
             p = places.find(name, x, y, road_points)
             dp = math.hypot(p[0] - x, p[1] - y) if p else 0
-            if not p or dp < MIN_PLACE_M:
+            if not p:
+                why.append("자리 못 찾음")
+                unfound[clean(name)] += 1
+                continue
+            if dp < MIN_PLACE_M:
+                why.append("너무 가까움")
                 continue
             t = bearing_xy(x, y, p[0], p[1]) if toward else bearing_xy(p[0], p[1], x, y)
             if road_h is None:
@@ -445,8 +456,12 @@ def camera_headings(nl, cams, log=print):
             h = min((road_h, (road_h + 180) % 360), key=lambda v: angle_diff(v, t))
             if angle_diff(h, t) <= (SIDEWAYS_DEG if dp >= NEAR_PLACE_M else NEAR_SIDEWAYS_DEG):
                 hs.append(h)
+            else:
+                why.append("길과 옆으로 어긋남")
         if not hs:
             stats["지명 못 찾음"] += 1
+            for w in set(why):
+                reasons[w] += 1
             out.append(None)
         elif len(hs) == 2 and angle_diff(hs[0], hs[1]) > AGREE_DEG:
             stats["A · B 어긋남"] += 1
@@ -505,6 +520,13 @@ def camera_headings(nl, cams, log=print):
         stats["구간단속 짝으로 정함"] = filled
     stats["구간단속 짝"] = len(pairs)
     log("  " + " · ".join(f"{k} {v:,}" for k, v in stats.items()))
+    if reasons:
+        log("  지명 못 찾음 이유: " + " · ".join(f"{k} {v:,}" for k, v in sorted(reasons.items(), key=lambda kv: -kv[1])))
+    if unfound:
+        top = sorted(unfound.items(), key=lambda kv: -kv[1])[:80]
+        log(f"  자리 못 찾은 지명 {len(unfound):,}가지, 많은 순: " + ", ".join(f"{k}({v})" for k, v in top))
+    if no_name:
+        log("  지명 없는 글 예시: " + " | ".join(no_name))
     return out, pairs
 
 
