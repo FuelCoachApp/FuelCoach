@@ -72,7 +72,8 @@ export function useCoachingLog(upcoming: { point: CoachPoint; distM: number }[],
         const before = entrySpeed.current.get(point.id)
         if (before === undefined) continue // 코칭이 발동하지 않은 지점은 이행률 통계에서 제외
         const minKmh = minApproachSpeed.current.get(point.id) ?? speedKmh
-        const limit = Number(point.attrs?.limitKmh) || null
+        // 제한속도: 단속카메라는 그 카메라 제한속도, 제한속도가 낮아지는 곳(LIMIT)은 바뀐 제한속도
+        const limit = Number(point.attrs?.limitKmh ?? point.attrs?.toKmh) || null
         const target = coachTargetKmh(point)
         const slowedEnough = limit
           ? minKmh <= limit + GPS_TOLERANCE_KMH

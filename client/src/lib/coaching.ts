@@ -7,6 +7,7 @@ import { type LngLat, angleDiff, bearingDeg, distanceM, formatDistance, pointAlo
 // 서버가 경로 고도로 찾은 지점: DOWNHILL(내리막이 시작되는 고개 마루) UPHILL(오르막이 시작되는 곳)
 // 서버가 교통 정보로 찾은 지점: CRUISE(막힘 없는 길이 2km 넘게 이어지는 곳 — '일정한 속도로 가세요')
 // 경로에서 만든 지점(주행 화면): TURN(좌 · 우회전, n시 방향) UTURN ROTARY(회전교차로) RAMP(고속도로 출구) TOLL ARRIVE CONGESTION(서행 · 정체 시작)
+//   LIMIT(제한속도가 낮아지는 곳 — 차로 타일의 표준노드링크 제한속도, lib/limitDrops.ts)
 export type CoachType =
   | 'CAMERA' | 'BUMP' | 'DROWSY_REST' | 'CURVE' | 'SIGNAL' | 'SCHOOL_ZONE'
   | 'TURN' | 'UTURN' | 'ROTARY' | 'RAMP' | 'TOLL' | 'ARRIVE' | 'CONGESTION'
@@ -79,6 +80,8 @@ const RULES: Record<string, Rule> = {
   TOLL: { target: '앞 톨게이트', message: LIFT, short: '톨게이트', style: 'card', shortVoice: true },
   ARRIVE: { target: '앞 목적지', message: LIFT, short: '목적지', style: 'card', shortVoice: true },
   CONGESTION: { target: '앞 정체 구간', message: LIFT, short: '정체', style: 'card' },
+  // 제한속도가 낮아지는 곳 (lib/limitDrops.ts — 차로 타일의 도로 제한속도): 미리 발을 떼면 브레이크 없이 새 제한속도에 맞춰져요
+  LIMIT: { target: '앞 제한속도 변경', message: LIFT, short: '제한속도', style: 'card' },
   // 막힘 없는 길: 속도를 올렸다 내렸다 하지 않고 일정하게 가는 게 연비에 가장 좋아요 (크루즈 컨트롤이 있으면 켜기 좋은 곳)
   CRUISE: { alertM: 150, minKmh: 40, target: '막힘 없는 길', message: '지금 속도를 일정하게 유지하세요', short: '정속 주행', style: 'card' },
   DROWSY_REST: { alertM: 1000, target: '앞 졸음쉼터', message: '피곤하면 쉬었다 가세요', short: '졸음쉼터', style: 'card' },
@@ -160,6 +163,12 @@ export function alertText(point: CoachPoint, distM: number) {
   // 내리막길: 마루 바로 앞이라 거리 대신 '곧'
   if (point.type === 'DOWNHILL') {
     return { distance, target, message: r.message, style: r.style, voice: `곧 내리막길입니다. 가속 페달에서 ${r.message}.` }
+  }
+  // 제한속도가 낮아지는 곳: '300미터 앞부터 제한속도 50킬로미터입니다. 지금 가속 페달에서 발을 떼세요'
+  if (point.type === 'LIMIT') {
+    const to = Number(point.attrs?.toKmh) || null
+    const voice = to ? `${spokenDistance(distance)} 앞부터 제한속도 ${to}킬로미터입니다. ${r.message}` : `${spokenDistance(distance)} ${target}. ${r.message}`
+    return { distance, target, message: r.message, style: r.style, voice }
   }
   // 졸음쉼터: '1킬로미터 앞 ○○졸음쉼터입니다.' (이름을 모르면 '졸음쉼터')
   if (point.type === 'DROWSY_REST') {

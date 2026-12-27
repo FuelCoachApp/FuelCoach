@@ -40,6 +40,7 @@ import { MIN_TRIP_M, type NewTrip } from '../../lib/trips'
 import { useTripRecorder } from '../../lib/activeTrip'
 import { appSettings } from '../../lib/appSettings'
 import { useAutoCamera } from '../../hooks/useAutoCamera'
+import { useLimitDrops } from '../../hooks/useLimitDrops'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
@@ -437,7 +438,13 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
 
   /* ---------- 코칭 알림 (그 지점에 가까워졌을 때만) ---------- */
   // 감속해야 하는 모든 곳: 서버 지점(카메라 · 어린이보호구역 · 급커브 · 신호등 …) + 경로에서 만든 지점(회전 · 회전교차로 · 출구 · 톨게이트 · 목적지 · 정체 시작)
-  const upcoming = geo && prog ? geo.coachPoints.map((p) => ({ point: p, distM: p.alongM - myAlong })) : []
+  // + 제한속도가 낮아지는 곳 (차로 타일의 도로 제한속도로 앞 2km 를 읽어요 — hooks/useLimitDrops)
+  const limitDrops = useLimitDrops(route?.path, geo?.cum, geo?.coachPoints, myAlong)
+  const coachPts = useMemo(
+    () => (!geo ? [] : limitDrops.length ? [...geo.coachPoints, ...limitDrops].sort((a, b) => a.alongM - b.alongM) : geo.coachPoints),
+    [geo, limitDrops],
+  )
+  const upcoming = geo && prog ? coachPts.map((p) => ({ point: p, distM: p.alongM - myAlong })) : []
   // 단속카메라 제한속도가 공공데이터에 비어 있으면 1.5km 앞에서 OSM 도로 제한속도로 채워요 (OSM 에도 없으면 '단속' 그대로)
   const [limitTick, setLimitTick] = useState(0)
   const camsNoLimit = upcoming.filter((u) => u.point.type === 'CAMERA' && !u.point.attrs?.limitKmh && !u.point.attrs?.limitTried && u.distM > 0 && u.distM < 1500)
@@ -459,11 +466,14 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const shownCamId = upcoming.filter((u) => u.point.type === 'CAMERA' && u.distM > -15 && u.distM < 1000).sort((a, b) => a.distM - b.distM)[0]?.point.id ?? null
   const mapMarkers = useMemo(
     () =>
-      geo?.points
-        .filter((p) => p.type !== 'CAMERA' || p.id === shownCamId)
-        .map((p) => ({ x: p.x, y: p.y, type: p.type, limitKmh: Number(p.attrs?.limitKmh) || null })),
+      geo ? [
+        ...geo.points
+          .filter((p) => p.type !== 'CAMERA' || p.id === shownCamId)
+          .map((p) => ({ x: p.x, y: p.y, type: p.type, limitKmh: Number(p.attrs?.limitKmh) || null })),
+        ...limitDrops.map((p) => ({ x: p.x, y: p.y, type: p.type, label: `제한 ${p.attrs?.toKmh}` })),
+      ] : undefined,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [geo, limitTick, shownCamId],
+    [geo, limitTick, shownCamId, limitDrops],
   )
   const coachingLog = useCoachingLog(upcoming, live.speedKmh)
   const latchedCoach = useRef(new Map<string, number>()).current
@@ -487,7 +497,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
    * 내 위치가 아니라 고정된 구간이라 매번 다시 그리지 않아요 (속도는 20km 단위로만 반영) */
   const speedBucket = Math.round(live.speedKmh / 20) * 20
   const waveIds = geo && prog
-    ? geo.coachPoints
+    ? coachPts
         .filter((p) => p.type !== 'DROWSY_REST' && p.type !== 'BUMP' && p.alongM - myAlong > -10 && p.alongM - myAlong < 1500)
         .slice(0, 3)
         .map((p) => p.id)
@@ -496,7 +506,7 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   const coachSections = useMemo(() => {
     if (!geo || !route || !waveIds) return null
     const ids = new Set(waveIds.split(','))
-    return geo.coachPoints
+    return coachPts
       .filter((p) => ids.has(p.id))
       .map((p) => slicePath(route.path, geo.cum, p.alongM - alertDistance(p, speedBucket), p.alongM))
       .filter((pts) => pts.length >= 2)

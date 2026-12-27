@@ -257,6 +257,7 @@ export const MARKER_LABEL: Record<string, string> = {
   SCHOOL_ZONE: '스쿨존',
   DOWNHILL: '내리막길',
   CRUISE: '정속 주행',
+  LIMIT: '제한속도',
 }
 /** 코칭 지점 표시물 HTML: 단속카메라는 제한속도 표지(빨간 원 + 숫자, 모르면 카메라 그림), 나머지는 이름표 */
 export function markerHTML(m: MapMarker) {
