@@ -13,6 +13,8 @@ const coachingEventSchema = new Schema(
     passKmh: Number, // 지점을 지날 때 속도
     limitKmh: Number, // 제한속도
     followed: Boolean, // 코칭대로 감속했는지
+    maxDecelKmhS: Number, // 알림부터 지날 때까지 가장 세게 줄인 정도 (초당 km/h, 2초 넘게 잰 값)
+    braked: Boolean, // 초당 8km/h 넘게 줄였으면 브레이크로 줄인 것 (탄력주행이 아니라서 followed 는 false)
   },
   { _id: false },
 );

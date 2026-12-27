@@ -14,6 +14,8 @@ export const appSettings = createStore('soz.appSettings', {
   drivePitch: 30,
   /** 주행 중 자동 확대 · 기울기 (빠르면 멀리 · 회전 앞에선 가까이 · 멈추면 가까이 — hooks/useAutoCamera) */
   autoCamera: true,
+  /** 직진으로 지나는 신호 교차로를 시속 50km 이상일 때 '앞 신호 교차로'라고 짧게 알려 줘요 */
+  signalVoice: true,
 })
 
 export function updateAppSettings(patch: Partial<ReturnType<typeof appSettings.get>>) {

@@ -13,7 +13,20 @@ export type TripSummary = {
   byVehicle: Record<string, { distanceM: number; savedWon: number }>
 }
 
-export type CoachingEvent = { pointId?: string; type: string; at: number; passKmh: number; limitKmh: number | null; followed: boolean }
+export type CoachingEvent = {
+  pointId?: string
+  type: string
+  at: number
+  /** 알림 거리에 들어왔을 때 속도 */
+  alertKmh?: number
+  passKmh: number
+  limitKmh: number | null
+  followed: boolean
+  /** 알림부터 지날 때까지 가장 세게 줄인 정도 (초당 km/h) */
+  maxDecelKmhS?: number
+  /** 초당 8km/h 넘게 줄임 = 브레이크 (탄력주행이 아님) */
+  braked?: boolean
+}
 
 export type NewTrip = {
   startedAt: number

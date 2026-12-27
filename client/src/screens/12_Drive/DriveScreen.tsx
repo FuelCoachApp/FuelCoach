@@ -84,6 +84,9 @@ const STRAIGHT_VOICE_M = 2500 // 다음 안내가 이만큼 넘게 멀면 '○�
 const DING_GAP_MS = 4_000
 /** 덜 중요한 코칭은 화면 카드만 띄우고 소리는 빼요 */
 const SILENT_COACH_TYPES = new Set(['SIGNAL', 'CRUISE', 'DROWSY_REST'])
+/** 직진 신호 교차로 음성: 이 속도 이상일 때만 · 이 거리 안에 회전 안내가 있으면 도는 교차로로 봐요 */
+const SIGNAL_VOICE_MIN_KMH = 50
+const SIGNAL_TURN_NEAR_M = 50
 const END_COUNTDOWN_S = 5 // 주행 종료를 누르고 실제로 끝나기까지
 const TRAFFIC_REFRESH_MS = 90_000 // 주행 중 실시간 정체 구간(경로선 색) 자동 갱신 간격 (90초)
 const DR_AFTER_MS = 2500 // 정확한 GPS 가 이만큼 안 오면 터널 · 지하차도로 보고 위치를 이어 가요
@@ -894,6 +897,16 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
     if (pointType !== 'CAMERA') firePulse('coach')
     // 코칭은 말로 읽지 않고 '띵' 소리 하나만 (화면 깜빡임은 위처럼 그대로)
     //   신호등 · 정속 주행 · 졸음쉼터처럼 덜 중요한 코칭은 카드만 띄우고 소리는 빼요
+    // 단, 직진으로 지나는 신호 교차로는 시속 50km 이상일 때 짧게 말로 알려요 (설정 '신호 교차로 음성'으로 끌 수 있어요)
+    //   그 교차로에서 돌면(50m 안에 회전 안내) 길안내가 이미 말하니까 빼요
+    if (pointType === 'SIGNAL') {
+      const sigAlong = myAlong + (active?.distM ?? 0)
+      const turnsHere = !!geo && geo.guides.some((g) => g.turn !== 'straight' && g.turn !== 'rest' && Math.abs(g.alongM - sigAlong) < SIGNAL_TURN_NEAR_M)
+      if (voice.coachOn && appSettings.get().signalVoice !== false && live.speedKmh >= SIGNAL_VOICE_MIN_KMH && !turnsHere) {
+        speak('앞 신호 교차로', voice.coachVol)
+      }
+      return
+    }
     if (pointType && SILENT_COACH_TYPES.has(pointType)) return
     playDing()
     // 알림이 새로 뜰 때만

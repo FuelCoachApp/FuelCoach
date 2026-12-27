@@ -12,7 +12,7 @@
 //   "options": { "priority": "RECOMMEND", "avoid": [] },
 //   "measured": { "distanceM": 8200, "durationS": 1320, "avgKmh": 37, "maxKmh": 72,   (distanceM·durationS 필수)
 //                 "idleS": 140, "hardAccel": 1, "hardBrake": 0, "sharpTurn": 0 },
-//   "coachingEvents": [{ "type": "CAMERA", "at": "...", "alertKmh": 62, "passKmh": 48, "limitKmh": 50, "followed": true }]
+//   "coachingEvents": [{ "type": "CAMERA", "at": "...", "alertKmh": 62, "passKmh": 48, "limitKmh": 50, "followed": true, "maxDecelKmhS": 3.2, "braked": false }]
 // }
 const router = require('express').Router();
 const mongoose = require('mongoose');
@@ -129,6 +129,8 @@ router.post('/', async (req, res) => {
       passKmh: num(e.passKmh, 'passKmh', 0, 300),
       limitKmh: num(e.limitKmh, 'limitKmh', 0, 300),
       followed: typeof e.followed === 'boolean' ? e.followed : undefined,
+      maxDecelKmhS: num(e.maxDecelKmhS, 'maxDecelKmhS', 0, 100),
+      braked: typeof e.braked === 'boolean' ? e.braked : undefined,
       ...(mongoose.isValidObjectId(e.pointId) ? { pointId: e.pointId } : {}),
     }));
 
