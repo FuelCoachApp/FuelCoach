@@ -1522,3 +1522,28 @@
 .drive-screen .map__tmap .vsm-pos-bottom-right {
   display: none !important;
 }
+
+/* 단속카메라를 지난 뒤 5초 동안: '이 알림 틀렸어요' (hooks/useCameraReport) */
+.cam-report-btn {
+  align-self: flex-start;
+  pointer-events: auto;
+  padding: 7px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #d9363e;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  animation: cam-report-in 0.2s ease-out;
+}
+.cam-report-btn:disabled {
+  opacity: 0.6;
+}
+@keyframes cam-report-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}

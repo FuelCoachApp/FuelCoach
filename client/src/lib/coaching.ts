@@ -251,7 +251,7 @@ export function upcomingCamera(upcoming: Upcoming[]) {
     .sort((a, b) => a.distM - b.distM)[0]
   if (!cam) return null
   const limit = Number(cam.point.attrs?.limitKmh) || null
-  return { limit, distM: cam.distM }
+  return { limit, distM: cam.distM, point: cam.point }
 }
 
 /** 앞에 있는 단속카메라 중 1km 안에 있는 것의 제한속도 */

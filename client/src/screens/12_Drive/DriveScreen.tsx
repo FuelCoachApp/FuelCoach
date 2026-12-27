@@ -43,6 +43,7 @@ import { useAutoCamera } from '../../hooks/useAutoCamera'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { useTripMeter } from '../../hooks/useTripMeter'
 import { useCoachingLog } from '../../hooks/useCoachingLog'
+import { useCameraReport } from '../../hooks/useCameraReport'
 import { useMotionSensors } from '../../hooks/useMotionSensors'
 import { useSlopeCoach } from '../../hooks/useSlopeCoach'
 import { useCameraFlash } from '../../hooks/useCameraFlash'
@@ -1274,6 +1275,8 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
   // 단속카메라 빨간 깜빡임 (hooks/useCameraFlash): 카메라 600m 안에서 제한속도를 넘을 때만, 줄일 때까지 계속
   const overspeed = useCameraFlash(upcoming, live.displayKmh)
   const aheadCamera = upcomingCamera(upcoming)
+  // 카메라를 지나고 5초 동안 '이 알림 틀렸어요' 버튼 (반대편 카메라인데 울렸을 때 등 — 건의 '정보 수정'으로 보내서 사람이 보고 고쳐요)
+  const camReport = useCameraReport(aheadCamera, live.heading, live.pos, sim, showToast)
   const section = sections.find((x) => myAlong >= x.startM && myAlong <= x.endM + 20) ?? null
   const sectionRun = useRef<{ key: string; t0: number; a0: number; warnedAt: number } | null>(null)
   if (section && sectionRun.current?.key !== section.key) sectionRun.current = { key: section.key, t0: Date.now(), a0: myAlong, warnedAt: 0 }
@@ -1462,6 +1465,11 @@ export function DriveScreen({ emphasis: forcedEmphasis = 'none', initialSheet = 
                 signal={aheadCamSignal}
               />
             </div>
+          )}
+          {camReport.target && (
+            <button type="button" className="cam-report-btn" onClick={camReport.send} disabled={camReport.sending}>
+              이 알림 틀렸어요
+            </button>
           )}
           {section && (
             <div className={`section-avg ${sectionOver ? 'section-avg--over' : ''}`} role="status" aria-label="구간단속 평균 속도">
